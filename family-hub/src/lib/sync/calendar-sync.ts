@@ -278,7 +278,18 @@ export async function syncItemCalendar(item: Item, ctx: CalendarContext, opts: {
         calendarPrepIds: prepIds,
         calendarSyncedAt: new Date(),
         calendarError: null,
-        meta: { ...item.meta, calendarKey: key, calendarDate: item.date ?? undefined },
+        meta: {
+          ...item.meta,
+          calendarKey: key,
+          calendarDate: item.date ?? undefined,
+          // what was actually written, so the UI can tell the user exactly what landed in the calendar
+          calendarPlan: {
+            main: ev.start.dateTime
+              ? { date: ev.start.dateTime.slice(0, 10), start: ev.start.dateTime.slice(11, 16), end: ev.end.dateTime?.slice(11, 16) }
+              : { date: ev.start.date!, endDate: ev.end.date ? addDaysISO(ev.end.date, -1) : undefined },
+            prep: blocks.slice(0, prepIds.length),
+          },
+        },
       })) ?? item
     );
   } catch (e) {

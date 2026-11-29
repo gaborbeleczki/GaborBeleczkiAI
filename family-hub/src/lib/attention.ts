@@ -2,7 +2,7 @@ import type { Item } from "./db/schema";
 import { addDaysISO, diffDays } from "./time";
 
 /** What the user did with a card in the morning-scan deck. */
-export type TriageAction = "done" | "paid" | "calendar" | "ack" | "dismiss" | "star" | "later";
+export type TriageAction = "done" | "paid" | "calendar" | "ack" | "dismiss" | "star" | "later" | "reschedule" | "waiting";
 
 export type TriageMeta = { at: string; action: TriageAction };
 

@@ -1,5 +1,6 @@
 import { and, count, eq, inArray } from "drizzle-orm";
 import { MobileNav, Sidebar } from "@/components/nav/Nav";
+import { FeedbackProvider } from "@/components/feedback/Feedback";
 import { requireUser } from "@/lib/auth/session";
 import { dbMode, getDb, schema } from "@/lib/db";
 import { getFamily } from "@/lib/kv";
@@ -15,6 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .where(and(eq(schema.items.needsReview, true), inArray(schema.items.status, ["open", "waiting"])));
 
   return (
+    <FeedbackProvider>
     <div className="paper-grain flex min-h-dvh">
       <Sidebar
         reviewCount={n}
@@ -31,5 +33,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">{children}</main>
       </div>
     </div>
+    </FeedbackProvider>
   );
 }

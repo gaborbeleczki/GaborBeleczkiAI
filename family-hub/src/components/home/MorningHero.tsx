@@ -7,6 +7,7 @@ import { gmailUrl } from "@/lib/google/gmail";
 import { formatHuf, huDate, huRelative } from "@/lib/time";
 import { ASSESSMENT_KIND, KID_STYLES, TYPE_META, cx } from "@/lib/ui";
 import { DoneCheckbox } from "@/components/items/client";
+import { toLite } from "@/components/items/ItemRow";
 import { SwipeDeck, type SwipeCard } from "./SwipeDeck";
 import { DeckCountProvider, DeckHeadline } from "./DeckCount";
 
@@ -48,6 +49,9 @@ function toCard(i: Item, today: string, account: string | null, calendarEnabled:
     mailUrl: i.sourceEmailId ? gmailUrl(i.sourceEmailId, account) : null,
     needsReview: i.needsReview,
     primary: primaryAction(i.type, calendarEnabled),
+    date: i.date,
+    hasDate: Boolean(i.date),
+    lite: toLite(i),
   };
 }
 
@@ -69,7 +73,6 @@ export function MorningHero({
   const fresh = selectFresh(items, today);
   const top = selectTop(items, today, 5);
   const cards = fresh.slice(0, DECK_LIMIT).map((i) => toCard(i, today, account, calendarEnabled));
-  const deckKids = kids.map((k) => ({ id: k.id, name: k.name, color: k.color }));
 
   return (
     <DeckCountProvider initial={cards.length}>
@@ -102,7 +105,7 @@ export function MorningHero({
         </div>
 
         <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <SwipeDeck cards={cards} kids={deckKids} />
+          <SwipeDeck cards={cards} kids={kids} calendarEnabled={calendarEnabled} />
         </div>
 
         <div className="min-w-0 lg:col-start-1 lg:row-start-2">

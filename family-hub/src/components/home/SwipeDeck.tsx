@@ -1,14 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarPlus, Check, Clock, Mail, PartyPopper, Quote, Star, Undo2, Wallet, X } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, Check, Clock, Hourglass, Mail, MoreHorizontal, PartyPopper, Pencil, Quote, Star, ThumbsUp, Wallet, X } from "lucide-react";
 import { triageItem, undoTriage, type TriageSnapshot } from "@/lib/actions";
 import type { TriageAction } from "@/lib/attention";
-import type { KidColor } from "@/lib/family/types";
+import type { Kid } from "@/lib/family/types";
+import type { Outcome } from "@/lib/outcome";
+import { addDaysISO, huDate, todayISO, weekdayISO } from "@/lib/time";
+import { ItemEditorDialog, type ItemLite } from "@/components/items/client";
+import { useFeedback } from "@/components/feedback/Feedback";
 import { KID_STYLES, cx } from "@/lib/ui";
 import { useDeckCount } from "./DeckCount";
 
-export type DeckKid = { id: string; name: string; color: KidColor };
+export type DeckKid = Pick<Kid, "id" | "name" | "color">;
 
 export type SwipeCard = {
   id: string;
@@ -30,6 +34,9 @@ export type SwipeCard = {
   mailUrl: string | null;
   needsReview: boolean;
   primary: { action: TriageAction; label: string };
+  date: string | null;
+  hasDate: boolean;
+  lite: ItemLite;
 };
 
 type Dir = "right" | "left" | "up" | "down";
@@ -55,15 +62,33 @@ const DIR_STYLE: Record<Dir, { glow: string; stamp: string; pos: string }> = {
   down: { glow: "shadow-[0_0_80px_-10px_rgba(56,189,248,0.85)]", stamp: "border-sky-500 text-sky-600", pos: "left-1/2 top-6 -translate-x-1/2" },
 };
 
-export function SwipeDeck({ cards, kids }: { cards: SwipeCard[]; kids: DeckKid[] }) {
+type LogEntry = { id: string; title: string; result: string; tone: Outcome["tone"]; snapshot?: TriageSnapshot };
+
+/** Which way the card flies out for a given decision (also used for the options sheet). */
+function dirFor(action: TriageAction): Dir {
+  if (action === "dismiss") return "left";
+  if (action === "star") return "up";
+  if (action === "later" || action === "reschedule" || action === "waiting") return "down";
+  return "right";
+}
+
+function nextMonday(today: string): string {
+  const wd = weekdayISO(today); // 1 = Monday
+  return addDaysISO(today, 8 - wd);
+}
+
+export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: Kid[]; calendarEnabled: boolean }) {
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [front, setFront] = useState<string | null>(null);
   const [drag, setDrag] = useState({ x: 0, y: 0, active: false });
   const [exit, setExit] = useState<{ id: string; dir: Dir } | null>(null);
-  const [toast, setToast] = useState<{ id: string; label: string; snapshot?: TriageSnapshot; message?: string } | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [sheet, setSheet] = useState<SwipeCard | null>(null);
+  const [editing, setEditing] = useState<SwipeCard | null>(null);
+  const editorRef = useRef<HTMLDialogElement>(null);
   const [, start] = useTransition();
   const origin = useRef<{ x: number; y: number } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fb = useFeedback();
 
   const visible = useMemo(() => {
     const list = cards.filter((c) => !gone.has(c.id));
@@ -75,7 +100,6 @@ export function SwipeDeck({ cards, kids }: { cards: SwipeCard[]; kids: DeckKid[]
   }, [cards, gone, front]);
   const top = visible[0];
   // Counts are derived from one place: cards decided in this visit + cards still in the pack.
-  // (After each swipe the server list shrinks too, and newly arrived cards simply add to the total.)
   const done = gone.size;
   const remaining = visible.length;
   const total = done + remaining;
@@ -85,76 +109,74 @@ export function SwipeDeck({ cards, kids }: { cards: SwipeCard[]; kids: DeckKid[]
     setRemaining?.(remaining);
   }, [remaining, setRemaining]);
 
-  const showToast = useCallback((t: NonNullable<typeof toast>) => {
-    setToast(t);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 7000);
-  }, []);
+  useEffect(() => {
+    if (editing) editorRef.current?.showModal();
+  }, [editing]);
 
-  const commit = useCallback(
-    (card: SwipeCard, dir: Dir) => {
-      const { action, label } = actionFor(card, dir);
-      setGone((g) => new Set(g).add(card.id));
-      setFront((f) => (f === card.id ? null : f));
-      setExit(null);
-      setDrag({ x: 0, y: 0, active: false });
-      showToast({ id: card.id, label: `${label}: ${card.title}` });
-      start(async () => {
-        const res = await triageItem(card.id, action);
-        if (!res.ok) {
-          setGone((g) => {
-            const n = new Set(g);
-            n.delete(card.id);
-            return n;
-          });
-          showToast({ id: card.id, label: res.message ?? "Nem sikerült menteni." });
-          return;
-        }
-        showToast({ id: card.id, label: `${label}: ${card.title}`, snapshot: res.snapshot, message: res.message });
-      });
-    },
-    [showToast],
-  );
-
-  const fling = useCallback(
-    (dir: Dir) => {
-      if (!top || exit) return;
-      const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (reduce) return commit(top, dir);
-      setExit({ id: top.id, dir });
-      setTimeout(() => commit(top, dir), 280);
-    },
-    [top, exit, commit],
-  );
-
-  const undo = useCallback(() => {
-    if (!toast?.snapshot) return;
-    const { id, snapshot } = toast;
-    setToast(null);
+  const restore = (id: string) =>
     setGone((g) => {
       const n = new Set(g);
       n.delete(id);
       return n;
     });
-    setFront(id);
-    start(async () => {
-      await undoTriage(id, snapshot);
-    });
-  }, [toast]);
 
-  useEffect(() => () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-  }, []);
+  const undo = useCallback(
+    (entry: LogEntry) => {
+      if (!entry.snapshot) return;
+      restore(entry.id);
+      setFront(entry.id);
+      setLog((l) => l.filter((x) => x !== entry));
+      start(async () => fb.show(await undoTriage(entry.id, entry.snapshot!)));
+    },
+    [fb],
+  );
+
+  const commit = useCallback(
+    (card: SwipeCard, action: TriageAction, opts?: { date?: string }) => {
+      setGone((g) => new Set(g).add(card.id));
+      setFront((f) => (f === card.id ? null : f));
+      setExit(null);
+      setDrag({ x: 0, y: 0, active: false });
+      start(async () => {
+        const res = await triageItem(card.id, action, opts);
+        if (!res.ok) {
+          restore(card.id);
+          fb.show(res.outcome);
+          return;
+        }
+        const entry: LogEntry = { id: card.id, title: card.title, result: res.outcome.title, tone: res.outcome.tone, snapshot: res.snapshot };
+        setLog((l) => [entry, ...l].slice(0, 30));
+        fb.show(res.outcome, { undo: () => undo(entry) });
+      });
+    },
+    [fb, undo],
+  );
+
+  const decide = useCallback(
+    (card: SwipeCard, action: TriageAction, opts?: { date?: string }) => {
+      if (exit) return;
+      setSheet(null);
+      const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduce || card.id !== top?.id) return commit(card, action, opts);
+      setExit({ id: card.id, dir: dirFor(action) });
+      setTimeout(() => commit(card, action, opts), 280);
+    },
+    [exit, top, commit],
+  );
+
+  const fling = useCallback((dir: Dir) => top && decide(top, actionFor(top, dir).action), [top, decide]);
 
   // Arrow keys work while the deck (or one of its buttons) has focus, so normal page scrolling is untouched.
   const onKeyDown = (e: import("react").KeyboardEvent<HTMLDivElement>) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || sheet || editing) return;
     const map: Record<string, Dir> = { ArrowRight: "right", ArrowLeft: "left", ArrowUp: "up", ArrowDown: "down" };
     if (map[e.key] && top) {
       e.preventDefault();
       fling(map[e.key]);
-    } else if (e.key.toLowerCase() === "z" && toast?.snapshot) {
-      undo();
+    } else if (e.key.toLowerCase() === "z" && log[0]?.snapshot) {
+      undo(log[0]);
+    } else if (e.key === "Enter" && top) {
+      setSheet(top);
     }
   };
 
@@ -176,6 +198,8 @@ export function SwipeDeck({ cards, kids }: { cards: SwipeCard[]; kids: DeckKid[]
     const ay = Math.abs(y);
     if (ax > THRESHOLD && ax >= ay) return fling(x > 0 ? "right" : "left");
     if (ay > THRESHOLD && ay > ax) return fling(y < 0 ? "up" : "down");
+    // a plain tap (no real drag) opens the options
+    if (ax < 6 && ay < 6 && top) setSheet(top);
     setDrag({ x: 0, y: 0, active: false });
   };
 
@@ -189,21 +213,6 @@ export function SwipeDeck({ cards, kids }: { cards: SwipeCard[]; kids: DeckKid[]
   })();
   const progress = exit ? 1 : Math.min(1, Math.max(Math.abs(drag.x), Math.abs(drag.y)) / THRESHOLD);
 
-  if (!top) {
-    return (
-      <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-3 rounded-[28px] border border-white/10 bg-white/[0.04] p-8 text-center">
-        <PartyPopper className="h-10 w-10 text-amber-300" />
-        <p className="font-display text-2xl font-semibold">Minden átnézve</p>
-        <p className="max-w-xs text-sm text-white/60">A reggeli szkennelés összes új tételéről döntöttél. Holnap reggel jönnek a következők.</p>
-        {toast?.snapshot && (
-          <button onClick={undo} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm hover:bg-white/20">
-            <Undo2 className="h-4 w-4" /> Visszavonás
-          </button>
-        )}
-      </div>
-    );
-  }
-
   const exitTransform = exit
     ? { right: "translate(140%, 10%) rotate(28deg)", left: "translate(-140%, 10%) rotate(-28deg)", up: "translate(0, -130%) scale(0.9)", down: "translate(0, 130%) scale(0.9)" }[exit.dir]
     : null;
@@ -212,118 +221,307 @@ export function SwipeDeck({ cards, kids }: { cards: SwipeCard[]; kids: DeckKid[]
     <div
       tabIndex={0}
       onKeyDown={onKeyDown}
-      aria-label="Reggeli szkennelés kártyái – nyilakkal is dönthetsz"
+      aria-label="Reggeli szkennelés kártyái – nyilakkal is dönthetsz, Enter: további lehetőségek"
       className="flex flex-col items-center rounded-[32px] outline-none focus-visible:ring-2 focus-visible:ring-white/30"
     >
-      <div className="mb-3 flex w-full max-w-[440px] items-center justify-between text-xs text-white/60">
-        <span>
-          <span className="font-semibold text-white tabular-nums">{Math.min(done + 1, total)}</span> / {total}
-        </span>
-        <div className="mx-3 h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full rounded-full bg-gradient-to-r from-amber-300 via-rose-400 to-violet-400 transition-all duration-500" style={{ width: `${(done / Math.max(total, 1)) * 100}%` }} />
-        </div>
-        <span className="tabular-nums">{remaining} hátra</span>
-      </div>
-
-      <div className="relative h-[400px] w-full max-w-[440px] [perspective:1200px] sm:h-[460px]">
-        {visible
-          .slice(0, 3)
-          .reverse()
-          .map((card) => {
-            const depth = visible.indexOf(card);
-            const isTop = depth === 0;
-            const style = isTop
-              ? {
-                  transform: exitTransform ?? `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x / 16}deg)`,
-                  transition: drag.active && !exit ? "none" : "transform 0.3s cubic-bezier(.2,.8,.2,1), opacity 0.3s",
-                  opacity: exit ? 0 : 1,
-                }
-              : {
-                  transform: `translateY(${depth * 16 + (progress * -8 * depth)}px) scale(${1 - depth * 0.05 + progress * 0.025 * depth})`,
-                  transition: "transform 0.3s ease",
-                  opacity: depth === 1 ? 0.85 : 0.55,
-                };
-            return (
-              <div
-                key={card.id}
-                className={cx(
-                  "absolute inset-0 select-none touch-none",
-                  isTop ? "z-30 cursor-grab active:cursor-grabbing" : depth === 1 ? "z-20" : "z-10",
-                )}
-                style={style}
-                onPointerDown={isTop ? onDown : undefined}
-                onPointerMove={isTop ? onMove : undefined}
-                onPointerUp={isTop ? onUp : undefined}
-                onPointerCancel={isTop ? onUp : undefined}
-                aria-hidden={!isTop}
-              >
-                <CardFace card={card} kids={kids} glow={isTop && liveDir ? DIR_STYLE[liveDir].glow : ""} />
-                {isTop && liveDir && (
-                  <span
-                    className={cx(
-                      "pointer-events-none absolute rounded-xl border-4 bg-white/90 px-3 py-1 font-display text-2xl font-bold uppercase tracking-wider",
-                      DIR_STYLE[liveDir].stamp,
-                      DIR_STYLE[liveDir].pos,
-                    )}
-                    style={{ opacity: progress }}
-                  >
-                    {actionFor(card, liveDir).label}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-      </div>
-
-      <div className="mt-6 flex items-center justify-center gap-3 sm:gap-4">
-        <DeckButton label="Elvetem" hint="←" onClick={() => fling("left")} className="h-14 w-14 bg-white/10 text-rose-300 hover:bg-rose-500 hover:text-white">
-          <X className="h-6 w-6" />
-        </DeckButton>
-        <DeckButton label="Később (holnap újra)" hint="↓" onClick={() => fling("down")} className="h-11 w-11 bg-white/10 text-sky-300 hover:bg-sky-500 hover:text-white">
-          <Clock className="h-5 w-5" />
-        </DeckButton>
-        <DeckButton label="Fontos" hint="↑" onClick={() => fling("up")} className="h-11 w-11 bg-white/10 text-amber-300 hover:bg-amber-500 hover:text-white">
-          <Star className="h-5 w-5" />
-        </DeckButton>
-        <DeckButton label={top.primary.label} hint="→" onClick={() => fling("right")} className="h-14 w-14 bg-emerald-500 text-white shadow-lg shadow-emerald-900/40 hover:bg-emerald-400">
-          <PrimaryIcon action={top.primary.action} className="h-6 w-6" />
-        </DeckButton>
-      </div>
-      <p className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-white/45">
-        <span className="inline-flex items-center gap-1"><ArrowRight className="h-3 w-3" /> {top.primary.label}</span>
-        <span className="inline-flex items-center gap-1"><ArrowLeft className="h-3 w-3" /> elvetem</span>
-        <span className="inline-flex items-center gap-1"><ArrowUp className="h-3 w-3" /> fontos</span>
-        <span className="inline-flex items-center gap-1"><ArrowDown className="h-3 w-3" /> később</span>
-        <span className="hidden sm:inline">· kattints a paklira, és a nyilakkal is mehet (Z = vissza)</span>
-      </p>
-
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4">
-        {toast && (
-          <div className="pointer-events-auto flex max-w-md items-center gap-3 rounded-full bg-stone-900/95 py-2 pl-4 pr-2 text-sm text-white shadow-2xl ring-1 ring-white/10">
-            <span className="min-w-0 truncate">{toast.message ?? toast.label}</span>
-            {toast.snapshot && (
-              <button onClick={undo} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 py-1 font-medium hover:bg-white/25">
-                <Undo2 className="h-3.5 w-3.5" /> Vissza
-              </button>
-            )}
+      {top ? (
+        <>
+          <div className="mb-3 flex w-full max-w-[440px] items-center justify-between text-xs text-white/60">
+            <span>
+              <span className="font-semibold text-white tabular-nums">{Math.min(done + 1, total)}</span> / {total}
+            </span>
+            <div className="mx-3 h-1 flex-1 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-amber-300 via-rose-400 to-violet-400 transition-all duration-500" style={{ width: `${(done / Math.max(total, 1)) * 100}%` }} />
+            </div>
+            <span className="tabular-nums">{remaining} hátra</span>
           </div>
-        )}
+
+          <div className="relative h-[400px] w-full max-w-[440px] [perspective:1200px] sm:h-[460px]">
+            {visible
+              .slice(0, 3)
+              .reverse()
+              .map((card) => {
+                const depth = visible.indexOf(card);
+                const isTop = depth === 0;
+                const style = isTop
+                  ? {
+                      transform: exitTransform ?? `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x / 16}deg)`,
+                      transition: drag.active && !exit ? "none" : "transform 0.3s cubic-bezier(.2,.8,.2,1), opacity 0.3s",
+                      opacity: exit ? 0 : 1,
+                    }
+                  : {
+                      transform: `translateY(${depth * 16 + progress * -8 * depth}px) scale(${1 - depth * 0.05 + progress * 0.025 * depth})`,
+                      transition: "transform 0.3s ease",
+                      opacity: depth === 1 ? 0.85 : 0.55,
+                    };
+                return (
+                  <div
+                    key={card.id}
+                    className={cx("absolute inset-0 select-none touch-none", isTop ? "z-30 cursor-grab active:cursor-grabbing" : depth === 1 ? "z-20" : "z-10")}
+                    style={style}
+                    onPointerDown={isTop ? onDown : undefined}
+                    onPointerMove={isTop ? onMove : undefined}
+                    onPointerUp={isTop ? onUp : undefined}
+                    onPointerCancel={isTop ? onUp : undefined}
+                    aria-hidden={!isTop}
+                  >
+                    <CardFace card={card} kids={kids} glow={isTop && liveDir ? DIR_STYLE[liveDir].glow : ""} />
+                    {isTop && liveDir && (
+                      <span
+                        className={cx(
+                          "pointer-events-none absolute rounded-xl border-4 bg-white/90 px-3 py-1 font-display text-2xl font-bold uppercase tracking-wider",
+                          DIR_STYLE[liveDir].stamp,
+                          DIR_STYLE[liveDir].pos,
+                        )}
+                        style={{ opacity: progress }}
+                      >
+                        {actionFor(card, liveDir).label}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+
+          <div className="mt-5 grid w-full max-w-[440px] grid-cols-5 items-start gap-1">
+            <DeckButton label="Elvetem" hint="←" onClick={() => fling("left")} tone="bg-white/10 text-rose-300 hover:bg-rose-500 hover:text-white">
+              <X className="h-5 w-5" />
+            </DeckButton>
+            <DeckButton label="Később" hint="↓" onClick={() => fling("down")} tone="bg-white/10 text-sky-300 hover:bg-sky-500 hover:text-white">
+              <Clock className="h-5 w-5" />
+            </DeckButton>
+            <DeckButton label="Fontos" hint="↑" onClick={() => fling("up")} tone="bg-white/10 text-amber-300 hover:bg-amber-500 hover:text-white">
+              <Star className="h-5 w-5" />
+            </DeckButton>
+            <DeckButton label="Több…" hint="Enter" onClick={() => setSheet(top)} tone="bg-white/10 text-white/80 hover:bg-white/25 hover:text-white">
+              <MoreHorizontal className="h-5 w-5" />
+            </DeckButton>
+            <DeckButton label={top.primary.label} hint="→" onClick={() => fling("right")} tone="bg-emerald-500 text-white shadow-lg shadow-emerald-900/40 hover:bg-emerald-400" big>
+              <PrimaryIcon action={top.primary.action} className="h-6 w-6" />
+            </DeckButton>
+          </div>
+          <p className="mt-3 max-w-[440px] text-center text-[11px] leading-relaxed text-white/45">
+            Húzd a kártyát: <b className="text-white/70">→ {top.primary.label.toLowerCase()}</b> · ← elvetem · ↑ fontos · ↓ holnap újra. Koppints rá a további lehetőségekért (áthelyezés, várakozik,
+            szerkesztés).
+          </p>
+        </>
+      ) : (
+        <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-[28px] border border-white/10 bg-white/[0.04] p-8 text-center">
+          <PartyPopper className="h-10 w-10 text-amber-300" />
+          <p className="font-display text-2xl font-semibold">Minden átnézve</p>
+          <p className="max-w-xs text-sm text-white/60">A reggeli szkennelés összes új tételéről döntöttél. Holnap reggel jönnek a következők.</p>
+        </div>
+      )}
+
+      {log.length > 0 && (
+        <div className="mt-6 w-full max-w-[440px] rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10">
+          <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Most feldolgozva · {log.length}</p>
+          <ul className="space-y-1">
+            {log.slice(0, 6).map((e) => (
+              <li key={`${e.id}-${e.result}`} className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-white/[0.05]">
+                <span className={cx("h-2 w-2 shrink-0 rounded-full", TONE_DOT[e.tone])} />
+                <span className="min-w-0 flex-1 truncate text-white/85">{e.result}</span>
+                {e.snapshot && (
+                  <button type="button" onClick={() => undo(e)} className="shrink-0 rounded-full px-2 py-0.5 text-xs text-white/60 hover:bg-white/10 hover:text-white">
+                    vissza
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {sheet && (
+        <OptionsSheet
+          card={sheet}
+          calendarEnabled={calendarEnabled}
+          onClose={() => setSheet(null)}
+          onPick={(action, opts) => decide(sheet, action, opts)}
+          onEdit={() => {
+            setEditing(sheet);
+            setSheet(null);
+          }}
+        />
+      )}
+      {editing && (
+        <ItemEditorDialog
+          key={editing.id}
+          ref={(el) => {
+            editorRef.current = el;
+            el?.addEventListener("close", () => setEditing(null), { once: true });
+          }}
+          item={editing.lite}
+          kids={kids}
+        />
+      )}
+    </div>
+  );
+}
+
+const TONE_DOT: Record<Outcome["tone"], string> = { ok: "bg-emerald-400", info: "bg-sky-400", warn: "bg-amber-400", error: "bg-red-400" };
+
+function DeckButton({ children, label, hint, onClick, tone, big }: { children: ReactNode; label: string; hint: string; onClick: () => void; tone: string; big?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} title={`${label} (${hint})`} className="group flex flex-col items-center gap-1.5 text-[11px] font-medium text-white/70">
+      <span className={cx("grid place-items-center rounded-full ring-1 ring-white/15 backdrop-blur transition-all duration-200 group-hover:scale-110 group-active:scale-95", big ? "h-14 w-14" : "h-12 w-12", tone)}>
+        {children}
+      </span>
+      <span className="max-w-full truncate px-0.5 leading-tight">{label}</span>
+    </button>
+  );
+}
+
+type Option = { action: TriageAction; label: string; hint: string; icon: ReactNode; opts?: { date?: string }; danger?: boolean };
+
+function OptionsSheet({
+  card,
+  calendarEnabled,
+  onClose,
+  onPick,
+  onEdit,
+}: {
+  card: SwipeCard;
+  calendarEnabled: boolean;
+  onClose: () => void;
+  onPick: (action: TriageAction, opts?: { date?: string }) => void;
+  onEdit: () => void;
+}) {
+  const today = todayISO();
+  const [custom, setCustom] = useState(card.date && card.date > today ? card.date : addDaysISO(today, 2));
+  const money = card.type === "payment" || card.type === "bill";
+  const timed = card.type === "event" || card.type === "assessment";
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const finish: Option[] = [
+    money
+      ? { action: "paid", label: "Befizettem", hint: "Fizetettnek jelöli mai dátummal.", icon: <Wallet className="h-4 w-4" /> }
+      : {
+          action: "done",
+          label: card.type === "assessment" ? "Megírta – lezárom" : card.type === "event" ? "Megvolt – lezárom" : "Kész, elintéztem",
+          hint: "Kipipálja; eltűnik a nyitott tételek közül.",
+          icon: <Check className="h-4 w-4" />,
+        },
+  ];
+  if (calendarEnabled && card.hasDate) {
+    finish.push({
+      action: "calendar",
+      label: card.type === "assessment" ? "Naptárba + gyakorló idősávok" : "Naptárba teszem",
+      hint: card.type === "assessment" ? "Beírja a számonkérést és 1–3 gyakorlásra szánt idősávot a Google Naptárba." : "Beírja a Google Naptárba, emlékeztetővel.",
+      icon: <CalendarPlus className="h-4 w-4" />,
+    });
+  }
+  finish.push({ action: "ack", label: "Rendben, marad így", hint: "Jóváhagyja; nyitott tételként megmarad.", icon: <ThumbsUp className="h-4 w-4" /> });
+
+  const when: Option[] = [
+    { action: "reschedule", label: "Holnapra", hint: `Új dátum: ${huDate(addDaysISO(today, 1), { weekday: true })}.`, icon: <CalendarClock className="h-4 w-4" />, opts: { date: addDaysISO(today, 1) } },
+    // on Sundays "next Monday" is tomorrow, so offer "in a week" instead of a duplicate
+    nextMonday(today) === addDaysISO(today, 1)
+      ? { action: "reschedule", label: "Egy hét múlva", hint: `Új dátum: ${huDate(addDaysISO(today, 7), { weekday: true })}.`, icon: <CalendarClock className="h-4 w-4" />, opts: { date: addDaysISO(today, 7) } }
+      : { action: "reschedule", label: "Jövő hétfőre", hint: `Új dátum: ${huDate(nextMonday(today), { weekday: true })}.`, icon: <CalendarClock className="h-4 w-4" />, opts: { date: nextMonday(today) } },
+  ];
+
+  const state: Option[] = [
+    { action: "waiting", label: "Várok valakire", hint: "Más lépésére vársz – a Várakozik listába kerül.", icon: <Hourglass className="h-4 w-4" /> },
+    { action: "star", label: "Fontosnak jelölöm", hint: "Piros „fontos” címke, előrébb kerül a napi listán.", icon: <Star className="h-4 w-4" /> },
+    { action: "later", label: "Később döntök", hint: "Holnap reggel újra itt lesz; semmi nem változik.", icon: <Clock className="h-4 w-4" /> },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center" onClick={onClose} role="presentation">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Mit tegyek vele: ${card.title}`}
+        onClick={(e) => e.stopPropagation()}
+        className="rise max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface p-5 text-ink shadow-2xl sm:rounded-[28px]"
+      >
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">Mit tegyek vele?</p>
+            <h3 className="mt-1 font-display text-xl font-semibold leading-snug">{card.title}</h3>
+            {card.when && <p className="mt-0.5 text-sm text-muted">{card.when}</p>}
+          </div>
+          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-muted hover:bg-surface-2" aria-label="Bezárás">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <OptionGroup title="Elintézés" options={finish} onPick={onPick} />
+        <OptionGroup title={timed ? "Dátum módosítása" : "Áthelyezés"} options={when} onPick={onPick}>
+          <div className="flex items-center gap-2 rounded-2xl px-3 py-2">
+            <CalendarDays className="h-4 w-4 shrink-0 text-muted" />
+            <input
+              type="date"
+              value={custom}
+              min={today}
+              onChange={(e) => setCustom(e.target.value)}
+              aria-label="Másik nap"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-sm"
+            />
+            <button
+              type="button"
+              disabled={!custom}
+              onClick={() => onPick("reschedule", { date: custom })}
+              className="shrink-0 rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-surface disabled:opacity-40"
+            >
+              Erre a napra
+            </button>
+          </div>
+        </OptionGroup>
+        <OptionGroup title="Állapot" options={state} onPick={onPick} />
+
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line pt-4">
+          <button type="button" onClick={onEdit} className="inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium ring-1 ring-line ring-inset hover:bg-surface-2">
+            <Pencil className="h-4 w-4" /> Szerkesztés
+          </button>
+          {card.mailUrl ? (
+            <a href={card.mailUrl} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium ring-1 ring-line ring-inset hover:bg-surface-2">
+              <Mail className="h-4 w-4" /> Eredeti levél
+            </a>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={() => onPick("dismiss")}
+            className="col-span-2 inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-red-700 ring-1 ring-red-200 ring-inset hover:bg-red-50 dark:text-red-300 dark:ring-red-900 dark:hover:bg-red-950/40"
+          >
+            <X className="h-4 w-4" /> Elvetem – nem releváns
+          </button>
+        </div>
       </div>
     </div>
   );
 }
 
-function DeckButton({ children, label, hint, onClick, className }: { children: ReactNode; label: string; hint: string; onClick: () => void; className: string }) {
+function OptionGroup({ title, options, onPick, children }: { title: string; options: Option[]; onPick: (a: TriageAction, o?: { date?: string }) => void; children?: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={`${label} (${hint})`}
-      aria-label={label}
-      className={cx("grid place-items-center rounded-full ring-1 ring-white/15 backdrop-blur transition-all duration-200 hover:scale-110 active:scale-95", className)}
-    >
-      {children}
-    </button>
+    <section className="mb-3">
+      <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{title}</p>
+      <div className="rounded-2xl bg-surface-2/60 ring-1 ring-line ring-inset">
+        {options.map((o) => (
+          <button
+            key={`${o.action}-${o.label}`}
+            type="button"
+            onClick={() => onPick(o.action, o.opts)}
+            className="flex w-full items-start gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-surface-2"
+          >
+            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface text-ink-2 ring-1 ring-line">{o.icon}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{o.label}</span>
+              <span className="block text-xs text-muted">{o.hint}</span>
+            </span>
+          </button>
+        ))}
+        {children}
+      </div>
+    </section>
   );
 }
 

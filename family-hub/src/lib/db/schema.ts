@@ -88,6 +88,10 @@ export type ItemMeta = {
   worthy?: boolean;
   emailIds?: string[];
   history?: { at: string; note: string }[];
+  calendarPlan?: {
+    main: { date: string; start?: string; end?: string; endDate?: string };
+    prep: { date: string; start: string; end: string }[];
+  };
   [k: string]: unknown;
 };
 

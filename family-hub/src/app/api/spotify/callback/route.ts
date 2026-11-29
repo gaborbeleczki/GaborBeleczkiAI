@@ -7,6 +7,7 @@ import { exchangeSpotifyCode } from "@/lib/spotify";
 export async function GET(req: NextRequest) {
   const base = await getAppUrl();
   if (!(await getSessionUser())) return NextResponse.redirect(`${base}/login`);
+  if (req.nextUrl.searchParams.get("error")) return NextResponse.redirect(`${base}/beallitasok?error=spotify_denied`);
   const state = await consumeOAuthState("spotify", req.nextUrl.searchParams.get("state"));
   const code = req.nextUrl.searchParams.get("code");
   if (!state || !code) return NextResponse.redirect(`${base}/beallitasok?error=spotify_state`);

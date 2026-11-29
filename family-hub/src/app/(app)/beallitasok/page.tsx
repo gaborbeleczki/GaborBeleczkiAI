@@ -1,7 +1,8 @@
 import { desc } from "drizzle-orm";
 import { Bot, CalendarDays, Database, Headphones, Lock, Mail, ShieldCheck, Users } from "lucide-react";
 import { Banner, Card, KidChip, PageHeader, Pill, SectionTitle } from "@/components/ui/primitives";
-import { SyncButton } from "@/components/items/client";
+import { CopyButton, SyncButton } from "@/components/items/client";
+import { getAppUrl } from "@/lib/app-url";
 import { AiNotesEditor, DisconnectButton, FamilyJsonEditor, ResyncCalendarButton } from "./editors";
 import { pageContext } from "@/lib/page-context";
 import { savePreferencesForm } from "@/lib/actions";
@@ -20,7 +21,8 @@ const ERRORS: Record<string, string> = {
   missing_scopes: "A Google-engedélyezésnél minden jogosultságot (Gmail olvasás, Naptár) be kell pipálni.",
   spotify_not_configured: "A Spotify-hoz SPOTIFY_CLIENT_ID és SPOTIFY_CLIENT_SECRET szükséges.",
   spotify_state: "A Spotify-bejelentkezés lejárt, próbáld újra.",
-  spotify_failed: "Nem sikerült a Spotify-összekapcsolás.",
+  spotify_failed: "Nem sikerült a Spotify-összekapcsolás. Ellenőrizd, hogy a Spotify-belépési e-mail-címed fel van-e véve a fejlesztői app User Management részében, és hogy a Client secret helyes-e.",
+  spotify_denied: "A Spotify-engedélyezést megszakítottad vagy elutasítottad – próbáld újra, és fogadd el a hozzáférést.",
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -40,7 +42,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const ctx = await pageContext();
   const { family, prefs, google } = ctx;
-  const [spotify, sync] = await Promise.all([spotifyStatus(), lastSyncInfo()]);
+  const [spotify, sync, appUrl] = await Promise.all([spotifyStatus(), lastSyncInfo(), getAppUrl()]);
+  const spotifyRedirect = `${appUrl}/api/spotify/callback`;
   let calendars: CalendarListEntry[] = [];
   if (google.hasCalendar) calendars = await listCalendars().catch(() => []);
   const db = await getDb();
@@ -98,7 +101,38 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Card className="p-5">
           <SectionTitle icon={<Headphones className="h-4 w-4" />}>Spotify</SectionTitle>
           {!spotify.configured ? (
-            <p className="text-sm text-muted">Nincs beállítva (SPOTIFY_CLIENT_ID / SECRET). A podcastok „Megnyitás Spotify-ban” linkkel így is elérhetők.</p>
+            <div className="space-y-3 text-sm">
+              <p className="text-muted">
+                Még nincs beállítva. Összekapcsolás után a javasolt podcast-epizódokat egy gombnyomással a saját lejátszási listádra teheted. (Addig is működik a „Megnyitás Spotify-ban” link.)
+              </p>
+              <ol className="list-decimal space-y-2 pl-5 text-ink-2">
+                <li>
+                  Nyisd meg a{" "}
+                  <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer" className="font-semibold underline">
+                    Spotify Developer Dashboardot
+                  </a>{" "}
+                  a saját Spotify-fiókoddal, és kattints a <b>Create app</b> gombra.
+                </li>
+                <li>
+                  Név: <i>Családi Hub</i>, leírás tetszőleges. A <b>Redirect URI</b> mezőbe pontosan ezt írd be, majd <b>Add</b>:
+                  <div className="mt-1">
+                    <CopyButton value={spotifyRedirect} label="Redirect URI" />
+                  </div>
+                </li>
+                <li>
+                  „Which API/SDKs are you planning to use?” – pipáld be a <b>Web API</b>-t, fogadd el a feltételeket, <b>Save</b>.
+                </li>
+                <li>
+                  Az app <b>Settings → User Management</b> részében add hozzá azt az e-mail-címet, amellyel a Spotify-ba belépsz (fejlesztői módban csak a felvett felhasználók csatlakozhatnak).
+                </li>
+                <li>
+                  A <b>Basic Information</b> oldalról másold ki a <b>Client ID</b>-t és (a „View client secret” után) a <b>Client secret</b>-et, és add meg őket a Vercelben
+                  (<i>Settings → Environment Variables</i>): <code className="font-mono text-xs">SPOTIFY_CLIENT_ID</code>, <code className="font-mono text-xs">SPOTIFY_CLIENT_SECRET</code>{" "}
+                  (Sensitive). Utána <b>Redeploy</b>.
+                </li>
+                <li>Gyere vissza ide, és megjelenik a <b>Spotify összekapcsolása</b> gomb.</li>
+              </ol>
+            </div>
           ) : spotify.connected ? (
             <div className="space-y-3">
               <p className="text-sm">
@@ -111,9 +145,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <DisconnectButton provider="spotify" />
             </div>
           ) : (
-            <a href="/api/spotify/start" className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-4 py-2 text-sm font-semibold text-white">
-              Spotify összekapcsolása
-            </a>
+            <div className="space-y-2">
+              <a href="/api/spotify/start" className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-4 py-2 text-sm font-semibold text-white">
+                Spotify összekapcsolása
+              </a>
+              <p className="text-xs text-muted">
+                Ha a Spotify „INVALID_CLIENT: Invalid redirect URI” hibát ír, a fejlesztői appban ezt kell Redirect URI-ként megadni: <CopyButton value={spotifyRedirect} label="Redirect URI" />
+              </p>
+            </div>
           )}
         </Card>
 

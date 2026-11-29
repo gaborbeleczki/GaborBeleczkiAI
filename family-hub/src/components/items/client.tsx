@@ -30,7 +30,9 @@ import {
   toggleDone,
 } from "@/lib/actions";
 import type { Kid } from "@/lib/family/types";
+import type { Outcome } from "@/lib/outcome";
 import { KID_STYLES, cx } from "@/lib/ui";
+import { useFeedback } from "@/components/feedback/Feedback";
 
 export type ItemLite = {
   id: string;
@@ -59,6 +61,7 @@ export type ItemLite = {
 export function DoneCheckbox({ id, done, label, tone = "default" }: { id: string; done: boolean; label: string; tone?: "default" | "money" }) {
   const [pending, start] = useTransition();
   const [optimistic, setOptimistic] = useState(done);
+  const fb = useFeedback();
   return (
     <button
       type="button"
@@ -67,8 +70,13 @@ export function DoneCheckbox({ id, done, label, tone = "default" }: { id: string
       aria-label={label}
       disabled={pending}
       onClick={() => {
-        setOptimistic(!optimistic);
-        start(() => toggleDone(id, !optimistic));
+        const next = !optimistic;
+        setOptimistic(next);
+        start(async () => {
+          const o = await toggleDone(id, next);
+          fb.show(o, o.ok ? { undo: () => void toggleDone(id, !next).then(fb.show) } : undefined);
+          if (!o.ok) setOptimistic(!next);
+        });
       }}
       className={cx(
         "grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border-2 transition-all",
@@ -88,13 +96,19 @@ export function DoneCheckbox({ id, done, label, tone = "default" }: { id: string
 export function PaidToggle({ id, paid }: { id: string; paid: boolean }) {
   const [pending, start] = useTransition();
   const [state, setState] = useState(paid);
+  const fb = useFeedback();
   return (
     <button
       type="button"
       disabled={pending}
       onClick={() => {
-        setState(!state);
-        start(() => toggleDone(id, !state));
+        const next = !state;
+        setState(next);
+        start(async () => {
+          const o = await toggleDone(id, next);
+          fb.show(o, o.ok ? { undo: () => void toggleDone(id, !next).then(fb.show) } : undefined);
+          if (!o.ok) setState(!next);
+        });
       }}
       className={cx(
         "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
@@ -148,10 +162,11 @@ export function ItemMenu({ item, kids, calendarEnabled }: { item: ItemLite; kids
   const [pending, start] = useTransition();
   const ref = useRef<HTMLDetailsElement>(null);
   const editor = useRef<HTMLDialogElement>(null);
-  const run = (fn: () => Promise<unknown>) => {
+  const fb = useFeedback();
+  const run = (fn: () => Promise<Outcome>) => {
     ref.current?.removeAttribute("open");
     start(async () => {
-      await fn();
+      fb.show(await fn());
     });
   };
   return (
@@ -223,6 +238,7 @@ export function ItemEditorDialog({
   const [type, setType] = useState(init.type ?? "task");
   const [pending, start] = useTransition();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const fb = useFeedback();
   return (
     <dialog
       ref={(el) => {
@@ -235,8 +251,9 @@ export function ItemEditorDialog({
       <form
         action={(fd) =>
           start(async () => {
-            await saveItemForm(fd);
-            dialogRef.current?.close();
+            const o = await saveItemForm(fd);
+            fb.show(o);
+            if (o.ok) dialogRef.current?.close();
           })
         }
         className="flex max-h-[85vh] flex-col"
@@ -363,8 +380,8 @@ export function NewItemButton({ kids, defaults, label = "Új tétel" }: { kids: 
 
 export function QuickAdd({ placeholder = "Pl. „Lili péntekre vigyen tornacuccot” vagy „jövő kedden 17:00 fogorvos Bencével”" }: { placeholder?: string }) {
   const [text, setText] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const fb = useFeedback();
   return (
     <form
       onSubmit={(e) => {
@@ -372,11 +389,8 @@ export function QuickAdd({ placeholder = "Pl. „Lili péntekre vigyen tornacucc
         const t = text;
         start(async () => {
           const r = await quickAdd(t);
-          if (r.ok) {
-            setText("");
-            setMsg(r.message ?? `${r.count} tétel hozzáadva.`);
-          } else setMsg(r.message ?? "Nem sikerült.");
-          setTimeout(() => setMsg(null), 4000);
+          if (r.ok) setText("");
+          fb.show(r.outcome);
         });
       }}
       className="card flex flex-col gap-2 p-3"
@@ -395,7 +409,6 @@ export function QuickAdd({ placeholder = "Pl. „Lili péntekre vigyen tornacucc
           Rögzít
         </button>
       </div>
-      {msg && <p className="px-6 text-xs text-muted">{msg}</p>}
     </form>
   );
 }
@@ -404,6 +417,7 @@ export function SyncButton({ label = "Szinkron", endpoint = "/api/sync", compact
   const router = useRouter();
   const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
   const [info, setInfo] = useState<string>("");
+  const fb = useFeedback();
   return (
     <button
       type="button"
@@ -417,11 +431,13 @@ export function SyncButton({ label = "Szinkron", endpoint = "/api/sync", compact
           if (json.locked) setInfo("Már fut egy szinkron");
           else if (json.created != null) setInfo(`${json.created} új, ${json.updated} frissítve`);
           else setInfo("Kész");
+          if (json.outcome) fb.show(json.outcome as Outcome);
           setState(json.errors?.length ? "error" : "done");
           router.refresh();
         } catch (e) {
           setInfo((e as Error).message);
           setState("error");
+          fb.show({ ok: false, tone: "error", title: "A szinkron nem sikerült", lines: [(e as Error).message] });
         }
         setTimeout(() => setState("idle"), 5000);
       }}
@@ -439,12 +455,13 @@ export function SyncButton({ label = "Szinkron", endpoint = "/api/sync", compact
 
 export function ReviewButtons({ id }: { id: string }) {
   const [pending, start] = useTransition();
+  const fb = useFeedback();
   return (
     <div className="flex items-center gap-2">
       <button
         type="button"
         disabled={pending}
-        onClick={() => start(() => approveItem(id))}
+        onClick={() => start(async () => fb.show(await approveItem(id)))}
         className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
       >
         <Check className="h-3.5 w-3.5" /> Rendben
@@ -452,7 +469,7 @@ export function ReviewButtons({ id }: { id: string }) {
       <button
         type="button"
         disabled={pending}
-        onClick={() => start(() => setStatus(id, "dismissed"))}
+        onClick={() => start(async () => fb.show(await setStatus(id, "dismissed")))}
         className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-ink-2 ring-1 ring-line ring-inset hover:bg-surface-2"
       >
         <X className="h-3.5 w-3.5" /> Elvetem
@@ -499,8 +516,9 @@ export function SpotifyButton({ id, added, fallbackUrl, enabled }: { id: string;
 
 export function StatusButton({ id, status, children, className }: { id: string; status: "open" | "waiting" | "done" | "dismissed"; children: ReactNode; className?: string }) {
   const [pending, start] = useTransition();
+  const fb = useFeedback();
   return (
-    <button type="button" disabled={pending} onClick={() => start(() => setStatus(id, status))} className={className}>
+    <button type="button" disabled={pending} onClick={() => start(async () => fb.show(await setStatus(id, status)))} className={className}>
       {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : children}
     </button>
   );
