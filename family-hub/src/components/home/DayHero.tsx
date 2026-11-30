@@ -6,6 +6,7 @@ import { formatHuf, huDate, huRelative, huWeekday } from "@/lib/time";
 import { ASSESSMENT_KIND, KID_STYLES, cx } from "@/lib/ui";
 import { CountUp, QuickDone, QuickTomorrow } from "./visual";
 import { Icon, type IconName } from "@/components/icons/pastel";
+import { DaySky } from "./DaySky";
 
 export type AgendaEntry = {
   key: string;
@@ -52,74 +53,6 @@ function typeIcon(a: AgendaEntry): IconName {
   return "check";
 }
 
-/* ---------- sun path ---------- */
-const ARC = { cx: 300, cy: 196, rx: 262, ry: 160, from: 6, to: 22 };
-function arcPoint(hhmm: string) {
-  const h = Number(hhmm.slice(0, 2)) + Number(hhmm.slice(3, 5)) / 60;
-  const t = Math.min(1, Math.max(0, (h - ARC.from) / (ARC.to - ARC.from)));
-  const th = Math.PI * (1 - t);
-  return { x: ARC.cx + ARC.rx * Math.cos(th), y: ARC.cy - ARC.ry * Math.sin(th), t };
-}
-
-function SunPath({ now, entries, kids }: { now: string; entries: AgendaEntry[]; kids: Kid[] }) {
-  const start = { x: ARC.cx - ARC.rx, y: ARC.cy };
-  const end = { x: ARC.cx + ARC.rx, y: ARC.cy };
-  const sun = arcPoint(now);
-  const full = `M ${start.x} ${start.y} A ${ARC.rx} ${ARC.ry} 0 0 1 ${end.x} ${end.y}`;
-  const done = `M ${start.x} ${start.y} A ${ARC.rx} ${ARC.ry} 0 0 1 ${sun.x.toFixed(1)} ${sun.y.toFixed(1)}`;
-  const night = sun.t <= 0 || sun.t >= 1;
-  return (
-    <svg viewBox="0 0 600 230" className="h-auto w-full" role="img" aria-label={`A nap íve, most ${now}`}>
-      <defs>
-        <linearGradient id="sunTrail" x1="0" x2="1">
-          <stop offset="0" stopColor="#ffd0a8" />
-          <stop offset="0.5" stopColor="#ffb3cf" />
-          <stop offset="1" stopColor="#c7b8ff" />
-        </linearGradient>
-        <radialGradient id="sunBody">
-          <stop offset="0" stopColor="#fff6d6" />
-          <stop offset="0.6" stopColor="#ffd27a" />
-          <stop offset="1" stopColor="#ffb26b" />
-        </radialGradient>
-      </defs>
-      <path d={full} fill="none" stroke="#e9e3f3" strokeWidth="10" strokeLinecap="round" strokeDasharray="2 14" />
-      <path d={done} fill="none" stroke="url(#sunTrail)" strokeWidth="10" strokeLinecap="round" className="draw-arc" style={{ ["--arc-len" as string]: 900 }} />
-      {entries
-        .filter((e) => e.time)
-        .map((e) => {
-          const p = arcPoint(e.time!);
-          const kid = kids.find((k) => k.id === e.kidIds[0]);
-          const past = (e.endTime ?? e.time!) <= now;
-          return (
-            <g key={e.key} opacity={past ? 0.45 : 1}>
-              <circle cx={p.x} cy={p.y} r="11" fill="white" />
-              <circle cx={p.x} cy={p.y} r="7" fill={kid ? KID_HEX[kid.color] : e.kind === "calendar" ? "#93c5fd" : "#c4b5fd"} />
-              <title>{`${e.time} ${e.title}`}</title>
-            </g>
-          );
-        })}
-      {[6, 12, 18, 22].map((h) => {
-        const p = arcPoint(`${String(h).padStart(2, "0")}:00`);
-        return (
-          <text key={h} x={h === 18 ? p.x + 34 : p.x} y={h === 6 || h === 22 ? p.y + 26 : h === 18 ? p.y - 6 : p.y - 32} textAnchor="middle" fontSize="13" fill="#a8a2b8" fontFamily="inherit">
-            {h}:00
-          </text>
-        );
-      })}
-      {night ? (
-        <g transform={`translate(${(sun.x - 16).toFixed(1)} ${(sun.y - 16).toFixed(1)}) scale(1.35)`}>
-          <path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z" fill="#e3e7ff" stroke="#5b6de0" strokeWidth="1.6" strokeLinejoin="round" />
-        </g>
-      ) : (
-        <g className="sun-pulse">
-          <circle cx={sun.x} cy={sun.y} r="20" fill="url(#sunBody)" />
-          <circle cx={sun.x} cy={sun.y} r="27" fill="none" stroke="#ffd9a8" strokeWidth="2" opacity="0.7" />
-        </g>
-      )}
-    </svg>
-  );
-}
-
 /* ---------- small pieces ---------- */
 function Ring({ done, total, color }: { done: number; total: number; color: KidColor }) {
   const r = 18;
@@ -128,7 +61,7 @@ function Ring({ done, total, color }: { done: number; total: number; color: KidC
   return (
     <svg viewBox="0 0 44 44" className="h-11 w-11 -rotate-90">
       <circle cx="22" cy="22" r={r} fill="none" stroke="#efeaf5" strokeWidth="5" />
-      <circle cx="22" cy="22" r={r} fill="none" stroke={KID_HEX[color]} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${c * pct} ${c}`} className="transition-all duration-700" />
+      <circle cx="22" cy="22" r={r} fill="none" stroke={KID_HEX[color]} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${c * pct} ${c}`} className="ring-draw transition-all duration-700" />
     </svg>
   );
 }
@@ -137,12 +70,12 @@ function Tile({ icon, tint, label, children, href, glow }: { icon: IconName; tin
   const body = (
     <div
       className={cx(
-        "glass group h-full rounded-3xl p-4 transition hover:-translate-y-0.5",
+        "glass group h-full rounded-3xl p-4 transition hover:-translate-y-0.5 active:scale-[0.97]",
         glow && "ring-2 ring-amber-200",
       )}
     >
       <span className={cx("grid h-11 w-11 place-items-center rounded-2xl transition group-hover:-rotate-6 group-hover:scale-110", tint)}>
-        <Icon name={icon} className="h-7 w-7" />
+        <Icon name={icon} className="icon-float h-7 w-7" />
       </span>
       <p className="mt-2.5 font-display text-[28px] font-semibold leading-none text-stone-800">{children}</p>
       <p className="mt-1 truncate text-xs text-stone-500">{label}</p>
@@ -211,7 +144,7 @@ export function DayHero({
       </div>
 
       <div className="relative p-5 sm:p-8 lg:p-10">
-        {/* header + sun path */}
+        {/* header + the day as a little animated world */}
         <div className="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="stagger min-w-0" style={delay()}>
             <p className="inline-flex items-center gap-2 glass-strong rounded-full px-3 py-1 text-xs font-semibold text-stone-600">
@@ -221,13 +154,15 @@ export function DayHero({
             <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.05] tracking-tight text-balance text-stone-900 sm:text-5xl">{greeting}</h1>
             <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-stone-600">{headline}</p>
           </div>
-          <div className="stagger -mb-2 sm:px-6 lg:px-0" style={delay()}>
-            <SunPath now={now} entries={agenda} kids={kids} />
+          <div className="stagger" style={delay()}>
+            <div className="sky-frame overflow-hidden rounded-[28px] shadow-[0_24px_50px_-28px_rgba(80,60,140,0.6)] ring-1 ring-white/80">
+              <DaySky now={now} mood={moodKey} entries={agenda} kids={kids} />
+            </div>
           </div>
         </div>
 
         {/* tiles */}
-        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="tile-grid mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="stagger" style={delay()}>
             <Tile icon="calendar" tint="bg-sky-50" label="ma napirenden">
               <CountUp value={stats.events} />
