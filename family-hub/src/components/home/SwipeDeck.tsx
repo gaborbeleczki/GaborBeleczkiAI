@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { CalendarClock, CalendarDays, CalendarPlus, Check, Clock, Hourglass, Mail, MoreHorizontal, PartyPopper, Pencil, Quote, Star, ThumbsUp, Wallet, X } from "lucide-react";
-import { triageItem, undoTriage, type TriageSnapshot } from "@/lib/actions";
+import { triageItem, undoActivity } from "@/lib/actions";
 import type { TriageAction } from "@/lib/attention";
 import type { Kid } from "@/lib/family/types";
 import type { Outcome } from "@/lib/outcome";
@@ -62,7 +62,7 @@ const DIR_STYLE: Record<Dir, { glow: string; stamp: string; pos: string }> = {
   down: { glow: "shadow-[0_0_80px_-10px_rgba(56,189,248,0.85)]", stamp: "border-sky-500 text-sky-600", pos: "left-1/2 top-6 -translate-x-1/2" },
 };
 
-type LogEntry = { id: string; title: string; result: string; tone: Outcome["tone"]; snapshot?: TriageSnapshot };
+type LogEntry = { id: string; title: string; result: string; tone: Outcome["tone"]; activityId?: string };
 
 /** Which way the card flies out for a given decision (also used for the options sheet). */
 function dirFor(action: TriageAction): Dir {
@@ -122,11 +122,11 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
 
   const undo = useCallback(
     (entry: LogEntry) => {
-      if (!entry.snapshot) return;
+      if (!entry.activityId) return;
       restore(entry.id);
       setFront(entry.id);
       setLog((l) => l.filter((x) => x !== entry));
-      start(async () => fb.show(await undoTriage(entry.id, entry.snapshot!)));
+      start(async () => fb.show(await undoActivity(entry.activityId!)));
     },
     [fb],
   );
@@ -144,7 +144,7 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
           fb.show(res.outcome);
           return;
         }
-        const entry: LogEntry = { id: card.id, title: card.title, result: res.outcome.title, tone: res.outcome.tone, snapshot: res.snapshot };
+        const entry: LogEntry = { id: card.id, title: card.title, result: res.outcome.title, tone: res.outcome.tone, activityId: res.outcome.activityId };
         setLog((l) => [entry, ...l].slice(0, 30));
         fb.show(res.outcome, { undo: () => undo(entry) });
       });
@@ -173,7 +173,7 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
     if (map[e.key] && top) {
       e.preventDefault();
       fling(map[e.key]);
-    } else if (e.key.toLowerCase() === "z" && log[0]?.snapshot) {
+    } else if (e.key.toLowerCase() === "z" && log[0]?.activityId) {
       undo(log[0]);
     } else if (e.key === "Enter" && top) {
       setSheet(top);
@@ -222,16 +222,16 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-label="Reggeli szkennelés kártyái – nyilakkal is dönthetsz, Enter: további lehetőségek"
-      className="flex flex-col items-center rounded-[32px] outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+      className="flex flex-col items-center rounded-[32px] outline-none focus-visible:ring-2 focus-visible:ring-violet-200"
     >
       {top ? (
         <>
-          <div className="mb-3 flex w-full max-w-[440px] items-center justify-between text-xs text-white/60">
+          <div className="mb-3 flex w-full max-w-[440px] items-center justify-between text-xs text-stone-500">
             <span>
-              <span className="font-semibold text-white tabular-nums">{Math.min(done + 1, total)}</span> / {total}
+              <span className="font-semibold text-stone-800 tabular-nums">{Math.min(done + 1, total)}</span> / {total}
             </span>
-            <div className="mx-3 h-1 flex-1 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-amber-300 via-rose-400 to-violet-400 transition-all duration-500" style={{ width: `${(done / Math.max(total, 1)) * 100}%` }} />
+            <div className="mx-3 h-1.5 flex-1 overflow-hidden rounded-full bg-white ring-1 ring-stone-100">
+              <div className="h-full rounded-full bg-gradient-to-r from-amber-200 via-rose-300 to-violet-300 transition-all duration-500" style={{ width: `${(done / Math.max(total, 1)) * 100}%` }} />
             </div>
             <span className="tabular-nums">{remaining} hátra</span>
           </div>
@@ -284,45 +284,44 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
           </div>
 
           <div className="mt-5 grid w-full max-w-[440px] grid-cols-5 items-start gap-1">
-            <DeckButton label="Elvetem" hint="←" onClick={() => fling("left")} tone="bg-white/10 text-rose-300 hover:bg-rose-500 hover:text-white">
+            <DeckButton label="Elvetem" hint="←" onClick={() => fling("left")} tone="bg-rose-50 text-rose-400 hover:bg-rose-100">
               <X className="h-5 w-5" />
             </DeckButton>
-            <DeckButton label="Később" hint="↓" onClick={() => fling("down")} tone="bg-white/10 text-sky-300 hover:bg-sky-500 hover:text-white">
+            <DeckButton label="Később" hint="↓" onClick={() => fling("down")} tone="bg-sky-50 text-sky-400 hover:bg-sky-100">
               <Clock className="h-5 w-5" />
             </DeckButton>
-            <DeckButton label="Fontos" hint="↑" onClick={() => fling("up")} tone="bg-white/10 text-amber-300 hover:bg-amber-500 hover:text-white">
+            <DeckButton label="Fontos" hint="↑" onClick={() => fling("up")} tone="bg-amber-50 text-amber-400 hover:bg-amber-100">
               <Star className="h-5 w-5" />
             </DeckButton>
-            <DeckButton label="Több…" hint="Enter" onClick={() => setSheet(top)} tone="bg-white/10 text-white/80 hover:bg-white/25 hover:text-white">
+            <DeckButton label="Több…" hint="Enter" onClick={() => setSheet(top)} tone="bg-white text-stone-500 hover:bg-stone-50">
               <MoreHorizontal className="h-5 w-5" />
             </DeckButton>
-            <DeckButton label={top.primary.label} hint="→" onClick={() => fling("right")} tone="bg-emerald-500 text-white shadow-lg shadow-emerald-900/40 hover:bg-emerald-400" big>
+            <DeckButton label={top.primary.label} hint="→" onClick={() => fling("right")} tone="bg-emerald-300 text-white shadow-lg shadow-emerald-200 hover:bg-emerald-400" big>
               <PrimaryIcon action={top.primary.action} className="h-6 w-6" />
             </DeckButton>
           </div>
-          <p className="mt-3 max-w-[440px] text-center text-[11px] leading-relaxed text-white/45">
-            Húzd a kártyát: <b className="text-white/70">→ {top.primary.label.toLowerCase()}</b> · ← elvetem · ↑ fontos · ↓ holnap újra. Koppints rá a további lehetőségekért (áthelyezés, várakozik,
-            szerkesztés).
+          <p className="mt-3 max-w-[440px] text-center text-[11px] leading-relaxed text-stone-400">
+            Húzd: <b className="text-stone-600">→ {top.primary.label.toLowerCase()}</b> · ← elvetem · ↑ fontos · ↓ holnap újra · koppints = több
           </p>
         </>
       ) : (
-        <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-[28px] border border-white/10 bg-white/[0.04] p-8 text-center">
-          <PartyPopper className="h-10 w-10 text-amber-300" />
+        <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-[28px] bg-white/80 p-8 text-center shadow-sm ring-1 ring-white">
+          <PartyPopper className="h-10 w-10 text-amber-400" />
           <p className="font-display text-2xl font-semibold">Minden átnézve</p>
-          <p className="max-w-xs text-sm text-white/60">A reggeli szkennelés összes új tételéről döntöttél. Holnap reggel jönnek a következők.</p>
+          <p className="max-w-xs text-sm text-stone-500">A reggeli szkennelés összes új tételéről döntöttél. Holnap reggel jönnek a következők.</p>
         </div>
       )}
 
       {log.length > 0 && (
-        <div className="mt-6 w-full max-w-[440px] rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/10">
-          <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Most feldolgozva · {log.length}</p>
+        <div className="mt-6 w-full max-w-[440px] rounded-3xl bg-white/80 p-3 shadow-sm ring-1 ring-white">
+          <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-stone-400">Most feldolgozva · {log.length}</p>
           <ul className="space-y-1">
             {log.slice(0, 6).map((e) => (
-              <li key={`${e.id}-${e.result}`} className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-white/[0.05]">
+              <li key={`${e.id}-${e.result}`} className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-stone-50">
                 <span className={cx("h-2 w-2 shrink-0 rounded-full", TONE_DOT[e.tone])} />
-                <span className="min-w-0 flex-1 truncate text-white/85">{e.result}</span>
-                {e.snapshot && (
-                  <button type="button" onClick={() => undo(e)} className="shrink-0 rounded-full px-2 py-0.5 text-xs text-white/60 hover:bg-white/10 hover:text-white">
+                <span className="min-w-0 flex-1 truncate text-stone-700">{e.result}</span>
+                {e.activityId && (
+                  <button type="button" onClick={() => undo(e)} className="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold text-stone-500 ring-1 ring-stone-200 hover:bg-stone-100">
                     vissza
                   </button>
                 )}
@@ -363,8 +362,8 @@ const TONE_DOT: Record<Outcome["tone"], string> = { ok: "bg-emerald-400", info: 
 
 function DeckButton({ children, label, hint, onClick, tone, big }: { children: ReactNode; label: string; hint: string; onClick: () => void; tone: string; big?: boolean }) {
   return (
-    <button type="button" onClick={onClick} title={`${label} (${hint})`} className="group flex flex-col items-center gap-1.5 text-[11px] font-medium text-white/70">
-      <span className={cx("grid place-items-center rounded-full ring-1 ring-white/15 backdrop-blur transition-all duration-200 group-hover:scale-110 group-active:scale-95", big ? "h-14 w-14" : "h-12 w-12", tone)}>
+    <button type="button" onClick={onClick} title={`${label} (${hint})`} className="group flex flex-col items-center gap-1.5 text-[11px] font-medium text-stone-500">
+      <span className={cx("grid place-items-center rounded-full shadow-sm ring-1 ring-stone-100 transition-all duration-200 group-hover:scale-110 group-active:scale-95", big ? "h-14 w-14" : "h-12 w-12", tone)}>
         {children}
       </span>
       <span className="max-w-full truncate px-0.5 leading-tight">{label}</span>
@@ -534,7 +533,7 @@ function CardFace({ card, kids, glow }: { card: SwipeCard; kids: DeckKid[]; glow
   return (
     <article
       className={cx(
-        "relative flex h-full flex-col overflow-hidden rounded-[28px] bg-gradient-to-b from-white to-stone-100 p-6 text-stone-900 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)] ring-1 ring-black/5 transition-shadow dark:from-stone-50 dark:to-stone-200",
+        "relative flex h-full flex-col overflow-hidden rounded-[28px] bg-gradient-to-b from-white to-stone-100 p-6 text-stone-900 shadow-[0_30px_60px_-25px_rgba(80,60,140,0.45)] ring-1 ring-black/5 transition-shadow dark:from-stone-50 dark:to-stone-200",
         glow,
       )}
     >
@@ -548,7 +547,7 @@ function CardFace({ card, kids, glow }: { card: SwipeCard; kids: DeckKid[]; glow
         ))}
         {card.needsReview && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">átnézendő</span>}
         {card.reason && (
-          <span className={cx("ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide", card.urgent ? "bg-rose-600 text-white" : "bg-stone-200 text-stone-700")}>
+          <span className={cx("ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide", card.urgent ? "bg-rose-100 text-rose-600" : "bg-stone-100 text-stone-600")}>
             {card.reason}
           </span>
         )}

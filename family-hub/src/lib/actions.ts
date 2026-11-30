@@ -18,9 +18,21 @@ import { huDate, isHHMM, isISODate, todayISO } from "./time";
 import type { Preferences } from "./family/types";
 import type { TriageAction } from "./attention";
 import { calendarLines, describeItem, fail, hrefFor, type Outcome } from "./outcome";
+import { getActivity, logActivity, markUndone, restoreBefore, snapshot, type Before } from "./activity";
 
 function refreshAll() {
   revalidatePath("/", "layout");
+}
+
+/** Log a successful action (with the state before it) so it shows in Előzmények and can be undone. */
+async function record(action: string, ids: string[], before: Before | null, outcome: Outcome, actor?: string | null): Promise<Outcome> {
+  if (!outcome.ok) return outcome;
+  try {
+    const activityId = await logActivity({ action, itemIds: ids, outcome, before, actor });
+    return { ...outcome, activityId };
+  } catch {
+    return outcome; // never fail the user's action because logging failed
+  }
 }
 
 async function maybeCalendar(ids: string[]) {
@@ -34,15 +46,22 @@ async function maybeCalendar(ids: string[]) {
 }
 
 export async function toggleDone(id: string, done: boolean): Promise<Outcome> {
-  await requireUser();
+  const user = await requireUser();
+  const before = await snapshot([id]);
   const item = await updateItem(id, { status: done ? "done" : "open", completedAt: done ? new Date() : null });
   if (!item) return fail("A tétel már nem létezik.");
   const money = item.type === "payment" || item.type === "bill";
   if (money) await updateItem(id, { paidAt: done ? new Date() : null });
   await maybeCalendar([id]);
   refreshAll();
-  if (!done) return outcomeFor(id, `Újra nyitott: ${item.title}`, ["Visszakerült a nyitott tételek közé."], "info");
-  return outcomeFor(id, money ? `Fizetve: ${item.title}` : `Kész: ${item.title}`, [money ? "Befizetve jelölve, mai dátummal." : "Kipipálva."]);
+  if (!done) return record("reopen", [id], before, await outcomeFor(id, `Újra nyitott: ${item.title}`, ["Visszakerült a nyitott tételek közé."], "info"), user.email);
+  return record(
+    money ? "paid" : "done",
+    [id],
+    before,
+    await outcomeFor(id, money ? `Fizetve: ${item.title}` : `Kész: ${item.title}`, [money ? "Befizetve jelölve, mai dátummal." : "Kipipálva."]),
+    user.email,
+  );
 }
 
 const STATUS_TEXT: Record<string, [string, string]> = {
@@ -52,28 +71,33 @@ const STATUS_TEXT: Record<string, [string, string]> = {
   dismissed: ["Nem releváns", "Elrejtve a listákból és a naptárból."],
 };
 
+const STATUS_ACTION: Record<string, string> = { open: "reopen", waiting: "waiting", done: "done", dismissed: "dismiss" };
+
 export async function setStatus(id: string, status: "open" | "waiting" | "done" | "dismissed"): Promise<Outcome> {
-  await requireUser();
+  const user = await requireUser();
+  const before = await snapshot([id]);
   const item = await updateItem(id, { status, completedAt: status === "done" ? new Date() : null, needsReview: false });
   if (!item) return fail("A tétel már nem létezik.");
   await maybeCalendar([id]);
   refreshAll();
   const [t, line] = STATUS_TEXT[status];
-  return outcomeFor(id, `${t}: ${item.title}`, [line], status === "done" ? "ok" : "info");
+  return record(STATUS_ACTION[status], [id], before, await outcomeFor(id, `${t}: ${item.title}`, [line], status === "done" ? "ok" : "info"), user.email);
 }
 
 export async function approveItem(id: string): Promise<Outcome> {
-  await requireUser();
+  const user = await requireUser();
   const item = await getItem(id);
   if (!item) return fail("A tétel már nem létezik.");
+  const before = await snapshot([id]);
   await updateItem(id, { needsReview: false, confidence: Math.max(item.confidence ?? 0, 0.95) });
   await maybeCalendar([id]);
   refreshAll();
-  return outcomeFor(id, `Jóváhagyva: ${item.title}`, ["Kikerült az átnézendők közül."]);
+  return record("ack", [id], before, await outcomeFor(id, `Jóváhagyva: ${item.title}`, ["Kikerült az átnézendők közül."]), user.email);
 }
 
 export async function pushToCalendar(id: string): Promise<Outcome> {
-  await requireUser();
+  const user = await requireUser();
+  const before = await snapshot([id]);
   const item = await updateItem(id, { needsReview: false });
   if (!item) return fail("A tétel már nem létezik.");
   try {
@@ -83,16 +107,19 @@ export async function pushToCalendar(id: string): Promise<Outcome> {
   }
   refreshAll();
   const after = await getItem(id);
-  return outcomeFor(id, `Naptárba került: ${item.title}`, [], after?.calendarError ? "warn" : "ok");
+  return record("calendar", [id], before, await outcomeFor(id, `Naptárba került: ${item.title}`, [], after?.calendarError ? "warn" : "ok"), user.email);
 }
 
 export async function removeItem(id: string): Promise<Outcome> {
-  await requireUser();
+  const user = await requireUser();
+  const before = await snapshot([id]);
   const item = await getItem(id);
-  await setStatus(id, "dismissed");
+  if (!item) return fail("A tétel már nem létezik.");
+  await updateItem(id, { status: "dismissed" });
+  await maybeCalendar([id]); // removes its calendar entries
   await deleteItem(id);
   refreshAll();
-  return { ok: true, tone: "info", title: `Törölve: ${item?.title ?? "tétel"}`, lines: ["Véglegesen törölve, a naptárbejegyzéseivel együtt."] };
+  return record("delete", [id], before, { ok: true, tone: "info", title: `Törölve: ${item.title}`, lines: ["Törölve a naptárbejegyzéseivel együtt. A Vissza gombbal visszaállítható."] }, user.email);
 }
 
 const TYPES = ["task", "event", "reminder", "assessment", "payment", "bill"];
@@ -133,16 +160,19 @@ export async function saveItemForm(formData: FormData): Promise<Outcome> {
     needsReview: false,
   };
   let itemId = id;
+  let before: Before;
   if (id) {
+    before = await snapshot([id]);
     await updateItem(id, values);
   } else {
     const row = await insertItem({ ...values, source: "manual", createdBy: user.email, confidence: 1 });
     itemId = row.id;
+    before = { [row.id]: null };
   }
   if (itemId) await maybeCalendar([itemId]);
   refreshAll();
   if (!itemId) return fail("Nem sikerült menteni.");
-  return outcomeFor(itemId, `${id ? "Mentve" : "Létrehozva"}: ${values.title}`, []);
+  return record(id ? "edit" : "create", [itemId], before, await outcomeFor(itemId, `${id ? "Mentve" : "Létrehozva"}: ${values.title}`, []), user.email);
 }
 
 /** Feedback for a batch of newly created items: every created item is listed. */
@@ -180,7 +210,11 @@ export async function quickAdd(text: string): Promise<{ ok: boolean; count: numb
     });
     await maybeCalendar(created);
     refreshAll();
-    return { ok: created.length + updated.length > 0, count: created.length, outcome: await outcomeForCreated(created, updated) };
+    return {
+      ok: created.length + updated.length > 0,
+      count: created.length,
+      outcome: await record("create", created, created.length ? Object.fromEntries(created.map((c) => [c, null])) : null, await outcomeForCreated(created, updated), user.email),
+    };
   }
   try {
     const res = await parseQuickAdd(t, family);
@@ -196,7 +230,11 @@ export async function quickAdd(text: string): Promise<{ ok: boolean; count: numb
     });
     await maybeCalendar(created);
     refreshAll();
-    return { ok: created.length + updated.length > 0, count: created.length, outcome: await outcomeForCreated(created, updated) };
+    return {
+      ok: created.length + updated.length > 0,
+      count: created.length,
+      outcome: await record("create", created, created.length ? Object.fromEntries(created.map((c) => [c, null])) : null, await outcomeForCreated(created, updated), user.email),
+    };
   } catch (e) {
     return { ok: false, count: 0, message: (e as Error).message, outcome: fail((e as Error).message) };
   }
@@ -283,26 +321,16 @@ export async function retryEmail(id: string) {
 }
 
 export async function snoozeToTomorrow(id: string): Promise<Outcome> {
-  await requireUser();
+  const user = await requireUser();
+  const before = await snapshot([id]);
   const tomorrow = new Date(Date.now() + 86_400_000);
   const iso = todayISO(tomorrow);
   const item = await updateItem(id, { date: iso, datePrecision: "exact" });
   if (!item) return fail("A tétel már nem létezik.");
   await maybeCalendar([id]);
   refreshAll();
-  return outcomeFor(id, `Holnapra téve: ${item.title}`, []);
+  return record("reschedule", [id], before, await outcomeFor(id, `Holnapra téve: ${item.title}`, []), user.email);
 }
-
-export type TriageSnapshot = {
-  status: string;
-  priority: string;
-  needsReview: boolean;
-  date: string | null;
-  datePrecision: string;
-  paidAt: string | null;
-  completedAt: string | null;
-  meta: Record<string, unknown>;
-};
 
 /** Build the feedback the user sees after an action, from the item's state after the change. */
 async function outcomeFor(id: string, title: string, extra: string[] = [], tone: Outcome["tone"] = "ok"): Promise<Outcome> {
@@ -316,20 +344,11 @@ export async function triageItem(
   id: string,
   action: TriageAction,
   opts: { date?: string } = {},
-): Promise<{ ok: boolean; snapshot?: TriageSnapshot; outcome: Outcome }> {
-  await requireUser();
+): Promise<{ ok: boolean; outcome: Outcome }> {
+  const user = await requireUser();
   const item = await getItem(id);
   if (!item) return { ok: false, outcome: fail("A tétel már nem létezik (lehet, hogy közben törölték).") };
-  const snapshot: TriageSnapshot = {
-    status: item.status,
-    priority: item.priority,
-    needsReview: item.needsReview,
-    date: item.date,
-    datePrecision: item.datePrecision,
-    paidAt: item.paidAt ? item.paidAt.toISOString() : null,
-    completedAt: item.completedAt ? item.completedAt.toISOString() : null,
-    meta: { ...(item.meta ?? {}) },
-  };
+  const before = await snapshot([id]);
   const now = new Date();
   const triaged = { ...(item.meta ?? {}), triage: { at: now.toISOString(), action } };
   const money = item.type === "payment" || item.type === "bill";
@@ -402,22 +421,37 @@ export async function triageItem(
     }
   }
   refreshAll();
-  return { ok: true, snapshot, outcome };
+  return { ok: true, outcome: await record(action, [id], before, outcome, user.email) };
 }
 
-export async function undoTriage(id: string, s: TriageSnapshot): Promise<Outcome> {
-  await requireUser();
-  await updateItem(id, {
-    status: s.status,
-    priority: s.priority,
-    needsReview: s.needsReview,
-    date: s.date,
-    datePrecision: s.datePrecision,
-    paidAt: s.paidAt ? new Date(s.paidAt) : null,
-    completedAt: s.completedAt ? new Date(s.completedAt) : null,
-    meta: s.meta,
-  });
-  await maybeCalendar([id]);
+/** Undo any logged action: items go back to their previous state (created ones are removed, deleted ones return). */
+export async function undoActivity(activityId: string): Promise<Outcome> {
+  const user = await requireUser();
+  const a = await getActivity(activityId);
+  if (!a) return fail("Ez a művelet már nem található.");
+  if (a.undoneAt) return { ok: false, tone: "info", title: "Már visszavontad", lines: [a.title] };
+  if (!a.undoable || !a.before) return fail("Ezt a műveletet nem lehet visszavonni.");
+  const { restored, removed } = await restoreBefore(a.before as Before);
+  for (const r of removed) {
+    await updateItem(r.id, { status: "dismissed" });
+    await maybeCalendar([r.id]);
+    await deleteItem(r.id);
+  }
+  await maybeCalendar(restored);
+  await markUndone(a.id);
   refreshAll();
-  return outcomeFor(id, "Visszavonva", ["A tétel visszakerült korábbi állapotába, és újra a pakli tetején van."], "info");
+  const family = await getFamily();
+  const lines: string[] = [];
+  for (const id of restored) {
+    const it = await getItem(id);
+    if (it) lines.push(`↺ ${it.title} — ${describeItem(it, family)}`);
+  }
+  for (const r of removed) lines.push(`－ ${r.title} (eltávolítva)`);
+  const outcome: Outcome = { ok: true, tone: "info", title: `Visszavonva: ${a.title}`, lines, href: "/elozmenyek" };
+  try {
+    await logActivity({ action: "undo", itemIds: [...restored, ...removed.map((r) => r.id)], outcome, before: null, actor: user.email, undoable: false });
+  } catch {
+    // logging is best effort
+  }
+  return outcome;
 }

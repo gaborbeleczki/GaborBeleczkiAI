@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowRight, Inbox, Sparkles, X } from "lucide-react";
 import type { Kid } from "@/lib/family/types";
 import { KID_STYLES, cx } from "@/lib/ui";
@@ -59,41 +60,43 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
 
   return (
     <>
-      <section id="dontesre" className="relative mb-8 scroll-mt-24 overflow-hidden rounded-[28px] bg-gradient-to-br from-[#1a1424] via-[#231a2e] to-[#2b1a22] text-white shadow-xl ring-1 ring-white/5">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-rose-500/25 blur-[90px]" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-24 left-10 h-56 w-72 rounded-full bg-violet-500/25 blur-[90px]" />
+      <section id="dontesre" className="relative mb-8 scroll-mt-24 overflow-hidden rounded-[32px] bg-gradient-to-br from-[#f5efff] via-[#fdf0f6] to-[#fff6ea] text-stone-800 shadow-[0_24px_60px_-35px_rgba(80,60,140,0.5)] ring-1 ring-white">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#ffc9de] opacity-70 blur-3xl float-a" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 left-10 h-56 w-72 rounded-full bg-[#d6ccff] opacity-70 blur-3xl float-b" />
         <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:p-7">
           <div className="min-w-0 flex-1">
-            <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/50">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" /> Új tételek a levelekből
+            <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-stone-400">
+              <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Levelekből
             </p>
             <h2 className="mt-2 font-display text-2xl font-semibold leading-tight sm:text-3xl">
               {remaining ? (
                 <>
-                  <span className="tabular-nums text-amber-200">{remaining}</span> új tétel vár döntésre
+                  <span className="tabular-nums text-violet-500">{remaining}</span> új tétel döntésre vár
                 </>
               ) : (
                 "Minden új tételről döntöttél"
               )}
             </h2>
-            <p className="mt-1.5 max-w-md text-sm text-white/60">
-              {remaining
-                ? "Egyenként átpörgetheted őket: kész, naptárba, áthelyezés, várakozik vagy elvetés – mindegyik után látod, mi történt."
-                : "Ha új levél érkezik, a reggeli feldolgozás után itt jelennek meg a belőle kinyert teendők."}
-            </p>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-lg" aria-hidden>
+              {["✓", "📅", "↷", "⌛", "★", "✕"].map((e, i) => (
+                <span key={i} className="grid h-9 w-9 place-items-center rounded-2xl bg-white/80 shadow-sm ring-1 ring-white">
+                  {e}
+                </span>
+              ))}
+            </div>
             {remaining > 0 && (
               <button
                 type="button"
                 onClick={openDeck}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-900 shadow-lg transition-transform hover:scale-[1.03] active:scale-95"
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-violet-400 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-8px_rgba(139,92,246,0.7)] transition-transform hover:scale-[1.04] active:scale-95"
               >
-                Átnézés indítása <ArrowRight className="h-4 w-4" />
+                Átnézés <ArrowRight className="h-4 w-4" />
               </button>
             )}
           </div>
 
           {preview.length > 0 ? (
-            <button type="button" onClick={openDeck} className="relative mx-auto h-36 w-56 shrink-0 sm:mx-0" aria-label="Átnézés indítása">
+            <button type="button" onClick={openDeck} className="group relative mx-auto h-36 w-56 shrink-0 transition-transform hover:-translate-y-1 sm:mx-0" aria-label="Átnézés indítása">
               {preview
                 .slice()
                 .reverse()
@@ -104,8 +107,8 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
                     <div
                       key={c.id}
                       className={cx(
-                        "absolute inset-x-0 top-0 h-[104px] rounded-2xl p-3 text-left text-stone-900 shadow-xl ring-1 ring-black/5 transition-transform duration-300",
-                        depth === 0 ? "bg-white" : depth === 1 ? "bg-stone-200" : "bg-stone-300",
+                        "absolute inset-x-0 top-0 h-[104px] rounded-2xl p-3 text-left text-stone-900 shadow-[0_14px_30px_-14px_rgba(80,60,140,0.5)] ring-1 ring-white transition-transform duration-300 group-hover:rotate-0",
+                        depth === 0 ? "bg-white" : depth === 1 ? "bg-violet-100" : "bg-rose-100",
                       )}
                       style={{ transform: `translateY(${depth * 12}px) rotate(${depth * 3.5}deg) scale(${1 - depth * 0.05})` }}
                     >
@@ -123,33 +126,38 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
                 })}
             </button>
           ) : (
-            <div className="mx-auto grid h-28 w-28 shrink-0 place-items-center rounded-full bg-white/5 ring-1 ring-white/10 sm:mx-0">
-              <Inbox className="h-10 w-10 text-white/40" />
+            <div className="mx-auto grid h-28 w-28 shrink-0 place-items-center rounded-full bg-white/80 ring-1 ring-white sm:mx-0">
+              <Inbox className="h-10 w-10 text-violet-300" />
             </div>
           )}
         </div>
       </section>
 
-      <div
-        className={cx("fixed inset-0 z-[55] overflow-y-auto bg-[#0b0a12]/97 backdrop-blur-md transition-opacity", open ? "opacity-100" : "pointer-events-none opacity-0")}
-        aria-hidden={!open}
-        role={open ? "dialog" : undefined}
-        aria-label="Új tételek átnézése"
-      >
-        <div aria-hidden className="pointer-events-none fixed -left-24 -top-32 h-[420px] w-[420px] rounded-full bg-violet-600/30 blur-[110px]" />
-        <div aria-hidden className="pointer-events-none fixed -right-20 top-10 h-[380px] w-[380px] rounded-full bg-rose-500/25 blur-[120px]" />
-        <div className="relative mx-auto flex min-h-full max-w-xl flex-col px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))] text-white">
-          <div className="mb-4 flex items-center justify-between">
-            <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/50">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" /> Döntésre vár
-            </p>
-            <button type="button" onClick={close} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20">
-              <X className="h-4 w-4" /> Bezárás
-            </button>
+      {/* portal: animated/blurred ancestors would otherwise trap a position:fixed layer */}
+      {mounted &&
+        createPortal(
+        <div
+          className={cx("fixed inset-0 z-[55] overflow-y-auto bg-gradient-to-br from-[#f6f1ff] via-[#fdf2f7] to-[#fff7ec] transition-opacity", open ? "opacity-100" : "pointer-events-none opacity-0")}
+          aria-hidden={!open}
+          role={open ? "dialog" : undefined}
+          aria-label="Új tételek átnézése"
+        >
+          <div aria-hidden className="pointer-events-none fixed -left-24 -top-32 h-[420px] w-[420px] rounded-full bg-[#dccfff] opacity-70 blur-3xl" />
+          <div aria-hidden className="pointer-events-none fixed -right-20 top-10 h-[380px] w-[380px] rounded-full bg-[#ffd0e3] opacity-70 blur-3xl" />
+          <div className="relative mx-auto flex min-h-full max-w-xl flex-col px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))] text-stone-800">
+            <div className="mb-4 flex items-center justify-between">
+              <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-stone-400">
+                <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Döntésre vár
+              </p>
+              <button type="button" onClick={close} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm ring-1 ring-stone-100 hover:bg-stone-50">
+                <X className="h-4 w-4" /> Bezárás
+              </button>
+            </div>
+            <SwipeDeck cards={cards} kids={kids} calendarEnabled={calendarEnabled} />
           </div>
-          {mounted && <SwipeDeck cards={cards} kids={kids} calendarEnabled={calendarEnabled} />}
-        </div>
-      </div>
+        </div>,
+          document.body,
+        )}
     </>
   );
 }

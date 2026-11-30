@@ -159,3 +159,25 @@ export const syncRuns = pgTable("sync_runs", {
 export type Item = typeof items.$inferSelect;
 export type NewItem = typeof items.$inferInsert;
 export type Email = typeof emails.$inferSelect;
+
+/** Everything the user did, with enough state to undo it. Powers "Előzmények" and every Undo button. */
+export const activity = pgTable(
+  "activity",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actor: text("actor"),
+    // done | reopen | paid | dismiss | waiting | star | ack | calendar | reschedule | later | edit | create | delete | status | undo
+    action: text("action").notNull(),
+    itemIds: text("item_ids").array().notNull().default([]),
+    title: text("title").notNull(),
+    lines: jsonb("lines").$type<string[]>().notNull().default([]),
+    tone: text("tone").notNull().default("ok"),
+    // item rows as they were before the action (null entry = item did not exist yet → undo deletes it)
+    before: jsonb("before").$type<Record<string, unknown> | null>(),
+    undoable: boolean("undoable").notNull().default(true),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+  },
+  (t) => [index("activity_at_idx").on(t.at)],
+);
+export type Activity = typeof activity.$inferSelect;

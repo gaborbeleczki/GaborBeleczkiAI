@@ -153,3 +153,84 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* ---- pastel home: motion helpers (all disabled for reduced motion) ---- */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop-in {
+  animation: pop-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.stagger {
+  animation: pop-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -5%, 0) scale(1.08);
+  }
+}
+.float-a {
+  animation: float 16s ease-in-out infinite;
+}
+.float-b {
+  animation: float 22s ease-in-out infinite reverse;
+}
+@keyframes sun-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(255, 186, 120, 0.7));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(255, 160, 120, 0.95));
+  }
+}
+.sun-pulse {
+  animation: sun-pulse 3.5s ease-in-out infinite;
+}
+@keyframes draw-arc {
+  from {
+    stroke-dashoffset: var(--arc-len, 1000);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.draw-arc {
+  stroke-dasharray: var(--arc-len, 1000);
+  animation: draw-arc 1.4s cubic-bezier(0.3, 0.8, 0.3, 1) both;
+}
+@keyframes burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.4);
+  }
+}
+.burst-dot {
+  animation: burst 0.7s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop-in,
+  .stagger,
+  .float-a,
+  .float-b,
+  .sun-pulse,
+  .draw-arc,
+  .burst-dot {
+    animation: none;
+  }
+}

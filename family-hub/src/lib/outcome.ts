@@ -11,6 +11,8 @@ export type Outcome = {
   lines: string[];
   /** Where to look at the result. */
   href?: string;
+  /** Set when the action was logged – the UI offers "Vissza" (undo) for it. */
+  activityId?: string;
 };
 
 export function fail(message: string): Outcome {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  History,
   CalendarDays,
   GraduationCap,
   Inbox,
@@ -29,6 +30,7 @@ export const NAV = [
   { href: "/befizetesek", label: "Befizetések", icon: PiggyBank },
   { href: "/szamlak", label: "Számlák", icon: Receipt },
   { href: "/atnezendo", label: "Átnézendő", icon: Inbox, badgeKey: "review" as const },
+  { href: "/elozmenyek", label: "Előzmények", icon: History },
   { href: "/beallitasok", label: "Beállítások", icon: Settings },
 ];
 

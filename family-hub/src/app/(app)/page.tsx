@@ -88,13 +88,16 @@ export default async function TodayPage() {
       title: i.title,
       sub: i.type === "assessment" ? (i.subject ?? null) : i.amount != null ? formatHuf(i.amount, i.currency ?? "HUF") : null,
       kind: "item" as const,
+      type: i.type,
       kidIds: i.kidIds,
     })),
   ].sort((a, b) => (a.time ?? "00:00").localeCompare(b.time ?? "00:00"));
 
+  const doneToday = (await listItems({ statuses: ["done"], order: "recent", limit: 200 })).filter((i) => i.completedAt && todayISO(i.completedAt) === today);
   const lanes: KidLane[] = kids.map((kid) => ({
     kid,
     today: dueToday.filter((i) => i.kidIds.includes(kid.id)),
+    doneToday: doneToday.filter((i) => i.kidIds.includes(kid.id)).length,
     bag: bringTomorrow.filter((i) => i.kidIds.includes(kid.id)),
     nextExam:
       open

@@ -62,6 +62,12 @@ export function DoneCheckbox({ id, done, label, tone = "default" }: { id: string
   const [pending, start] = useTransition();
   const [optimistic, setOptimistic] = useState(done);
   const fb = useFeedback();
+  // follow the server value when it changes (e.g. after an undo)
+  const [seen, setSeen] = useState(done);
+  if (seen !== done) {
+    setSeen(done);
+    setOptimistic(done);
+  }
   return (
     <button
       type="button"
@@ -74,7 +80,7 @@ export function DoneCheckbox({ id, done, label, tone = "default" }: { id: string
         setOptimistic(next);
         start(async () => {
           const o = await toggleDone(id, next);
-          fb.show(o, o.ok ? { undo: () => void toggleDone(id, !next).then(fb.show) } : undefined);
+          fb.show(o);
           if (!o.ok) setOptimistic(!next);
         });
       }}
@@ -97,6 +103,11 @@ export function PaidToggle({ id, paid }: { id: string; paid: boolean }) {
   const [pending, start] = useTransition();
   const [state, setState] = useState(paid);
   const fb = useFeedback();
+  const [seen, setSeen] = useState(paid);
+  if (seen !== paid) {
+    setSeen(paid);
+    setState(paid);
+  }
   return (
     <button
       type="button"
@@ -106,7 +117,7 @@ export function PaidToggle({ id, paid }: { id: string; paid: boolean }) {
         setState(next);
         start(async () => {
           const o = await toggleDone(id, next);
-          fb.show(o, o.ok ? { undo: () => void toggleDone(id, !next).then(fb.show) } : undefined);
+          fb.show(o);
           if (!o.ok) setState(!next);
         });
       }}

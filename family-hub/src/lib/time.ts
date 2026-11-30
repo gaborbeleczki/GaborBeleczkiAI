@@ -133,3 +133,8 @@ export function formatHuf(amount: number | null | undefined, currency = "HUF"): 
   const num = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: cur === "HUF" ? 0 : 2 }).format(amount);
   return cur === "HUF" ? `${num} Ft` : `${num} ${cur}`;
 }
+
+/** A moment `days` days before now (for "last N days" windows). */
+export function daysAgo(days: number, now: Date = new Date()): Date {
+  return new Date(now.getTime() - days * 86_400_000);
+}
