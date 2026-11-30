@@ -1,21 +1,22 @@
 import Link from "next/link";
 import { after } from "next/server";
-import { ArrowRight, Backpack, CalendarClock, CalendarDays, Inbox, NotebookPen, PiggyBank, Sparkles, Sun, TriangleAlert } from "lucide-react";
-import { Banner, Card, EmptyState, KidChip, KidChips, PageHeader, SectionTitle, StatTile, AssessmentChip } from "@/components/ui/primitives";
+import { ArrowRight, CalendarDays, NotebookPen, PiggyBank, Sparkles, TriangleAlert } from "lucide-react";
+import { Banner, Card, SectionTitle, AssessmentChip } from "@/components/ui/primitives";
 import { ItemRow } from "@/components/items/ItemRow";
-import { MorningHero } from "@/components/home/MorningHero";
+import { DayHero, type AgendaEntry, type KidLane } from "@/components/home/DayHero";
+import { DeckLauncher } from "@/components/home/DeckLauncher";
+import { toCard } from "@/components/home/deck-cards";
+import { selectFresh, selectTop } from "@/lib/attention";
 import { NewItemButton, QuickAdd, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
 import { listItems } from "@/lib/items/repo";
 import { getDigest, isStale, lastSyncInfo, latestDigest, runMailSync } from "@/lib/sync/run";
 import { listEvents, type GEvent } from "@/lib/google/calendar";
-import { addDaysISO, formatHuf, huDate, huGreeting, huRelative, huWeekday, localToDate, mondayOf, todayISO, toLocal, weekdayISO } from "@/lib/time";
+import { addDaysISO, formatHuf, huDate, huGreeting, huRelative, localToDate, mondayOf, todayISO, toLocal, weekdayISO } from "@/lib/time";
 import { KID_STYLES, cx } from "@/lib/ui";
-import type { Item } from "@/lib/db/schema";
 
 export const metadata = { title: "Ma" };
 
-type AgendaEntry = { key: string; time: string | null; endTime?: string | null; title: string; sub?: string; kind: "calendar" | "item"; item?: Item };
 
 async function todaysEvents(calendarIds: string[], date: string): Promise<GEvent[]> {
   const res = await Promise.all(
@@ -68,7 +69,7 @@ export default async function TodayPage() {
     items: open.filter((i) => i.date === d && i.datePrecision === "exact"),
   }));
   const unpaidTotal = unpaid.filter((i) => (i.currency ?? "HUF") === "HUF").reduce((s, i) => s + (i.amount ?? 0), 0);
-  const reviewCount = (await listItems({ needsReview: true, statuses: ["open", "waiting"] })).length;
+  const exams7 = open.filter((i) => i.type === "assessment" && i.date && (i.endDate ?? i.date) >= today && i.date <= addDaysISO(today, 7)).length;
 
   const agenda: AgendaEntry[] = [
     ...events.map((e) => ({
@@ -76,31 +77,54 @@ export default async function TodayPage() {
       time: e.start.dateTime ? toLocal(new Date(e.start.dateTime)).time : null,
       endTime: e.end.dateTime ? toLocal(new Date(e.end.dateTime)).time : null,
       title: e.summary ?? "(esemény)",
-      sub: e.location,
+      sub: e.location ?? null,
       kind: "calendar" as const,
+      kidIds: [] as string[],
     })),
-    ...dueToday.map((i) => ({ key: i.id, time: i.time, endTime: i.endTime, title: i.title, kind: "item" as const, item: i })),
+    ...dueToday.map((i) => ({
+      key: i.id,
+      time: i.time,
+      endTime: i.endTime,
+      title: i.title,
+      sub: i.type === "assessment" ? (i.subject ?? null) : i.amount != null ? formatHuf(i.amount, i.currency ?? "HUF") : null,
+      kind: "item" as const,
+      kidIds: i.kidIds,
+    })),
   ].sort((a, b) => (a.time ?? "00:00").localeCompare(b.time ?? "00:00"));
 
+  const lanes: KidLane[] = kids.map((kid) => ({
+    kid,
+    today: dueToday.filter((i) => i.kidIds.includes(kid.id)),
+    bag: bringTomorrow.filter((i) => i.kidIds.includes(kid.id)),
+    nextExam:
+      open
+        .filter((i) => i.type === "assessment" && i.kidIds.includes(kid.id) && i.date && (i.endDate ?? i.date) >= today)
+        .sort((a, b) => a.date!.localeCompare(b.date!))[0] ?? null,
+  }));
+
+  const fresh = selectFresh(allOpen, today);
+  const cards = fresh.slice(0, 150).map((i) => toCard(i, today, ctx.account, ctx.calendarEnabled));
+  // events already sit on the timeline; the priority list is about things to do
+  const top = selectTop(allOpen.filter((i) => i.type !== "event"), today, 5);
+
   const firstName = user.name.split(" ").slice(-1)[0] || user.name;
+  const headline =
+    digest?.date === today && digest.headline
+      ? digest.headline
+      : [
+          agenda.length ? `Ma ${agenda.length} dolog van napirenden` : "Ma nincs rögzített program",
+          exams7 ? `${exams7} számonkérés a következő 7 napban` : null,
+          unpaid.length ? `${unpaid.length} fizetendő tétel` : null,
+        ]
+          .filter(Boolean)
+          .join(", ") + ".";
 
   return (
     <div className="rise">
-      <PageHeader
-        eyebrow={`${huWeekday(today)}, ${huDate(today, { long: true })}`}
-        title={
-          <>
-            {huGreeting()}, {firstName}!
-          </>
-        }
-        subtitle={`${dueToday.length} tétel ma, ${assessments.length} közelgő számonkérés.`}
-        actions={
-          <>
-            {google.hasGmail && <SyncButton />}
-            <NewItemButton kids={kids} />
-          </>
-        }
-      />
+      <div className="mb-4 flex items-center justify-end gap-2">
+        {google.hasGmail && <SyncButton />}
+        <NewItemButton kids={kids} />
+      </div>
 
       {!google.connected && (
         <Banner tone="warn">
@@ -109,85 +133,23 @@ export default async function TodayPage() {
       )}
       {sync?.error && <Banner tone="error">Legutóbbi szinkron hibája: {sync.error}</Banner>}
 
-      <MorningHero items={allOpen} kids={kids} today={today} account={ctx.account} calendarEnabled={ctx.calendarEnabled} headline={digest?.date === today ? digest.headline : null} />
+      <DayHero
+        today={today}
+        now={toLocal().time}
+        greeting={`${huGreeting()}, ${firstName}!`}
+        headline={headline}
+        agenda={agenda}
+        top={top}
+        lanes={lanes}
+        stats={{ events: agenda.length, exams: exams7, unpaidTotal, unpaidCount: unpaid.length, toDecide: cards.length }}
+        bagLabel={bagDay === tomorrow ? "Holnapra a táskába" : "Hétfőre a táskába"}
+        kids={kids}
+      />
 
-      <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Ma" value={dueToday.length + events.length} hint={`${events.length} naptáresemény`} icon={<Sun className="h-4 w-4" />} tone="accent" />
-        <StatTile label="Számonkérés" value={assessments.length} hint="a következő 2 hétben" icon={<NotebookPen className="h-4 w-4" />} tone="violet" />
-        <StatTile label="Fizetendő" value={formatHuf(unpaidTotal)} hint={`${unpaid.length} tétel`} icon={<PiggyBank className="h-4 w-4" />} tone="emerald" />
-        <StatTile
-          label="Átnézendő"
-          value={reviewCount}
-          hint={<Link href="/atnezendo" className="underline-offset-2 hover:underline">AI által bizonytalan tételek</Link>}
-          icon={<Inbox className="h-4 w-4" />}
-          tone="amber"
-        />
-      </div>
+      <DeckLauncher cards={cards} kids={kids} calendarEnabled={ctx.calendarEnabled} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <Card className="p-5">
-            <SectionTitle icon={<CalendarClock className="h-4 w-4" />} action={<Link href="/naptar" className="text-xs font-medium text-muted hover:text-ink">Heti nézet →</Link>}>
-              Mai napirend
-            </SectionTitle>
-            {agenda.length ? (
-              <ol className="relative ml-2 space-y-1 border-l border-line pl-5">
-                {agenda.map((a) => (
-                  <li key={a.key} className="relative py-1.5">
-                    <span className={cx("absolute -left-[27px] top-3 h-3 w-3 rounded-full border-2 border-surface", a.kind === "calendar" ? "bg-sky-400" : "bg-accent")} />
-                    <div className="flex flex-wrap items-baseline gap-x-3">
-                      <span className="w-24 shrink-0 font-mono text-xs text-muted">{a.time ? `${a.time}${a.endTime ? `–${a.endTime}` : ""}` : "egész nap"}</span>
-                      <span className="font-medium text-ink">{a.title}</span>
-                      {a.item && <KidChips kids={kids} ids={a.item.kidIds} />}
-                      {a.sub && <span className="text-xs text-muted">{a.sub}</span>}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <EmptyState icon={<Sun className="h-6 w-6" />} title="Nyugodt nap">
-                Nincs mára rögzített esemény vagy határidő.
-              </EmptyState>
-            )}
-          </Card>
-
-          <Card className="p-5">
-            <SectionTitle icon={<Backpack className="h-4 w-4" />}>
-              {bagDay === tomorrow ? "Holnapi táska" : "Hétfői táska"} · {huDate(bagDay, { weekday: true })}
-            </SectionTitle>
-            {kids.length ? (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {kids.map((k) => {
-                  const mine = bringTomorrow.filter((i) => i.kidIds.includes(k.id));
-                  return (
-                    <div key={k.id} className={cx("rounded-2xl p-4 ring-1 ring-inset", KID_STYLES[k.color].soft, KID_STYLES[k.color].ring)}>
-                      <div className="mb-2 flex items-center justify-between">
-                        <KidChip kid={k} size="md" />
-                        <Backpack className={cx("h-5 w-5", KID_STYLES[k.color].text)} />
-                      </div>
-                      {mine.length ? (
-                        <ul className="space-y-1.5 text-sm">
-                          {mine.map((i) => (
-                            <li key={i.id} className="flex gap-2">
-                              <span className={cx("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", KID_STYLES[k.color].dot)} />
-                              <span>{i.title}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="text-sm text-muted">Nincs extra bepakolnivaló.</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <EmptyState title="Még nincsenek gyerekek beállítva">
-                <Link href="/beallitasok#csalad" className="underline">Család beállítása</Link>
-              </EmptyState>
-            )}
-          </Card>
-
           {overdue.length > 0 && (
             <Card className="border-red-200 p-5 dark:border-red-900">
               <SectionTitle icon={<TriangleAlert className="h-4 w-4 text-red-600" />}>Lejárt, még nyitott</SectionTitle>
@@ -200,7 +162,9 @@ export default async function TodayPage() {
           )}
 
           <Card className="p-5">
-            <SectionTitle icon={<CalendarDays className="h-4 w-4" />}>Következő 7 nap</SectionTitle>
+            <SectionTitle icon={<CalendarDays className="h-4 w-4" />} action={<Link href="/naptar" className="text-xs font-medium text-muted hover:text-ink">Heti nézet →</Link>}>
+              Következő 7 nap
+            </SectionTitle>
             <div className="space-y-4">
               {nextDays.map((d) => (
                 <div key={d.date} className="grid gap-2 sm:grid-cols-[110px_1fr]">
@@ -231,9 +195,8 @@ export default async function TodayPage() {
               <SectionTitle icon={<Sparkles className="h-4 w-4 text-accent" />}>Napi összefoglaló</SectionTitle>
               {digest ? (
                 <>
-                  <p className="font-display text-lg leading-snug text-ink">{digest.headline}</p>
-                  <ul className="mt-3 space-y-1.5 text-sm text-ink-2">
-                    {digest.focus.slice(0, 4).map((f, i) => (
+                  <ul className="space-y-1.5 text-sm text-ink-2">
+                    {digest.focus.slice(0, 5).map((f, i) => (
                       <li key={i} className="flex gap-2">
                         <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" />
                         {f}
@@ -243,7 +206,7 @@ export default async function TodayPage() {
                   {digest.date !== today && <p className="mt-2 text-xs text-muted">({huDate(digest.date)} összefoglalója)</p>}
                 </>
               ) : (
-                <p className="text-sm text-muted">Az első összefoglaló reggel készül el, vagy generáld most a Napi oldalon.</p>
+                <p className="text-sm text-muted">Az első összefoglaló reggel készül el.</p>
               )}
               <Link href="/napi" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
                 Javaslatok, olvasnivaló, podcastok <ArrowRight className="h-4 w-4" />
