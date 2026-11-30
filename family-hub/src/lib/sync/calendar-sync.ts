@@ -30,10 +30,10 @@ export const ASSESSMENT_LABEL: Record<string, string> = {
   egyeb: "számonkérés",
 };
 
-export async function loadBusy(prefs: Preferences): Promise<BusyInterval[]> {
+export async function loadBusy(calendarIds: string[]): Promise<BusyInterval[]> {
   const from = localToDate(todayISO(), "00:00");
   const to = localToDate(addDaysISO(todayISO(), 45), "00:00");
-  const ids = Array.from(new Set([prefs.calendarId, ...prefs.readCalendarIds]));
+  const ids = Array.from(new Set(calendarIds));
   const out: BusyInterval[] = [];
   for (const id of ids) {
     try {

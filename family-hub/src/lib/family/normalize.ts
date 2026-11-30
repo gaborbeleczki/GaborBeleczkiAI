@@ -1,4 +1,4 @@
-import { EMPTY_FAMILY, type Contact, type FamilyConfig, type Kid, type KidColor } from "./types";
+import { EMPTY_FAMILY, type Contact, type FamilyConfig, type Kid, type KidColor, type Parent } from "./types";
 
 const COLORS: KidColor[] = ["sky", "rose", "violet", "amber", "emerald", "teal"];
 
@@ -58,7 +58,12 @@ export function normalizeFamily(input: unknown): FamilyConfig {
     parents: parentsRaw
       .map((p) => {
         const o = (p ?? {}) as Record<string, unknown>;
-        return { name: String(o.name ?? "").trim(), email: String(o.email ?? "").trim().toLowerCase() };
+        const parent: Parent = { name: String(o.name ?? "").trim(), email: String(o.email ?? "").trim().toLowerCase() };
+        if (typeof o.short === "string" && o.short.trim()) parent.short = o.short.trim();
+        const aliases = strArr(o.aliases);
+        if (aliases.length) parent.aliases = aliases;
+        if (typeof o.color === "string" && /^#[0-9a-f]{6}$/i.test(o.color)) parent.color = o.color;
+        return parent;
       })
       .filter((p) => p.name || p.email),
     kids,

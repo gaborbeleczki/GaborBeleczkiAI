@@ -22,3 +22,16 @@ export async function recentMedia(days: number, limit = 60) {
     .orderBy(desc(schema.items.confidence))
     .limit(limit);
 }
+
+/** Sender + recipients of the mails items came from (for "whose event is this?"). */
+export async function mailParticipants(ids: string[]): Promise<Map<string, { from: string | null; to: string[] }>> {
+  const out = new Map<string, { from: string | null; to: string[] }>();
+  if (!ids.length) return out;
+  const db = await getDb();
+  const rows = await db
+    .select({ id: schema.emails.id, from: schema.emails.fromEmail, to: schema.emails.toEmails })
+    .from(schema.emails)
+    .where(inArray(schema.emails.id, ids));
+  for (const r of rows) out.set(r.id, { from: r.from, to: r.to });
+  return out;
+}

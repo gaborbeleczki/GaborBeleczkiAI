@@ -7,7 +7,8 @@ import { AiNotesEditor, DisconnectButton, FamilyJsonEditor, ResyncCalendarButton
 import { pageContext } from "@/lib/page-context";
 import { savePreferencesForm } from "@/lib/actions";
 import { aiConfigured } from "@/lib/ai/client";
-import { listCalendars, type CalendarListEntry } from "@/lib/google/calendar";
+import { listCalendars, probeCalendar, type CalendarListEntry } from "@/lib/google/calendar";
+import { canonicalEmail, parentColor, parentShort } from "@/lib/events/classify";
 import { dbMode, getDb, schema } from "@/lib/db";
 import { env, googleLoginConfigured } from "@/lib/env";
 import { spotifyStatus } from "@/lib/spotify";
@@ -51,6 +52,19 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     db.select().from(schema.syncRuns).orderBy(desc(schema.syncRuns.id)).limit(8),
   ]);
   const spotifyRedirect = `${appUrl}/api/spotify/callback`;
+  // each parent's calendar: mine, shared with me, or not shared yet
+  const self = canonicalEmail(google.account);
+  const parentCalendars = google.hasCalendar
+    ? await Promise.all(
+        family.parents
+          .filter((p) => p.email)
+          .map(async (p, i) => ({
+            label: parentShort(p),
+            color: parentColor(p, i),
+            state: canonicalEmail(p.email) === self ? "self" : (await probeCalendar(p.email)).ok ? "shared" : "missing",
+          })),
+      )
+    : [];
   const familyJson = JSON.stringify({ ...family, aiNotes: undefined }, null, 2);
 
   return (
@@ -232,7 +246,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </select>
           </label>
           <fieldset className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Szabad idő számításához figyelt naptárak</span>
+            <span className="font-medium">Olvasott naptárak (napirend, felnőtt programok, szabad idő)</span>
+            <label className="flex items-center gap-1.5 rounded-full bg-accent-soft/50 px-2.5 py-1 text-xs font-semibold ring-1 ring-white">
+              <input type="checkbox" name="readCalendarIds" value="*" defaultChecked={prefs.readCalendarIds.includes("*")} />
+              Az összes naptáram + a szülők megosztott naptárai (ajánlott)
+            </label>
             <div className="flex flex-wrap gap-2">
               {(calendars.length ? calendars : [{ id: "primary", summary: "Elsődleges" } as CalendarListEntry]).map((c) => (
                 <label key={c.id} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 ring-line ring-inset">
@@ -241,6 +259,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 </label>
               ))}
             </div>
+            {parentCalendars.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs text-muted">
+                {parentCalendars.map((p) => (
+                  <li key={p.label} className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />
+                    <span className="font-medium text-ink-2">{p.label}</span>
+                    {p.state === "self" ? "– a te naptárad" : p.state === "shared" ? "– megosztott naptár olvasva ✓" : "– nincs megosztva veled: Google Naptár → Beállítások → Megosztás konkrét személyekkel → a te címed"}
+                  </li>
+                ))}
+              </ul>
+            )}
           </fieldset>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="autoCalendar" defaultChecked={prefs.autoCalendar} />

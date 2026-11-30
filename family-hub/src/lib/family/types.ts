@@ -32,9 +32,20 @@ export type Contact = {
   note?: string;
 };
 
+export type Parent = {
+  name: string;
+  email: string;
+  /** Name shown on tags, e.g. "Péter" (defaults to the given name). */
+  short?: string;
+  /** Words that mean this parent in event titles / notes, e.g. ["Anna", "anya"]. */
+  aliases?: string[];
+  /** Tag colour (hex). */
+  color?: string;
+};
+
 export type FamilyConfig = {
   familyName: string;
-  parents: { name: string; email: string }[];
+  parents: Parent[];
   kids: Kid[];
   contacts: Contact[];
   /** Sender addresses / domains / subject markers used by the rule-based pre-classifier. */
@@ -53,7 +64,8 @@ export type FamilyConfig = {
 export type Preferences = {
   /** Calendar where Family Hub writes events. */
   calendarId: string;
-  /** Calendars read for the agenda and for free/busy when timeboxing. */
+  /** Calendars read for the agenda and for free/busy when timeboxing. "*" = every calendar on the
+   *  account plus the parents' shared calendars. */
   readCalendarIds: string[];
   autoCalendar: boolean;
   minConfidenceForAuto: number;
@@ -67,9 +79,12 @@ export type Preferences = {
   spotifyPlaylistName: string;
 };
 
+/** Read every calendar on the account (and the parents' shared calendars). */
+export const ALL_CALENDARS = "*";
+
 export const DEFAULT_PREFERENCES: Preferences = {
   calendarId: "primary",
-  readCalendarIds: ["primary"],
+  readCalendarIds: [ALL_CALENDARS],
   autoCalendar: true,
   minConfidenceForAuto: 0.7,
   studyWindowWeekday: ["16:30", "19:30"],

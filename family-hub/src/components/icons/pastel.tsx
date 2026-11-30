@@ -320,6 +320,71 @@ export const Icons = {
       </Svg>
     );
   },
+  briefcase: (p: P) => {
+    const c = h("indigo");
+    return (
+      <Svg {...p}>
+        <rect x="3.2" y="7.2" width="17.6" height="12.3" rx="3" fill={c.f} stroke={c.s} />
+        <path d="M9 7.2V5.8A1.6 1.6 0 0 1 10.6 4.2h2.8A1.6 1.6 0 0 1 15 5.8v1.4" stroke={c.s} />
+        <path d="M3.2 12.2c5.6 2.2 12 2.2 17.6 0" stroke={c.s} />
+        <rect x="10.6" y="11.8" width="2.8" height="2.6" rx=".8" fill="#fff" stroke={c.s} />
+      </Svg>
+    );
+  },
+  heart: (p: P) => {
+    const c = h("rose");
+    return (
+      <Svg {...p}>
+        <path d="M12 19.6s-7.6-4.5-7.6-10a4.2 4.2 0 0 1 7.6-2.5 4.2 4.2 0 0 1 7.6 2.5c0 5.5-7.6 10-7.6 10z" fill={c.f} stroke={c.s} />
+        <path d="M7.6 11.2h2.2l1.1-2 1.8 4 1.1-2h2.6" stroke={c.s} />
+      </Svg>
+    );
+  },
+  ball: (p: P) => {
+    const c = h("peach");
+    return (
+      <Svg {...p}>
+        <circle cx="12" cy="12" r="8.2" fill={c.f} stroke={c.s} />
+        <path d="M5.2 8.2c3.6 1.2 6.4 4.4 7.2 11.9M18.8 8.2c-3.6 1.2-6.2 4.6-6.8 11.9M3.9 12.8h16.2" stroke={c.s} opacity=".8" />
+      </Svg>
+    );
+  },
+  plane: (p: P) => {
+    const c = h("sky");
+    return (
+      <Svg {...p}>
+        <path d="M20.4 3.6c.9.9.4 2.6-.6 3.6l-3.3 3.3 1.9 8.1-1.7 1.7-3.6-6.6-3.3 3.3.4 2.7-1.3 1.3-1.8-3.6-3.6-1.8 1.3-1.3 2.7.4 3.3-3.3-6.6-3.6 1.7-1.7 8.1 1.9 3.3-3.3c1-1 2.7-1.5 3.6-.6z" fill={c.f} stroke={c.s} />
+      </Svg>
+    );
+  },
+  ticket: (p: P) => {
+    const c = h("lilac");
+    return (
+      <Svg {...p}>
+        <path d="M3.5 7.9a2.4 2.4 0 0 1 2.4-2.4h12.2a2.4 2.4 0 0 1 2.4 2.4v.6a2 2 0 0 0 0 4v3.6a2.4 2.4 0 0 1-2.4 2.4H5.9a2.4 2.4 0 0 1-2.4-2.4v-3.6a2 2 0 0 0 0-4z" fill={c.f} stroke={c.s} />
+        <path d="M14.5 6v12" stroke={c.s} strokeDasharray="1.6 1.8" />
+        <path d="M7.4 10.3l1 1 1.9-2" stroke={c.s} />
+      </Svg>
+    );
+  },
+  home: (p: P) => {
+    const c = h("mint");
+    return (
+      <Svg {...p}>
+        <path d="M4 10.6 12 4l8 6.6v7.9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill={c.f} stroke={c.s} />
+        <path d="M9.8 20.5v-5a1.4 1.4 0 0 1 1.4-1.4h1.6a1.4 1.4 0 0 1 1.4 1.4v5" stroke={c.s} />
+      </Svg>
+    );
+  },
+  doc: (p: P) => {
+    const c = h("slate");
+    return (
+      <Svg {...p}>
+        <path d="M6.5 3.5h7.6l4.4 4.4v10.6a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z" fill={c.f} stroke={c.s} />
+        <path d="M14 3.6v4.4h4.4M8 12h8M8 15.4h5.4" stroke={c.s} />
+      </Svg>
+    );
+  },
   books: (p: P) => {
     const c = h("teal");
     return (

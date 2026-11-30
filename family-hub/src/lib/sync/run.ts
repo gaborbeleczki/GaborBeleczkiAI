@@ -7,7 +7,7 @@ import { aiConfigured } from "../ai/client";
 import { extractEmail, triageEmails, writeDigest, type TriageInput } from "../ai/tasks";
 import { getMessage, listMessageIds } from "../google/gmail";
 import { googleConnection } from "../google/oauth";
-import { listEvents } from "../google/calendar";
+import { calendarsToRead, listEvents } from "../google/calendar";
 import type { ParsedEmail } from "../google/mime";
 import { applyDrafts, completeItems, getItems, listItems, openItemsBrief } from "../items/repo";
 import { getFamily, getPrefs, kvDelete, kvGet, kvSet } from "../kv";
@@ -380,7 +380,8 @@ async function completeBillsFrom(domain: string, paidAt: Date): Promise<string[]
 
 export async function calendarContext(): Promise<CalendarContext> {
   const [family, prefs, conn] = await Promise.all([getFamily(), getPrefs(), googleConnection()]);
-  return { family, prefs, busy: await loadBusy(prefs), appUrl: await getAppUrlSafe(), account: conn.account };
+  const ids = await calendarsToRead(prefs, family.parents.map((p) => p.email));
+  return { family, prefs, busy: await loadBusy(ids), appUrl: await getAppUrlSafe(), account: conn.account };
 }
 
 /** Pushes the given items (or every open dated item) to Google Calendar. */
@@ -466,7 +467,7 @@ export async function runDigest(opts: { trigger: string; date?: string }): Promi
       try {
         const evs = (
           await Promise.all(
-            Array.from(new Set([prefs.calendarId, ...prefs.readCalendarIds])).map((id) =>
+            (await calendarsToRead(prefs, family.parents.map((p) => p.email))).map((id) =>
               listEvents(id, localToDate(date, "00:00"), localToDate(addDaysISO(date, 2), "00:00")).catch(() => []),
             ),
           )

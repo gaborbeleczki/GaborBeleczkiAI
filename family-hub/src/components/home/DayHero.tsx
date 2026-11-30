@@ -7,6 +7,8 @@ import { ASSESSMENT_KIND, KID_STYLES, cx } from "@/lib/ui";
 import { CountUp, QuickDone, QuickTomorrow } from "./visual";
 import { Icon, type IconName } from "@/components/icons/pastel";
 import { DaySky } from "./DaySky";
+import { OwnerAvatars } from "./AdultAgenda";
+import type { OwnerTag } from "@/lib/events/classify";
 
 export type AgendaEntry = {
   key: string;
@@ -17,6 +19,8 @@ export type AgendaEntry = {
   kind: "calendar" | "item";
   type?: string;
   kidIds: string[];
+  /** Whose (parents) – set for grown-up events. */
+  owners?: OwnerTag[];
 };
 
 export type KidLane = {
@@ -200,6 +204,7 @@ export function DayHero({
                   <span key={a.key} className="inline-flex max-w-full items-center gap-1.5 glass-strong rounded-full px-3 py-1 text-xs text-stone-700">
                     <Icon name={typeIcon(a)} className="h-4 w-4" />
                     <span className="truncate font-medium">{a.title}</span>
+                    {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
                   </span>
                 ))}
               </div>
@@ -222,6 +227,7 @@ export function DayHero({
                             {a.sub && <span className="truncate">{a.sub}</span>}
                           </p>
                         </div>
+                        {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
                         <span className="shrink-0 rounded-full bg-stone-50 px-2.5 py-1 font-mono text-xs text-stone-500 ring-1 ring-stone-100">
                           {a.time}
                           {a.endTime ? `–${a.endTime}` : ""}

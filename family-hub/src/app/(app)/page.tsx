@@ -11,18 +11,29 @@ import { NewItemButton, QuickAdd, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
 import { listItems } from "@/lib/items/repo";
 import { getDigest, isStale, lastSyncInfo, latestDigest, runMailSync } from "@/lib/sync/run";
-import { listEventsMany, type GEvent } from "@/lib/google/calendar";
+import { calendarsToRead, listEventsMany, probeCalendar, type GEvent } from "@/lib/google/calendar";
+import { adultAgenda, eventWhen, readCalendarEvent } from "@/lib/events/agenda";
+import { canonicalEmail, ownerTags, parentShort } from "@/lib/events/classify";
+import { mailParticipants } from "@/lib/queries";
+import { AdultAgenda } from "@/components/home/AdultAgenda";
 import { addDaysISO, formatHuf, huDate, huGreeting, huRelative, localToDate, mondayOf, todayISO, toLocal, weekdayISO } from "@/lib/time";
 import { KID_STYLES, cx } from "@/lib/ui";
 
 export const metadata = { title: "Ma" };
 
+/** The coming week from every calendar we read (one request per calendar, shared by the whole page). */
+async function weekEvents(ids: string[], from: string, days: number): Promise<GEvent[]> {
+  const { events } = await listEventsMany(ids, localToDate(from), localToDate(addDaysISO(from, days)));
+  return events;
+}
+
 /** Today's calendar entries that are not ours – our own events are already shown as items. */
-async function todaysEvents(calendarIds: string[], date: string): Promise<GEvent[]> {
-  const { events } = await listEventsMany(calendarIds, localToDate(date), localToDate(addDaysISO(date, 1)));
+function todaysEvents(events: GEvent[], date: string): GEvent[] {
   const seen = new Set<string>();
   return events.filter((e) => {
     if (e.extendedProperties?.private?.familyHub) return false;
+    const w = eventWhen(e);
+    if (!(w.date <= date && (w.endDate ?? w.date) >= date)) return false;
     // the same meeting often sits in two shared calendars under different ids
     const k = `${e.summary}|${e.start.dateTime ?? e.start.date}`;
     if (seen.has(k)) return false;
@@ -40,14 +51,23 @@ export default async function TodayPage() {
   const bagDay = weekdayISO(tomorrow) >= 6 ? addDaysISO(mondayOf(today), 7) : tomorrow;
 
   // One round of parallel work: the items, sync state, digest and Google Calendar all load at once.
-  const [allOpen, sync, digestToday, digestLatest, doneToday, events] = await Promise.all([
+  const family = ctx.family;
+  const selfEmail = google.account;
+  const AGENDA_DAYS = 7;
+  const [allOpen, sync, digestToday, digestLatest, doneToday, week] = await Promise.all([
     listItems({ statuses: ["open", "waiting"], types: ["task", "event", "reminder", "assessment", "payment", "bill"] }),
     lastSyncInfo(),
     getDigest(today),
     latestDigest(),
     listItems({ statuses: ["done"], completedFrom: localToDate(today), order: "recent", limit: 200 }),
-    google.hasCalendar ? todaysEvents([prefs.calendarId, ...prefs.readCalendarIds], today).catch(() => [] as GEvent[]) : ([] as GEvent[]),
+    google.hasCalendar
+      ? calendarsToRead(prefs, family.parents.map((p) => p.email))
+          .then((ids) => weekEvents(ids, today, AGENDA_DAYS))
+          .catch(() => [] as GEvent[])
+      : ([] as GEvent[]),
   ]);
+  const events = todaysEvents(week, today);
+  const readCtx = { family, selfEmail };
   const digest = digestToday ?? digestLatest;
   // the next three weeks back / two weeks ahead – same rows, filtered here instead of another query
   const windowFrom = addDaysISO(today, -21);
@@ -73,16 +93,38 @@ export default async function TodayPage() {
   const unpaidTotal = unpaid.filter((i) => (i.currency ?? "HUF") === "HUF").reduce((s, i) => s + (i.amount ?? 0), 0);
   const exams7 = open.filter((i) => i.type === "assessment" && i.date && (i.endDate ?? i.date) >= today && i.date <= addDaysISO(today, 7)).length;
 
+  // whose is each event: calendar entries and kid-less event items get parent tags
+  const adultCandidates = allOpen.filter((i) => i.type === "event" && !i.kidIds.length && i.sourceEmailId);
+  const mails = await mailParticipants(adultCandidates.map((i) => i.sourceEmailId!));
+  const adult = adultAgenda({ events: week, items: allOpen, mails, from: today, days: AGENDA_DAYS, ctx: readCtx });
+  const adultOwners = new Map(adult.filter((a) => a.source === "item").map((a) => [a.key.slice(5), a.owners]));
+  const parentTags = ownerTags(
+    family.parents.map((p) => canonicalEmail(p.email)),
+    family.parents,
+  );
+  let agendaHint: string | null = null;
+  if (google.hasCalendar) {
+    const self = canonicalEmail(selfEmail);
+    const others = family.parents.filter((p) => p.email && canonicalEmail(p.email) !== self);
+    const missing = (await Promise.all(others.map(async (p) => ((await probeCalendar(p.email)).ok ? null : parentShort(p))))).filter(Boolean);
+    if (missing.length)
+      agendaHint = `${missing.join(" és ")} naptára még nincs megosztva veled – amint megosztja (Google Naptár → Beállítások → Megosztás konkrét személyekkel), az ő eseményei is itt jelennek meg. Addig a meghívókból, a közös naptárból és a levelekből ismerem fel.`;
+  }
+
   const agenda: AgendaEntry[] = [
-    ...events.map((e) => ({
-      key: `ev-${e.id}`,
-      time: e.start.dateTime ? toLocal(new Date(e.start.dateTime)).time : null,
-      endTime: e.end.dateTime ? toLocal(new Date(e.end.dateTime)).time : null,
-      title: e.summary ?? "(esemény)",
-      sub: e.location ?? null,
-      kind: "calendar" as const,
-      kidIds: [] as string[],
-    })),
+    ...events.map((e) => {
+      const r = readCalendarEvent(e, readCtx);
+      return {
+        key: `ev-${e.calendarId}-${e.id}`,
+        time: e.start.dateTime ? toLocal(new Date(e.start.dateTime)).time : null,
+        endTime: e.end.dateTime ? toLocal(new Date(e.end.dateTime)).time : null,
+        title: e.summary ?? "(esemény)",
+        sub: e.location ?? null,
+        kind: "calendar" as const,
+        kidIds: r.kidIds,
+        owners: r.kidRelated ? [] : ownerTags(r.owners, family.parents),
+      };
+    }),
     ...dueToday.map((i) => ({
       key: i.id,
       time: i.time,
@@ -92,6 +134,7 @@ export default async function TodayPage() {
       kind: "item" as const,
       type: i.type,
       kidIds: i.kidIds,
+      owners: adultOwners.get(i.id) ?? [],
     })),
   ].sort((a, b) => (a.time ?? "00:00").localeCompare(b.time ?? "00:00"));
 
@@ -149,6 +192,8 @@ export default async function TodayPage() {
         bagLabel={bagDay === tomorrow ? "Holnapra a táskába" : "Hétfőre a táskába"}
         kids={kids}
       />
+
+      <AdultAgenda events={adult} parents={parentTags} today={today} days={AGENDA_DAYS} hint={agendaHint} />
 
       <DeckLauncher cards={cards} kids={kids} calendarEnabled={ctx.calendarEnabled} />
 
