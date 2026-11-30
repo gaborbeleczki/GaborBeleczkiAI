@@ -150,18 +150,28 @@ export function MobileNav({ reviewCount }: { reviewCount: number }) {
           </div>
         </div>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {NAV.filter((n) => MOBILE.includes(n.href)).map((n) => {
-          const Icon = n.icon;
-          const active = isActive(path, n.href);
-          return (
-            <Link key={n.href} href={n.href} className={cx("flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium", active ? "text-accent" : "text-muted")}>
-              <Icon className="h-5 w-5" strokeWidth={active ? 2.3 : 1.8} />
-              {n.label}
-            </Link>
-          );
-        })}
-      </nav>
     </>
+  );
+}
+
+/**
+ * Bottom tab bar on phones. Sticky at the end of the page column rather than position:fixed –
+ * iOS (especially home-screen apps) can leave fixed bars stranded mid-screen after scrolling.
+ */
+export function MobileTabBar() {
+  const path = usePathname();
+  return (
+    <nav className="sticky bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      {NAV.filter((n) => MOBILE.includes(n.href)).map((n) => {
+        const Icon = n.icon;
+        const active = isActive(path, n.href);
+        return (
+          <Link key={n.href} href={n.href} className={cx("flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium", active ? "text-accent" : "text-muted")}>
+            <Icon className="h-5 w-5" strokeWidth={active ? 2.3 : 1.8} />
+            {n.label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

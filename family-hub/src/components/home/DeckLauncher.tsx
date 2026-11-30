@@ -53,14 +53,13 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
 
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    // No body scroll lock: toggling body overflow makes iOS Safari misplace fixed/sticky bars
+    // (the bottom menu ended up mid-screen). The overlay is opaque and contains its own overscroll.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector("[role=dialog][aria-modal=true], dialog[open]")) close();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
     };
   }, [open, close]);
@@ -145,14 +144,14 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
       {/* portal: animated/blurred ancestors would otherwise trap a position:fixed layer */}
       {mounted &&
         createPortal(
-        <div
-          className={cx("fixed inset-0 z-[55] overflow-y-auto bg-gradient-to-br from-[#f6f1ff] via-[#fdf2f7] to-[#fff7ec] transition-opacity", open ? "opacity-100" : "pointer-events-none opacity-0")}
+          <div
+          className={cx("fixed inset-0 z-[55] overflow-y-auto overscroll-contain bg-gradient-to-br from-[#f6f1ff] via-[#fdf2f7] to-[#fff7ec] transition-[opacity,visibility]", open ? "visible opacity-100" : "pointer-events-none invisible opacity-0")}
           aria-hidden={!open}
           role={open ? "dialog" : undefined}
           aria-label="Új tételek átnézése"
         >
-          <div aria-hidden className="pointer-events-none fixed -left-24 -top-32 h-[420px] w-[420px] rounded-full bg-[#dccfff] opacity-70 blur-3xl" />
-          <div aria-hidden className="pointer-events-none fixed -right-20 top-10 h-[380px] w-[380px] rounded-full bg-[#ffd0e3] opacity-70 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -left-24 -top-32 h-[420px] w-[420px] rounded-full bg-[#dccfff] opacity-70 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -right-20 top-10 h-[380px] w-[380px] rounded-full bg-[#ffd0e3] opacity-70 blur-3xl" />
           <div className="relative mx-auto flex min-h-full max-w-xl flex-col px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))] text-stone-800">
             <div className="mb-4 flex items-center justify-between">
               <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-stone-400">

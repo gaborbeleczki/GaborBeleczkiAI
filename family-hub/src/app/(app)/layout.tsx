@@ -1,5 +1,5 @@
 import { and, count, eq, inArray } from "drizzle-orm";
-import { MobileNav, Sidebar } from "@/components/nav/Nav";
+import { MobileNav, MobileTabBar, Sidebar } from "@/components/nav/Nav";
 import { FeedbackProvider } from "@/components/feedback/Feedback";
 import { requireUser } from "@/lib/auth/session";
 import { dbMode, getDb, schema } from "@/lib/db";
@@ -30,7 +30,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               Teszt üzemmód: ideiglenes adatbázis – a rögzített adatok egy újraindításkor elveszhetnek. Állandó tároláshoz állíts be <b>DATABASE_URL</b>-t.
             </div>
           )}
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">{children}</main>
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-10 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">{children}</main>
+          <MobileTabBar />
         </div>
       </div>
     </FeedbackProvider>
