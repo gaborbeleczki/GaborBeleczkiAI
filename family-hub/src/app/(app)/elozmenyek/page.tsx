@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { and, gte, inArray, isNotNull, or, eq } from "drizzle-orm";
+import { and, eq, gte, isNotNull, or } from "drizzle-orm";
 import { pageContext } from "@/lib/page-context";
 import { listActivity } from "@/lib/activity";
+import { getItems } from "@/lib/items/repo";
 import { getDb, schema } from "@/lib/db";
 import { HISTORY_FILTERS, actionMeta } from "@/lib/action-meta";
 import { daysAgo, formatHuf, huDate, huRelative, huWeekday, todayISO, toLocal } from "@/lib/time";
@@ -41,7 +42,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   ]);
 
   const touched = Array.from(new Set(acts.flatMap((a) => a.itemIds)));
-  const items = touched.length ? await db.select().from(schema.items).where(inArray(schema.items.id, touched)) : [];
+  const items = await getItems(touched);
   const byId = new Map(items.map((i) => [i.id, i]));
 
   const entries: Entry[] = [

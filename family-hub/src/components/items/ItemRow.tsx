@@ -3,7 +3,7 @@ import type { Item } from "@/lib/db/schema";
 import type { Kid } from "@/lib/family/types";
 import { gmailUrl } from "@/lib/google/gmail";
 import { formatHuf, huDate, huRelative, todayISO } from "@/lib/time";
-import { ASSESSMENT_KIND, CATEGORY_LABEL, cx } from "@/lib/ui";
+import { CATEGORY_LABEL, cx } from "@/lib/ui";
 import { AssessmentChip, KidChips, Pill, TypeChip } from "@/components/ui/primitives";
 import { DoneCheckbox, ItemMenu, type ItemLite } from "./client";
 import { SourceQuote } from "./SourceQuote";
@@ -113,6 +113,3 @@ export function ItemRow({
   );
 }
 
-export function weightOf(item: Item): number {
-  return ASSESSMENT_KIND[item.assessmentKind ?? "egyeb"]?.weight ?? 1;
-}

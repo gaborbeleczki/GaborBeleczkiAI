@@ -3,7 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Sparkles } from "lucide-react"
 import { Banner, PageHeader } from "@/components/ui/primitives";
 import { pageContext } from "@/lib/page-context";
 import { listItems } from "@/lib/items/repo";
-import { listEvents, type GEvent } from "@/lib/google/calendar";
+import { listEventsMany, type GEvent } from "@/lib/google/calendar";
 import { addDaysISO, huDate, huWeekday, localToDate, mondayOf, todayISO, toLocal } from "@/lib/time";
 import { KID_STYLES, cx } from "@/lib/ui";
 
@@ -20,24 +20,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const monday = addDaysISO(mondayOf(today), offset * 7);
   const days = Array.from({ length: 7 }, (_, i) => addDaysISO(monday, i));
 
-  let events: GEvent[] = [];
-  let calError: string | null = null;
-  if (google.hasCalendar) {
-    try {
-      const ids = Array.from(new Set([prefs.calendarId, ...prefs.readCalendarIds]));
-      const res = await Promise.all(ids.map((id) => listEvents(id, localToDate(monday, "00:00"), localToDate(addDaysISO(monday, 7), "00:00")).catch(() => [] as GEvent[])));
-      const seen = new Set<string>();
-      events = res.flat().filter((e) => {
-        const k = e.id ?? `${e.summary}${e.start.dateTime}`;
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      });
-    } catch (e) {
-      calError = (e as Error).message;
-    }
-  }
-  const items = await listItems({ statuses: ["open", "waiting"], from: monday, to: addDaysISO(monday, 6), types: ["task", "event", "reminder", "assessment", "payment", "bill"] });
+  const [{ events, error: calError }, items] = await Promise.all([
+    google.hasCalendar
+      ? listEventsMany([prefs.calendarId, ...prefs.readCalendarIds], localToDate(monday), localToDate(addDaysISO(monday, 7)))
+      : { events: [] as GEvent[], error: null },
+    listItems({ statuses: ["open", "waiting"], from: monday, to: addDaysISO(monday, 6), types: ["task", "event", "reminder", "assessment", "payment", "bill"] }),
+  ]);
 
   const entries: Entry[] = [];
   const syncedIds = new Set<string>();
@@ -101,7 +89,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           A Google Naptár nincs összekapcsolva – csak a Family Hub tételei látszanak. <Link href="/beallitasok" className="font-semibold underline">Összekapcsolás</Link>
         </Banner>
       )}
-      {calError && <Banner tone="error">{calError}</Banner>}
+      {calError && <Banner tone="warn">A Google Naptár egy része most nem tölthető be – a lenti lista hiányos lehet. Próbáld újra később, vagy kapcsold újra a Google-t a Beállításokban.</Banner>}
 
       <div className="grid gap-3 md:grid-cols-7">
         {days.map((d) => {

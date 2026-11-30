@@ -30,11 +30,3 @@ export const env = {
 };
 
 export const googleLoginConfigured = () => Boolean(env.googleClientId && env.googleClientSecret);
-
-export function assertAppSecret() {
-  if (!env.appSecret || env.appSecret.length < 32) {
-    throw new Error("APP_SECRET must be set to a random string of at least 32 characters.");
-  }
-}
-
-export const TZ = "Europe/Budapest";

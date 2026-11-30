@@ -14,14 +14,3 @@ export function useDeckCount() {
   return useContext(Ctx);
 }
 
-export function DeckHeadline() {
-  const ctx = useContext(Ctx);
-  const n = ctx?.remaining ?? 0;
-  if (!n) return <>Minden friss tételről döntöttél</>;
-  return (
-    <>
-      <span className="bg-gradient-to-r from-amber-200 via-rose-200 to-violet-200 bg-clip-text text-transparent tabular-nums">{n}</span>{" "}
-      új dolog vár a döntésedre
-    </>
-  );
-}

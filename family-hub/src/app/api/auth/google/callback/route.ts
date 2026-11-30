@@ -1,14 +1,14 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { runMailSync } from "@/lib/sync/run";
-
-export const maxDuration = 300;
 import { getAppUrl } from "@/lib/app-url";
 import { isAllowed, parseAllowlist, sameEmail } from "@/lib/auth/allowlist";
 import { setSessionCookie } from "@/lib/auth/cookie";
 import { consumeOAuthState } from "@/lib/auth/oauth-state";
 import { env } from "@/lib/env";
-import { exchangeGoogleCode, fetchGoogleUser, googleConnection } from "@/lib/google/oauth";
+import { exchangeGoogleCode, fetchGoogleUser, googleConnection, resetGoogleTokenCache } from "@/lib/google/oauth";
 import { saveToken } from "@/lib/tokens";
+
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
   const base = await getAppUrl();
@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
         expiresIn: tokens.expires_in,
         scope: tokens.scope,
       });
+      resetGoogleTokenCache();
       // first import: the last 30 days of mail, processed in the background
       after(() => runMailSync({ trigger: "connect", lookbackDays: 30 }).then(() => undefined));
       return NextResponse.redirect(`${base}/beallitasok?connected=google`);

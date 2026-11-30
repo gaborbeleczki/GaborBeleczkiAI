@@ -234,3 +234,24 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* Loading skeleton: a soft pastel shimmer while a page's data arrives. */
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+.skeleton {
+  border-radius: 1.25rem;
+  background: linear-gradient(90deg, rgb(245 240 255 / 0.9), rgb(255 247 237 / 0.95), rgb(236 253 245 / 0.9), rgb(245 240 255 / 0.9));
+  background-size: 300% 100%;
+  animation: shimmer 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

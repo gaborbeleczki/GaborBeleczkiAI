@@ -44,18 +44,18 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
   const friday = addDaysISO(monday, 4);
   const activeKids = sp.kid ? kids.filter((k) => k.id === sp.kid) : kids;
 
-  const weekItems = await listItems({
-    statuses: ["open", "waiting", "done"],
-    from: monday,
-    to: addDaysISO(monday, 6),
-    types: ["task", "event", "assessment", "reminder", "payment"],
-  });
+  const [weekItems, upcomingAll, mails] = await Promise.all([
+    listItems({
+      statuses: ["open", "waiting", "done"],
+      from: monday,
+      to: addDaysISO(monday, 6),
+      types: ["task", "event", "assessment", "reminder", "payment"],
+    }),
+    listItems({ statuses: ["open", "waiting"], from: today, to: addDaysISO(today, 30), includeUndated: true, areas: ["school"] }),
+    recentEmails(45, { categories: ["school", "kreta", "szmk", "school_money"], limit: 80 }),
+  ]);
   const schoolWeek = weekItems.filter((i) => i.area === "school" || i.kidIds.length);
-  const upcoming = (await listItems({ statuses: ["open", "waiting"], from: today, to: addDaysISO(today, 30), includeUndated: true, areas: ["school"] })).filter(
-    (i) => !sp.kid || i.kidIds.includes(sp.kid),
-  );
-
-  const mails = await recentEmails(45, { categories: ["school", "kreta", "szmk", "school_money"], limit: 80 });
+  const upcoming = upcomingAll.filter((i) => !sp.kid || i.kidIds.includes(sp.kid));
 
   const q = (patch: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { DEFAULT_PREFERENCES, EMPTY_FAMILY, type FamilyConfig, type Preferences } from "./family/types";
@@ -23,7 +24,8 @@ export async function kvDelete(key: string): Promise<void> {
   await db.delete(schema.kv).where(eq(schema.kv.key, key));
 }
 
-export async function getFamily(): Promise<FamilyConfig> {
+/** Cached per request (layout + page both need it). */
+export const getFamily = cache(async (): Promise<FamilyConfig> => {
   const stored = await kvGet<FamilyConfig>("family");
   if (stored) return normalizeFamily(stored);
   const seed = process.env.FAMILY_CONFIG_JSON;
@@ -37,16 +39,16 @@ export async function getFamily(): Promise<FamilyConfig> {
     }
   }
   return EMPTY_FAMILY;
-}
+});
 
 export async function saveFamily(f: FamilyConfig): Promise<void> {
   await kvSet("family", normalizeFamily(f));
 }
 
-export async function getPrefs(): Promise<Preferences> {
+export const getPrefs = cache(async (): Promise<Preferences> => {
   const stored = await kvGet<Partial<Preferences>>("prefs");
   return { ...DEFAULT_PREFERENCES, ...(stored ?? {}) };
-}
+});
 
 export async function savePrefs(p: Partial<Preferences>): Promise<Preferences> {
   const next = { ...(await getPrefs()), ...p };

@@ -41,19 +41,25 @@ export async function listEvents(calendarId: string, timeMin: Date, timeMax: Dat
   return (res.items ?? []).filter((e) => e.status !== "cancelled");
 }
 
-export async function freeBusy(calendarIds: string[], timeMin: Date, timeMax: Date): Promise<{ start: Date; end: Date }[]> {
-  const res = await gfetch<{ calendars: Record<string, { busy?: { start: string; end: string }[] }> }>(`${BASE}/freeBusy`, {
-    method: "POST",
-    body: JSON.stringify({
-      timeMin: timeMin.toISOString(),
-      timeMax: timeMax.toISOString(),
-      timeZone: TZ,
-      items: calendarIds.map((id) => ({ id })),
-    }),
-  });
-  return Object.values(res.calendars ?? {}).flatMap((c) =>
-    (c.busy ?? []).map((b) => ({ start: new Date(b.start), end: new Date(b.end) })),
+/** Events of several calendars at once (deduplicated); one failing calendar doesn't hide the others. */
+export async function listEventsMany(calendarIds: string[], timeMin: Date, timeMax: Date): Promise<{ events: GEvent[]; error: string | null }> {
+  let error: string | null = null;
+  const res = await Promise.all(
+    Array.from(new Set(calendarIds)).map((id) =>
+      listEvents(id, timeMin, timeMax).catch((e: Error) => {
+        error ??= e.message;
+        return [] as GEvent[];
+      }),
+    ),
   );
+  const seen = new Set<string>();
+  const events = res.flat().filter((e) => {
+    const k = e.id ?? `${e.summary}|${e.start.dateTime ?? e.start.date}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { events, error };
 }
 
 export async function insertEvent(calendarId: string, ev: GEvent): Promise<GEvent> {

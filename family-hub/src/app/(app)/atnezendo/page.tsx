@@ -30,8 +30,10 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const ctx = await pageContext();
   const { kids } = ctx;
-  const review = await listItems({ needsReview: true, statuses: ["open", "waiting"], order: "recent", limit: 100 });
-  const mails = await recentEmails(10, { limit: 150 });
+  const [review, mails] = await Promise.all([
+    listItems({ needsReview: true, statuses: ["open", "waiting"], order: "recent", limit: 100 }),
+    recentEmails(10, { limit: 150 }),
+  ]);
   const shown = sp.cat ? mails.filter((m) => m.category === sp.cat) : mails.filter((m) => m.status !== "skipped");
   const counts = mails.reduce<Record<string, number>>((acc, m) => ((acc[m.category ?? "other"] = (acc[m.category ?? "other"] ?? 0) + 1), acc), {});
 

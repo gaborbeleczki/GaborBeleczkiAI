@@ -7,10 +7,10 @@ import { getDb, schema } from "./db";
 import { aiConfigured } from "./ai/client";
 import { parseQuickAdd } from "./ai/tasks";
 import { ruleQuickAdd } from "./rules/extract";
-import { applyDrafts, deleteItem, getItem, insertItem, updateItem } from "./items/repo";
+import { applyDrafts, deleteItem, getItem, getItems, insertItem, updateItem } from "./items/repo";
 import { getFamily, getPrefs, saveFamily, savePrefs } from "./kv";
 import { normalizeFamily } from "./family/normalize";
-import { googleConnection } from "./google/oauth";
+import { googleConnection, resetGoogleTokenCache } from "./google/oauth";
 import { syncCalendarFor } from "./sync/run";
 import { addEpisodeToPlaylist, parsePlaylistId, searchEpisode } from "./spotify";
 import { deleteToken } from "./tokens";
@@ -180,10 +180,12 @@ async function outcomeForCreated(ids: string[], updated: string[] = []): Promise
   if (!ids.length && !updated.length) {
     return { ok: false, tone: "warn", title: "Nem jött létre új tétel", lines: ["Nem találtam benne teendőt, dátumot vagy összeget. Írd le kicsit konkrétabban, vagy használd az „Új tétel” gombot."] };
   }
-  const [family, conn] = await Promise.all([getFamily(), googleConnection()]);
+  const all = [...ids, ...updated];
+  const [family, conn, rows] = await Promise.all([getFamily(), googleConnection(), getItems(all)]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
   const lines: string[] = [];
-  for (const id of [...ids, ...updated]) {
-    const item = await getItem(id);
+  for (const id of all) {
+    const item = byId.get(id);
     if (!item) continue;
     lines.push(`${ids.includes(id) ? "＋" : "↻"} ${item.title} — ${describeItem(item, family)}`);
     lines.push(...calendarLines(item, conn.hasCalendar).map((l) => `   ${l}`));
@@ -304,6 +306,7 @@ export async function saveAiNotes(notes: string) {
 export async function disconnect(provider: "google" | "spotify") {
   await requireUser();
   await deleteToken(provider);
+  if (provider === "google") resetGoogleTokenCache();
   refreshAll();
 }
 

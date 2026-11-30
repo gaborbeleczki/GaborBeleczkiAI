@@ -9,9 +9,9 @@ import { getMessage, listMessageIds } from "../google/gmail";
 import { googleConnection } from "../google/oauth";
 import { listEvents } from "../google/calendar";
 import type { ParsedEmail } from "../google/mime";
-import { applyDrafts, completeItems, listItems, openItemsBrief } from "../items/repo";
+import { applyDrafts, completeItems, getItems, listItems, openItemsBrief } from "../items/repo";
 import { getFamily, getPrefs, kvDelete, kvGet, kvSet } from "../kv";
-import { addDaysISO, formatHuf, localToDate, todayISO, toLocal } from "../time";
+import { addDaysISO, daysAgo, formatHuf, localToDate, todayISO, toLocal } from "../time";
 import { classifyEmail, type Classification } from "./classify";
 import { loadBusy, syncItemCalendar, type CalendarContext } from "./calendar-sync";
 import { getAppUrlSafe } from "./app-url";
@@ -390,9 +390,7 @@ export async function syncCalendarFor(itemIds?: string[], opts: { force?: boolea
   const db = await getDb();
   const today = todayISO();
   const rows: Item[] = itemIds
-    ? itemIds.length
-      ? await db.select().from(schema.items).where(inArray(schema.items.id, itemIds))
-      : []
+    ? await getItems(itemIds)
     : await db
         .select()
         .from(schema.items)
@@ -452,7 +450,7 @@ export async function runDigest(opts: { trigger: string; date?: string }): Promi
     const media = await db
       .select()
       .from(schema.items)
-      .where(and(inArray(schema.items.type, ["reading", "podcast"]), eq(schema.items.status, "open"), gte(schema.items.createdAt, new Date(Date.now() - 3 * 86_400_000))))
+      .where(and(inArray(schema.items.type, ["reading", "podcast"]), eq(schema.items.status, "open"), gte(schema.items.createdAt, daysAgo(3))))
       .orderBy(desc(schema.items.confidence))
       .limit(25);
     const mails = await db
@@ -548,7 +546,7 @@ export async function unsubscribeSuggestions(limit = 6) {
   const rows = await db
     .select({ fromEmail: schema.emails.fromEmail, fromName: schema.emails.fromName, labels: schema.emails.labels, category: schema.emails.category })
     .from(schema.emails)
-    .where(and(gte(schema.emails.receivedAt, new Date(Date.now() - 30 * 86_400_000)), inArray(schema.emails.category, ["newsletter", "promo"])));
+    .where(and(gte(schema.emails.receivedAt, daysAgo(30)), inArray(schema.emails.category, ["newsletter", "promo"])));
   const by = new Map<string, { name: string; total: number; unread: number }>();
   for (const r of rows) {
     if (!r.fromEmail) continue;

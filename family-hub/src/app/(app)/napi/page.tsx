@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import {
   BookOpen,
   CalendarRange,
@@ -18,6 +18,7 @@ import {
   Telescope,
 } from "lucide-react";
 import { Card, EmptyState, PageHeader, Pill, SectionTitle } from "@/components/ui/primitives";
+import { getItems } from "@/lib/items/repo";
 import { SpotifyButton, StatusButton, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
 import { getDb, schema } from "@/lib/db";
@@ -58,12 +59,17 @@ export default async function DigestPage({ searchParams }: { searchParams: Promi
   const ctx = await pageContext();
   const today = todayISO();
   const date = isISODate(sp.date) ? sp.date : today;
-  const digest = (await getDigest(date)) ?? (date === today ? await latestDigest() : null);
   const db = await getDb();
-  const media = await recentMedia(10);
-  const pastDigests = await db.select({ date: schema.digests.date }).from(schema.digests).orderBy(desc(schema.digests.date)).limit(10);
-  const spotify = await spotifyStatus();
-  const unsub = await unsubscribeSuggestions();
+  const [exact, fallback, media, pastDigests, spotify, unsub, anyDone] = await Promise.all([
+    getDigest(date),
+    date === today ? latestDigest() : null,
+    recentMedia(10),
+    db.select({ date: schema.digests.date }).from(schema.digests).orderBy(desc(schema.digests.date)).limit(10),
+    spotifyStatus(),
+    unsubscribeSuggestions(),
+    db.select({ id: schema.items.id }).from(schema.items).where(eq(schema.items.status, "done")).limit(1),
+  ]);
+  const digest = exact ?? fallback;
 
   const pickOrder = (ids: string[] | undefined, type: string) => {
     const pool = media.filter((m) => m.type === type && m.status === "open");
@@ -74,8 +80,7 @@ export default async function DigestPage({ searchParams }: { searchParams: Promi
   const reading = pickOrder(digest?.reading_pick_ids, "reading");
   const podcasts = pickOrder(digest?.podcast_pick_ids, "podcast");
   const itemIds = (digest?.suggested_actions ?? []).map((a) => a.item_id).filter(Boolean) as string[];
-  const linked = itemIds.length ? await db.select().from(schema.items).where(inArray(schema.items.id, itemIds)) : [];
-  const anyDone = await db.select({ id: schema.items.id }).from(schema.items).where(eq(schema.items.status, "done")).limit(1);
+  const linked = await getItems(itemIds);
 
   return (
     <div className="rise">

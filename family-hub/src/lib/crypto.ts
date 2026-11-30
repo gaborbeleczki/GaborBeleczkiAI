@@ -6,9 +6,13 @@ function secret(): string {
   return s;
 }
 
-/** Derives a purpose-specific 32-byte key from APP_SECRET. */
+const keys = new Map<string, Uint8Array>();
+
+/** Derives a purpose-specific 32-byte key from APP_SECRET (once per instance – every request verifies a session). */
 export function deriveKey(purpose: "session" | "tokens" | "state"): Uint8Array {
-  return new Uint8Array(hkdfSync("sha256", secret(), "family-hub", purpose, 32));
+  let key = keys.get(purpose);
+  if (!key) keys.set(purpose, (key = new Uint8Array(hkdfSync("sha256", secret(), "family-hub", purpose, 32))));
+  return key;
 }
 
 /** AES-256-GCM, output: v1.<iv>.<tag>.<ciphertext> (base64url) */

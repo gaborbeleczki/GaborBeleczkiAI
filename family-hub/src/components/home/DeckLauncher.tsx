@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import { ArrowRight, Inbox, Sparkles, X } from "lucide-react";
 import type { Kid } from "@/lib/family/types";
 import { KID_STYLES, cx } from "@/lib/ui";
 import { DeckCountProvider, useDeckCount } from "./DeckCount";
 import { Icon } from "@/components/icons/pastel";
-import { SwipeDeck, type SwipeCard } from "./SwipeDeck";
+import type { SwipeCard } from "./SwipeDeck";
+
+// The swipe deck is the heaviest client code on the home page and only needed once opened:
+// load it on demand (warmed up when the pointer nears the launcher).
+const loadDeck = () => import("./SwipeDeck");
+const SwipeDeck = dynamic(() => loadDeck().then((m) => m.SwipeDeck), { ssr: false });
 
 /** "New items to decide" – lives below the day overview and opens the swipe deck full screen. */
 export function DeckLauncher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: Kid[]; calendarEnabled: boolean }) {
@@ -89,6 +95,8 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
               <button
                 type="button"
                 onClick={openDeck}
+                onPointerEnter={loadDeck}
+                onFocus={loadDeck}
                 className="mt-4 inline-flex items-center gap-2 rounded-full bg-violet-400 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_-8px_rgba(139,92,246,0.7)] transition-transform hover:scale-[1.04] active:scale-95"
               >
                 Átnézés <ArrowRight className="h-4 w-4" />
@@ -97,7 +105,7 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
           </div>
 
           {preview.length > 0 ? (
-            <button type="button" onClick={openDeck} className="group relative mx-auto h-36 w-56 shrink-0 transition-transform hover:-translate-y-1 sm:mx-0" aria-label="Átnézés indítása">
+            <button type="button" onClick={openDeck} onPointerEnter={loadDeck} onFocus={loadDeck} onTouchStart={loadDeck} className="group relative mx-auto h-36 w-56 shrink-0 transition-transform hover:-translate-y-1 sm:mx-0" aria-label="Átnézés indítása">
               {preview
                 .slice()
                 .reverse()

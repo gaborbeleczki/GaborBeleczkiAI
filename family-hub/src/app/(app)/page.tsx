@@ -11,20 +11,19 @@ import { NewItemButton, QuickAdd, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
 import { listItems } from "@/lib/items/repo";
 import { getDigest, isStale, lastSyncInfo, latestDigest, runMailSync } from "@/lib/sync/run";
-import { listEvents, type GEvent } from "@/lib/google/calendar";
+import { listEventsMany, type GEvent } from "@/lib/google/calendar";
 import { addDaysISO, formatHuf, huDate, huGreeting, huRelative, localToDate, mondayOf, todayISO, toLocal, weekdayISO } from "@/lib/time";
 import { KID_STYLES, cx } from "@/lib/ui";
 
 export const metadata = { title: "Ma" };
 
-
+/** Today's calendar entries that are not ours – our own events are already shown as items. */
 async function todaysEvents(calendarIds: string[], date: string): Promise<GEvent[]> {
-  const res = await Promise.all(
-    calendarIds.map((id) => listEvents(id, localToDate(date, "00:00"), localToDate(addDaysISO(date, 1), "00:00")).catch(() => [] as GEvent[])),
-  );
+  const { events } = await listEventsMany(calendarIds, localToDate(date), localToDate(addDaysISO(date, 1)));
   const seen = new Set<string>();
-  return res.flat().filter((e) => {
-    if (e.extendedProperties?.private?.familyHub) return false; // our own events are shown as items
+  return events.filter((e) => {
+    if (e.extendedProperties?.private?.familyHub) return false;
+    // the same meeting often sits in two shared calendars under different ids
     const k = `${e.summary}|${e.start.dateTime ?? e.start.date}`;
     if (seen.has(k)) return false;
     seen.add(k);
@@ -40,23 +39,26 @@ export default async function TodayPage() {
   // on Friday–Sunday the next backpack that matters is Monday's
   const bagDay = weekdayISO(tomorrow) >= 6 ? addDaysISO(mondayOf(today), 7) : tomorrow;
 
-  const [open, allOpen, sync, digestToday, digestLatest] = await Promise.all([
-    listItems({ statuses: ["open", "waiting"], from: addDaysISO(today, -21), to: addDaysISO(today, 14), types: ["task", "event", "reminder", "assessment", "payment", "bill"] }),
+  // One round of parallel work: the items, sync state, digest and Google Calendar all load at once.
+  const [allOpen, sync, digestToday, digestLatest, doneToday, events] = await Promise.all([
     listItems({ statuses: ["open", "waiting"], types: ["task", "event", "reminder", "assessment", "payment", "bill"] }),
     lastSyncInfo(),
     getDigest(today),
     latestDigest(),
+    listItems({ statuses: ["done"], completedFrom: localToDate(today), order: "recent", limit: 200 }),
+    google.hasCalendar ? todaysEvents([prefs.calendarId, ...prefs.readCalendarIds], today).catch(() => [] as GEvent[]) : ([] as GEvent[]),
   ]);
   const digest = digestToday ?? digestLatest;
-  const unpaid = await listItems({ statuses: ["open"], types: ["payment", "bill"] });
+  // the next three weeks back / two weeks ahead – same rows, filtered here instead of another query
+  const windowFrom = addDaysISO(today, -21);
+  const windowTo = addDaysISO(today, 14);
+  const open = allOpen.filter((i) => i.date && (i.endDate ?? i.date) >= windowFrom && i.date <= windowTo);
+  const unpaid = allOpen.filter((i) => i.status === "open" && (i.type === "payment" || i.type === "bill"));
 
   // Opportunistic background sync when the data is older than 30 minutes.
   if (google.hasGmail && isStale(sync?.at, 30)) {
     after(() => runMailSync({ trigger: "visit" }).then(() => undefined));
   }
-
-  let events: GEvent[] = [];
-  if (google.hasCalendar) events = await todaysEvents(Array.from(new Set([prefs.calendarId, ...prefs.readCalendarIds])), today).catch(() => []);
 
   const dueToday = open.filter((i) => i.date === today && i.datePrecision === "exact");
   const overdue = open.filter((i) => i.date && i.date < today && i.datePrecision === "exact" && i.type !== "event" && i.type !== "assessment");
@@ -93,7 +95,6 @@ export default async function TodayPage() {
     })),
   ].sort((a, b) => (a.time ?? "00:00").localeCompare(b.time ?? "00:00"));
 
-  const doneToday = (await listItems({ statuses: ["done"], order: "recent", limit: 200 })).filter((i) => i.completedAt && todayISO(i.completedAt) === today);
   const lanes: KidLane[] = kids.map((kid) => ({
     kid,
     today: dueToday.filter((i) => i.kidIds.includes(kid.id)),

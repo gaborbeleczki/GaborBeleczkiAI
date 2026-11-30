@@ -1,8 +1,7 @@
 import "server-only";
 import { and, desc, gte, inArray } from "drizzle-orm";
 import { getDb, schema } from "./db";
-
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+import { daysAgo } from "./time";
 
 export async function recentEmails(days: number, opts: { categories?: string[]; limit?: number } = {}) {
   const db = await getDb();

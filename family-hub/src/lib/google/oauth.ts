@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { cache } from "react";
 import { env } from "../env";
 import { loadToken, saveToken } from "../tokens";
 
@@ -89,11 +90,32 @@ export async function fetchGoogleUser(accessToken: string) {
   return (await res.json()) as { email: string; email_verified: boolean; name?: string; picture?: string };
 }
 
+// Warm instances reuse the access token instead of reading + decrypting it from the DB on every
+// Google call, and concurrent calls share one refresh instead of each hitting Google's token endpoint.
+let memo: { token: string; expiresAt: number } | null = null;
+let refreshing: Promise<string> | null = null;
+
+/** Forget the in-memory access token (after reconnecting or disconnecting Google). */
+export function resetGoogleTokenCache(): void {
+  memo = null;
+}
+
 /** Access token for the mailbox owner's Gmail + Calendar (refreshes as needed). */
 export async function getGoogleAccessToken(): Promise<string> {
+  if (memo && memo.expiresAt > Date.now() + 60_000) return memo.token;
+  refreshing ??= loadOrRefresh().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function loadOrRefresh(): Promise<string> {
   const t = await loadToken("google");
   if (!t?.refreshToken) throw new GoogleAuthError("A Gmail/Naptár kapcsolat nincs beállítva.");
-  if (t.accessToken && t.expiresAt && t.expiresAt.getTime() > Date.now() + 60_000) return t.accessToken;
+  if (t.accessToken && t.expiresAt && t.expiresAt.getTime() > Date.now() + 60_000) {
+    memo = { token: t.accessToken, expiresAt: t.expiresAt.getTime() };
+    return t.accessToken;
+  }
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -106,6 +128,7 @@ export async function getGoogleAccessToken(): Promise<string> {
   });
   const json = (await res.json()) as TokenResponse;
   if (!res.ok) {
+    memo = null;
     throw new GoogleAuthError(
       json.error === "invalid_grant"
         ? "A Google hozzáférés lejárt vagy visszavonták – kapcsold össze újra a Beállításokban."
@@ -113,10 +136,12 @@ export async function getGoogleAccessToken(): Promise<string> {
     );
   }
   await saveToken("google", { accessToken: json.access_token, expiresIn: json.expires_in, scope: json.scope ?? t.scope });
+  memo = { token: json.access_token, expiresAt: Date.now() + json.expires_in * 1000 };
   return json.access_token;
 }
 
-export async function googleConnection() {
+/** Which Google features are connected. Cached per request (layout, page and actions share it). */
+export const googleConnection = cache(async () => {
   const t = await loadToken("google");
   return {
     connected: Boolean(t?.refreshToken),
@@ -124,7 +149,7 @@ export async function googleConnection() {
     hasGmail: Boolean(t?.scope?.includes("gmail.readonly")),
     hasCalendar: Boolean(t?.scope?.includes("calendar.events")),
   };
-}
+});
 
 /** Thin fetch wrapper for Google REST APIs with JSON + error handling. */
 export async function gfetch<T>(url: string, init: RequestInit = {}, attempt = 0): Promise<T> {

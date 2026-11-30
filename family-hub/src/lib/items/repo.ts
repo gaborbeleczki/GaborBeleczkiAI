@@ -5,6 +5,7 @@ import type { Item, ItemMeta } from "../db/schema";
 import type { ItemDraft } from "../ai/schemas";
 import type { ExistingItemBrief } from "../ai/tasks";
 import { draftToValues, findDuplicate, type ItemValues } from "./drafts";
+import { daysAgo } from "../time";
 
 const { items } = schema;
 
@@ -17,6 +18,8 @@ export type ItemFilter = {
   to?: string;
   includeUndated?: boolean;
   needsReview?: boolean;
+  /** Only items completed at or after this moment. */
+  completedFrom?: Date;
   limit?: number;
   order?: "date" | "recent";
 };
@@ -29,6 +32,7 @@ export async function listItems(f: ItemFilter = {}): Promise<Item[]> {
   if (f.statuses?.length) where.push(inArray(items.status, f.statuses));
   if (f.kidId) where.push(sql`${f.kidId} = ANY(${items.kidIds})`);
   if (f.needsReview !== undefined) where.push(eq(items.needsReview, f.needsReview));
+  if (f.completedFrom) where.push(gte(items.completedAt, f.completedFrom));
   if (f.from || f.to) {
     const range: SQL[] = [];
     if (f.from) range.push(gte(sql`coalesce(${items.endDate}, ${items.date})`, f.from));
@@ -52,6 +56,12 @@ export async function getItem(id: string): Promise<Item | null> {
   const db = await getDb();
   const [row] = await db.select().from(items).where(eq(items.id, id)).limit(1);
   return row ?? null;
+}
+
+export async function getItems(ids: string[]): Promise<Item[]> {
+  if (!ids.length) return [];
+  const db = await getDb();
+  return db.select().from(items).where(inArray(items.id, ids));
 }
 
 export async function openItemsBrief(kidIds: string[] = [], limit = 60): Promise<ExistingItemBrief[]> {
@@ -109,7 +119,7 @@ export async function applyDrafts(opts: {
   const candidates = await db
     .select()
     .from(items)
-    .where(and(ne(items.status, "dismissed"), gte(items.createdAt, new Date(Date.now() - 120 * 86_400_000))));
+    .where(and(ne(items.status, "dismissed"), gte(items.createdAt, daysAgo(120))));
 
   for (const draft of opts.drafts) {
     const v = draftToValues(draft, opts.knownKidIds, opts.minConfidence);

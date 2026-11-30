@@ -42,12 +42,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const ctx = await pageContext();
   const { family, prefs, google } = ctx;
-  const [spotify, sync, appUrl] = await Promise.all([spotifyStatus(), lastSyncInfo(), getAppUrl()]);
-  const spotifyRedirect = `${appUrl}/api/spotify/callback`;
-  let calendars: CalendarListEntry[] = [];
-  if (google.hasCalendar) calendars = await listCalendars().catch(() => []);
   const db = await getDb();
-  const runs = await db.select().from(schema.syncRuns).orderBy(desc(schema.syncRuns.id)).limit(8);
+  const [spotify, sync, appUrl, calendars, runs] = await Promise.all([
+    spotifyStatus(),
+    lastSyncInfo(),
+    getAppUrl(),
+    google.hasCalendar ? listCalendars().catch(() => [] as CalendarListEntry[]) : ([] as CalendarListEntry[]),
+    db.select().from(schema.syncRuns).orderBy(desc(schema.syncRuns.id)).limit(8),
+  ]);
+  const spotifyRedirect = `${appUrl}/api/spotify/callback`;
   const familyJson = JSON.stringify({ ...family, aiNotes: undefined }, null, 2);
 
   return (
