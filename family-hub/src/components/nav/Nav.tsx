@@ -44,7 +44,7 @@ function isActive(path: string, href: string) {
 export function Sidebar({ reviewCount, kids, user }: { reviewCount: number; kids: { id: string; name: string; dot: string }[]; user: { name: string; email: string } }) {
   const path = usePathname();
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface/70 px-4 py-6 backdrop-blur lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r glass-bar px-4 py-6 lg:flex">
       <Link href="/" className="mb-8 flex items-center gap-2.5 px-2">
         <Logo className="h-9 w-9 shrink-0 drop-shadow-sm" />
         <span className="font-display text-xl font-semibold leading-none text-ink">
@@ -107,7 +107,7 @@ export function MobileNav({ reviewCount }: { reviewCount: number }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-paper/85 px-4 py-3 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-40 flex items-center justify-between border-b glass-bar px-4 py-3 lg:hidden">
         <Link href="/" className="flex items-center gap-2">
           <Logo className="h-8 w-8 shrink-0" />
           <span className="font-display text-lg font-semibold">
@@ -120,8 +120,8 @@ export function MobileNav({ reviewCount }: { reviewCount: number }) {
         </button>
       </header>
       {open && (
-        <div className="fixed inset-0 z-50 bg-black/40 lg:hidden" onClick={() => setOpen(false)}>
-          <div className="absolute right-0 top-0 h-full w-72 bg-surface p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 bg-stone-900/20 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)}>
+          <div className="glass-bar absolute right-0 top-0 h-full w-72 border-l p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex justify-end">
               <button onClick={() => setOpen(false)} className="rounded-full p-2 hover:bg-surface-2" aria-label="Bezárás">
                 <X className="h-5 w-5" />
@@ -161,7 +161,7 @@ export function MobileNav({ reviewCount }: { reviewCount: number }) {
 export function MobileTabBar() {
   const path = usePathname();
   return (
-    <nav className="sticky bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+    <nav className="sticky bottom-0 z-40 grid grid-cols-4 border-t glass-bar pb-[env(safe-area-inset-bottom)] lg:hidden">
       {NAV.filter((n) => MOBILE.includes(n.href)).map((n) => {
         const Icon = n.icon;
         const active = isActive(path, n.href);

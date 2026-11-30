@@ -44,10 +44,10 @@ export function EmptyState({ icon, title, children }: { icon?: ReactNode; title:
 export function StatTile({ label, value, hint, tone = "default", icon }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "default" | "accent" | "violet" | "emerald" | "amber"; icon?: ReactNode }) {
   const tones = {
     default: "",
-    accent: "bg-accent-soft/60",
-    violet: "bg-violet-50/80 dark:bg-violet-950/30",
-    emerald: "bg-emerald-50/80 dark:bg-emerald-950/30",
-    amber: "bg-amber-50/80 dark:bg-amber-950/30",
+    accent: "bg-accent-soft/45",
+    violet: "bg-violet-50/50 dark:bg-violet-950/30",
+    emerald: "bg-emerald-50/50 dark:bg-emerald-950/30",
+    amber: "bg-amber-50/50 dark:bg-amber-950/30",
   } as const;
   return (
     <div className={cx("card flex flex-col gap-1 p-4", tones[tone])}>

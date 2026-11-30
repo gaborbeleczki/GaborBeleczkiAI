@@ -230,7 +230,7 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
             <span>
               <span className="font-semibold text-stone-800 tabular-nums">{Math.min(done + 1, total)}</span> / {total}
             </span>
-            <div className="mx-3 h-1.5 flex-1 overflow-hidden rounded-full bg-white ring-1 ring-stone-100">
+            <div className="mx-3 h-1.5 flex-1 overflow-hidden rounded-full bg-white/60 ring-1 ring-white">
               <div className="h-full rounded-full bg-gradient-to-r from-amber-200 via-rose-300 to-violet-300 transition-all duration-500" style={{ width: `${(done / Math.max(total, 1)) * 100}%` }} />
             </div>
             <span className="tabular-nums">{remaining} hátra</span>
@@ -305,7 +305,7 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
           </p>
         </>
       ) : (
-        <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-[28px] bg-white/80 p-8 text-center shadow-sm ring-1 ring-white">
+        <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 glass rounded-[28px] p-8 text-center">
           <PartyPopper className="h-10 w-10 text-amber-400" />
           <p className="font-display text-2xl font-semibold">Minden átnézve</p>
           <p className="max-w-xs text-sm text-stone-500">A reggeli szkennelés összes új tételéről döntöttél. Holnap reggel jönnek a következők.</p>
@@ -313,7 +313,7 @@ export function SwipeDeck({ cards, kids, calendarEnabled }: { cards: SwipeCard[]
       )}
 
       {log.length > 0 && (
-        <div className="mt-6 w-full max-w-[440px] rounded-3xl bg-white/80 p-3 shadow-sm ring-1 ring-white">
+        <div className="mt-6 w-full max-w-[440px] glass rounded-3xl p-3">
           <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-stone-400">Most feldolgozva · {log.length}</p>
           <ul className="space-y-1">
             {log.slice(0, 6).map((e) => (
@@ -432,13 +432,13 @@ function OptionsSheet({
   ];
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center" onClick={onClose} role="presentation">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-stone-900/25 backdrop-blur-sm sm:items-center" onClick={onClose} role="presentation">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Mit tegyek vele: ${card.title}`}
         onClick={(e) => e.stopPropagation()}
-        className="rise max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface p-5 text-ink shadow-2xl sm:rounded-[28px]"
+        className="rise max-h-[88dvh] w-full max-w-md overflow-y-auto glass-bar rounded-t-[28px] border p-5 text-ink shadow-2xl sm:rounded-[28px]"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -533,7 +533,7 @@ function CardFace({ card, kids, glow }: { card: SwipeCard; kids: DeckKid[]; glow
   return (
     <article
       className={cx(
-        "relative flex h-full flex-col overflow-hidden rounded-[28px] bg-gradient-to-b from-white to-stone-100 p-6 text-stone-900 shadow-[0_30px_60px_-25px_rgba(80,60,140,0.45)] ring-1 ring-black/5 transition-shadow dark:from-stone-50 dark:to-stone-200",
+        "relative flex h-full flex-col overflow-hidden rounded-[28px] bg-gradient-to-b from-white/90 to-white/65 p-6 text-stone-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_30px_60px_-25px_rgba(80,60,140,0.45)] ring-1 ring-white backdrop-blur-xl backdrop-saturate-150 transition-shadow dark:from-stone-50 dark:to-stone-200",
         glow,
       )}
     >

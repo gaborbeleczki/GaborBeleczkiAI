@@ -85,10 +85,10 @@ export function useFeedback(): Api {
 }
 
 const TONE = {
-  ok: { icon: CheckCircle2, card: "bg-emerald-50/95 ring-emerald-200", iconCls: "text-emerald-500 bg-emerald-100" },
-  info: { icon: Info, card: "bg-sky-50/95 ring-sky-200", iconCls: "text-sky-500 bg-sky-100" },
-  warn: { icon: AlertTriangle, card: "bg-amber-50/95 ring-amber-200", iconCls: "text-amber-600 bg-amber-100" },
-  error: { icon: XCircle, card: "bg-rose-50/95 ring-rose-200", iconCls: "text-rose-500 bg-rose-100" },
+  ok: { icon: CheckCircle2, card: "bg-emerald-50/70 ring-white/80", iconCls: "text-emerald-500 bg-emerald-100" },
+  info: { icon: Info, card: "bg-sky-50/70 ring-white/80", iconCls: "text-sky-500 bg-sky-100" },
+  warn: { icon: AlertTriangle, card: "bg-amber-50/75 ring-white/80", iconCls: "text-amber-600 bg-amber-100" },
+  error: { icon: XCircle, card: "bg-rose-50/75 ring-white/80", iconCls: "text-rose-500 bg-rose-100" },
 } as const;
 
 function FeedbackCard({ n, onClose, onHold, onRelease }: { n: Notice; onClose: () => void; onHold: () => void; onRelease: () => void }) {
@@ -102,7 +102,7 @@ function FeedbackCard({ n, onClose, onHold, onRelease }: { n: Notice; onClose: (
       onMouseEnter={onHold}
       onMouseLeave={onRelease}
       onTouchStart={onHold}
-      className={cx("pop-in pointer-events-auto w-full max-w-md rounded-3xl p-3.5 text-stone-800 shadow-[0_20px_50px_-15px_rgba(30,30,60,0.35)] ring-1 backdrop-blur", t.card)}
+      className={cx("pop-in pointer-events-auto w-full max-w-md rounded-3xl p-3.5 text-stone-800 shadow-[0_20px_50px_-15px_rgba(30,30,60,0.35)] ring-1 backdrop-blur-2xl backdrop-saturate-[1.8]", t.card)}
     >
       <div className="flex items-start gap-3">
         <span className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-full", t.iconCls)}>
@@ -139,7 +139,7 @@ function FeedbackCard({ n, onClose, onHold, onRelease }: { n: Notice; onClose: (
                 </button>
               )}
               {n.href && (
-                <Link href={n.href} onClick={onClose} className="inline-flex items-center rounded-full bg-white px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50">
+                <Link href={n.href} onClick={onClose} className="inline-flex items-center rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-white hover:bg-white">
                   Megnézem
                 </Link>
               )}

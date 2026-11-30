@@ -66,7 +66,7 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
 
   return (
     <>
-      <section id="dontesre" className="relative mb-8 scroll-mt-24 overflow-hidden rounded-[32px] bg-gradient-to-br from-[#f5efff] via-[#fdf0f6] to-[#fff6ea] text-stone-800 shadow-[0_24px_60px_-35px_rgba(80,60,140,0.5)] ring-1 ring-white">
+      <section id="dontesre" className="relative mb-8 scroll-mt-24 overflow-hidden glass-pane rounded-[32px] bg-gradient-to-br from-[#f5efff]/60 via-[#fdf0f6]/45 to-[#fff6ea]/60 text-stone-800">
         <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#ffc9de] opacity-70 blur-3xl float-a" />
         <div aria-hidden className="pointer-events-none absolute -bottom-24 left-10 h-56 w-72 rounded-full bg-[#d6ccff] opacity-70 blur-3xl float-b" />
         <div className="relative flex flex-col gap-6 p-5 sm:flex-row sm:items-center sm:p-7">
@@ -85,7 +85,7 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
             </h2>
             <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden>
               {(["check", "calendar", "reschedule", "hourglass", "star", "cross"] as const).map((n, i) => (
-                <span key={n} className="stagger grid h-10 w-10 place-items-center rounded-2xl bg-white/85 shadow-sm ring-1 ring-white" style={{ animationDelay: `${i * 60}ms` }}>
+                <span key={n} className="stagger grid h-10 w-10 place-items-center glass-strong rounded-2xl" style={{ animationDelay: `${i * 60}ms` }}>
                   <Icon name={n} className="h-6 w-6" />
                 </span>
               ))}
@@ -116,7 +116,7 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
                       key={c.id}
                       className={cx(
                         "absolute inset-x-0 top-0 h-[104px] rounded-2xl p-3 text-left text-stone-900 shadow-[0_14px_30px_-14px_rgba(80,60,140,0.5)] ring-1 ring-white transition-transform duration-300 group-hover:rotate-0",
-                        depth === 0 ? "bg-white" : depth === 1 ? "bg-violet-100" : "bg-rose-100",
+                        depth === 0 ? "bg-white/85 backdrop-blur-md" : depth === 1 ? "bg-violet-100/70" : "bg-rose-100/60",
                       )}
                       style={{ transform: `translateY(${depth * 12}px) rotate(${depth * 3.5}deg) scale(${1 - depth * 0.05})` }}
                     >
@@ -134,7 +134,7 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
                 })}
             </button>
           ) : (
-            <div className="mx-auto grid h-28 w-28 shrink-0 place-items-center rounded-full bg-white/80 ring-1 ring-white sm:mx-0">
+            <div className="mx-auto grid h-28 w-28 shrink-0 place-items-center glass-strong rounded-full sm:mx-0">
               <Inbox className="h-10 w-10 text-violet-300" />
             </div>
           )}
@@ -145,7 +145,7 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
       {mounted &&
         createPortal(
           <div
-          className={cx("fixed inset-0 z-[55] overflow-y-auto overscroll-contain bg-gradient-to-br from-[#f6f1ff] via-[#fdf2f7] to-[#fff7ec] transition-[opacity,visibility]", open ? "visible opacity-100" : "pointer-events-none invisible opacity-0")}
+          className={cx("fixed inset-0 z-[55] overflow-y-auto overscroll-contain bg-gradient-to-br from-[#f6f1ff]/85 via-[#fdf2f7]/80 to-[#fff7ec]/85 backdrop-blur-2xl backdrop-saturate-150 transition-[opacity,visibility]", open ? "visible opacity-100" : "pointer-events-none invisible opacity-0")}
           aria-hidden={!open}
           role={open ? "dialog" : undefined}
           aria-label="Új tételek átnézése"
@@ -157,7 +157,7 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
               <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-stone-400">
                 <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Döntésre vár
               </p>
-              <button type="button" onClick={close} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-stone-600 shadow-sm ring-1 ring-stone-100 hover:bg-stone-50">
+              <button type="button" onClick={close} className="inline-flex items-center gap-1.5 glass-strong rounded-full px-3 py-1.5 text-sm font-medium text-stone-600 hover:bg-white">
                 <X className="h-4 w-4" /> Bezárás
               </button>
             </div>

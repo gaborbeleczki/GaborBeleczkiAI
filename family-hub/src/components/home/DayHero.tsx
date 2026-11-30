@@ -28,10 +28,10 @@ export type KidLane = {
 
 /** Soft pastel light that follows the time of day in Budapest. */
 const MOODS = {
-  reggel: { icon: "sunrise" as IconName, bg: "from-[#fff3ea] via-[#fdeef4] to-[#f3efff]", blobs: ["bg-[#ffd6b8]", "bg-[#ffc8dd]", "bg-[#d9d4ff]"] },
-  nappal: { icon: "sun" as IconName, bg: "from-[#eef8ff] via-[#f1fbf6] to-[#fff8ec]", blobs: ["bg-[#bfe3ff]", "bg-[#c4f1dc]", "bg-[#ffe7b3]"] },
-  este: { icon: "sunset" as IconName, bg: "from-[#f6efff] via-[#fdeef6] to-[#fff1e8]", blobs: ["bg-[#dccdff]", "bg-[#ffc9e3]", "bg-[#ffd9bf]"] },
-  éjszaka: { icon: "moon" as IconName, bg: "from-[#eef0ff] via-[#f1f0fb] to-[#eaf3ff]", blobs: ["bg-[#c9cffc]", "bg-[#dcd2f7]", "bg-[#c6e0fb]"] },
+  reggel: { icon: "sunrise" as IconName, bg: "from-[#fff3ea]/60 via-[#fdeef4]/50 to-[#f3efff]/60", blobs: ["bg-[#ffd6b8]", "bg-[#ffc8dd]", "bg-[#d9d4ff]"] },
+  nappal: { icon: "sun" as IconName, bg: "from-[#eef8ff]/60 via-[#f1fbf6]/50 to-[#fff8ec]/60", blobs: ["bg-[#bfe3ff]", "bg-[#c4f1dc]", "bg-[#ffe7b3]"] },
+  este: { icon: "sunset" as IconName, bg: "from-[#f6efff]/60 via-[#fdeef6]/50 to-[#fff1e8]/60", blobs: ["bg-[#dccdff]", "bg-[#ffc9e3]", "bg-[#ffd9bf]"] },
+  éjszaka: { icon: "moon" as IconName, bg: "from-[#eef0ff]/60 via-[#f1f0fb]/50 to-[#eaf3ff]/60", blobs: ["bg-[#c9cffc]", "bg-[#dcd2f7]", "bg-[#c6e0fb]"] },
 } as const;
 
 function moodFor(hour: number): keyof typeof MOODS {
@@ -137,7 +137,7 @@ function Tile({ icon, tint, label, children, href, glow }: { icon: IconName; tin
   const body = (
     <div
       className={cx(
-        "group h-full rounded-3xl bg-white/80 p-4 shadow-[0_12px_30px_-20px_rgba(60,40,120,0.45)] ring-1 ring-white backdrop-blur transition hover:-translate-y-0.5",
+        "glass group h-full rounded-3xl p-4 transition hover:-translate-y-0.5",
         glow && "ring-2 ring-amber-200",
       )}
     >
@@ -203,7 +203,7 @@ export function DayHero({
   const delay = () => ({ animationDelay: `${(step++) * 55}ms` });
 
   return (
-    <section className={cx("relative mb-8 overflow-hidden rounded-[32px] bg-gradient-to-br text-stone-800 shadow-[0_30px_80px_-40px_rgba(80,60,140,0.45)] ring-1 ring-white sm:rounded-[40px]", mood.bg)}>
+    <section className={cx("relative mb-8 overflow-hidden glass-pane rounded-[32px] bg-gradient-to-br text-stone-800 sm:rounded-[40px]", mood.bg)}>
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div className={cx("float-a absolute -left-24 -top-24 h-80 w-80 rounded-full opacity-70 blur-3xl", mood.blobs[0])} />
         <div className={cx("float-b absolute -right-16 top-10 h-72 w-72 rounded-full opacity-60 blur-3xl", mood.blobs[1])} />
@@ -214,7 +214,7 @@ export function DayHero({
         {/* header + sun path */}
         <div className="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="stagger min-w-0" style={delay()}>
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-600 ring-1 ring-white">
+            <p className="inline-flex items-center gap-2 glass-strong rounded-full px-3 py-1 text-xs font-semibold text-stone-600">
               <Icon name={mood.icon} className="h-4 w-4" />
               {huWeekday(today)} · {huDate(today, { long: true })} · <span className="tabular-nums">{now}</span>
             </p>
@@ -252,7 +252,7 @@ export function DayHero({
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
           {/* the day */}
-          <div className="stagger min-w-0 rounded-[28px] bg-white/70 p-4 ring-1 ring-white backdrop-blur sm:p-5" style={delay()}>
+          <div className="stagger min-w-0 glass rounded-[28px] p-4 sm:p-5" style={delay()}>
             <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-orange-50">
                 <Icon name="clock" className="h-6 w-6" />
@@ -262,7 +262,7 @@ export function DayHero({
             {allDay.length > 0 && (
               <div className="mb-3 flex flex-wrap gap-2">
                 {allDay.map((a) => (
-                  <span key={a.key} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs text-stone-700 shadow-sm ring-1 ring-stone-100">
+                  <span key={a.key} className="inline-flex max-w-full items-center gap-1.5 glass-strong rounded-full px-3 py-1 text-xs text-stone-700">
                     <Icon name={typeIcon(a)} className="h-4 w-4" />
                     <span className="truncate font-medium">{a.title}</span>
                   </span>
@@ -277,7 +277,7 @@ export function DayHero({
                   return (
                     <li key={a.key}>
                       {i === nowAt && <NowLine now={now} />}
-                      <div className={cx("flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-stone-100 transition", past && "opacity-45")}>
+                      <div className={cx("flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5 transition", past && "opacity-45")}>
                         <span className="w-1.5 self-stretch rounded-full" style={{ background: kid ? KID_HEX[kid.color] : a.kind === "calendar" ? "#bfdbfe" : "#ddd6fe" }} />
                         <Icon name={typeIcon(a)} className="h-7 w-7 shrink-0" />
                         <div className="min-w-0 flex-1">
@@ -302,7 +302,7 @@ export function DayHero({
                 )}
               </ol>
             ) : (
-              <div className="rounded-2xl bg-white px-4 py-6 text-center shadow-sm ring-1 ring-stone-100">
+              <div className="glass-strong rounded-2xl px-4 py-6 text-center">
                 <Icon name="leaf" className="mx-auto h-10 w-10" />
                 <p className="mt-1 font-display text-lg">Szabad nap</p>
               </div>
@@ -310,7 +310,7 @@ export function DayHero({
           </div>
 
           {/* priorities */}
-          <div className="stagger min-w-0 rounded-[28px] bg-white/70 p-4 ring-1 ring-white backdrop-blur sm:p-5" style={delay()}>
+          <div className="stagger min-w-0 glass rounded-[28px] p-4 sm:p-5" style={delay()}>
             <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-rose-50">
                 <Icon name="target" className="h-6 w-6" />
@@ -322,7 +322,7 @@ export function DayHero({
                 {top.map(({ item, reason }) => {
                   const hot = reason === "lejárt" || reason === "ma";
                   return (
-                    <li key={item.id} className="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-stone-100">
+                    <li key={item.id} className="flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5">
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-stone-800">{item.title}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
@@ -338,7 +338,7 @@ export function DayHero({
                 })}
               </ol>
             ) : (
-              <div className="rounded-2xl bg-white px-4 py-6 text-center shadow-sm ring-1 ring-stone-100">
+              <div className="glass-strong rounded-2xl px-4 py-6 text-center">
                 <Icon name="party" className="mx-auto h-10 w-10" />
                 <p className="mt-1 font-display text-lg">Nincs sürgős teendő</p>
               </div>
@@ -355,7 +355,7 @@ export function DayHero({
             {lanes.map((l) => {
               const total = l.today.length + l.doneToday;
               return (
-                <div key={l.kid.id} className="stagger rounded-[28px] bg-white/80 p-4 shadow-[0_12px_30px_-22px_rgba(60,40,120,0.5)] ring-1 ring-white backdrop-blur" style={delay()}>
+                <div key={l.kid.id} className="stagger glass rounded-[28px] p-4" style={delay()}>
                   <div className="flex items-center gap-3">
                     <div className="relative">
                       <Ring done={l.doneToday} total={total} color={l.kid.color} />

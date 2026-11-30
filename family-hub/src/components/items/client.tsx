@@ -189,7 +189,7 @@ export function ItemMenu({ item, kids, calendarEnabled }: { item: ItemLite; kids
         >
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
         </summary>
-        <div className="absolute right-0 z-30 mt-1 w-52 rounded-xl border border-line bg-surface p-1 shadow-lg">
+        <div className="absolute right-0 z-30 mt-1 w-52 glass-bar rounded-xl border p-1 shadow-lg">
           <MenuButton
             icon={<Pencil className="h-4 w-4" />}
             onClick={() => {
@@ -257,7 +257,7 @@ export function ItemEditorDialog({
         if (typeof ref === "function") ref(el);
         else if (ref) (ref as React.RefObject<HTMLDialogElement | null>).current = el;
       }}
-      className="m-auto w-[min(560px,calc(100vw-2rem))] rounded-3xl border border-line bg-surface p-0 text-ink shadow-2xl"
+      className="m-auto w-[min(560px,calc(100vw-2rem))] glass-bar rounded-3xl border p-0 text-ink shadow-2xl"
     >
       <form
         action={(fd) =>

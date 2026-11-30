@@ -18,7 +18,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="hu" className="h-full">
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <div aria-hidden className="app-backdrop" />
+        {children}
+      </body>
     </html>
   );
 }
