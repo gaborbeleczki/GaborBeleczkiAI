@@ -102,7 +102,7 @@ export default async function SchoolMoneyPage() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="p-4 text-sm text-muted">Nincs nyitott befizetés. ✨</p>
+                    <p className="p-4 text-sm text-muted">Nincs nyitott befizetés.</p>
                   )}
                   {minePaid.length > 0 && (
                     <details className="mt-1 border-t border-line px-2 pt-2">

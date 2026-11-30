@@ -5,6 +5,7 @@ import type { Kid, KidColor } from "@/lib/family/types";
 import { formatHuf, huDate, huRelative, huWeekday } from "@/lib/time";
 import { ASSESSMENT_KIND, KID_STYLES, cx } from "@/lib/ui";
 import { CountUp, QuickDone, QuickTomorrow } from "./visual";
+import { Icon, type IconName } from "@/components/icons/pastel";
 
 export type AgendaEntry = {
   key: string;
@@ -27,10 +28,10 @@ export type KidLane = {
 
 /** Soft pastel light that follows the time of day in Budapest. */
 const MOODS = {
-  reggel: { emoji: "🌅", bg: "from-[#fff3ea] via-[#fdeef4] to-[#f3efff]", blobs: ["bg-[#ffd6b8]", "bg-[#ffc8dd]", "bg-[#d9d4ff]"] },
-  nappal: { emoji: "☀️", bg: "from-[#eef8ff] via-[#f1fbf6] to-[#fff8ec]", blobs: ["bg-[#bfe3ff]", "bg-[#c4f1dc]", "bg-[#ffe7b3]"] },
-  este: { emoji: "🌇", bg: "from-[#f6efff] via-[#fdeef6] to-[#fff1e8]", blobs: ["bg-[#dccdff]", "bg-[#ffc9e3]", "bg-[#ffd9bf]"] },
-  éjszaka: { emoji: "🌙", bg: "from-[#eef0ff] via-[#f1f0fb] to-[#eaf3ff]", blobs: ["bg-[#c9cffc]", "bg-[#dcd2f7]", "bg-[#c6e0fb]"] },
+  reggel: { icon: "sunrise" as IconName, bg: "from-[#fff3ea] via-[#fdeef4] to-[#f3efff]", blobs: ["bg-[#ffd6b8]", "bg-[#ffc8dd]", "bg-[#d9d4ff]"] },
+  nappal: { icon: "sun" as IconName, bg: "from-[#eef8ff] via-[#f1fbf6] to-[#fff8ec]", blobs: ["bg-[#bfe3ff]", "bg-[#c4f1dc]", "bg-[#ffe7b3]"] },
+  este: { icon: "sunset" as IconName, bg: "from-[#f6efff] via-[#fdeef6] to-[#fff1e8]", blobs: ["bg-[#dccdff]", "bg-[#ffc9e3]", "bg-[#ffd9bf]"] },
+  éjszaka: { icon: "moon" as IconName, bg: "from-[#eef0ff] via-[#f1f0fb] to-[#eaf3ff]", blobs: ["bg-[#c9cffc]", "bg-[#dcd2f7]", "bg-[#c6e0fb]"] },
 } as const;
 
 function moodFor(hour: number): keyof typeof MOODS {
@@ -42,13 +43,13 @@ function moodFor(hour: number): keyof typeof MOODS {
 
 const KID_HEX: Record<KidColor, string> = { sky: "#7cc8f8", rose: "#f9a1b4", violet: "#b9a6fb", amber: "#fbcf6a", emerald: "#7fdcb0", teal: "#6ed6cf" };
 
-function typeEmoji(a: AgendaEntry): string {
-  if (a.kind === "calendar") return "📅";
-  if (a.type === "assessment") return "✏️";
-  if (a.type === "payment" || a.type === "bill") return "💳";
-  if (a.type === "event") return "📌";
-  if (a.type === "reminder") return "🔔";
-  return "✅";
+function typeIcon(a: AgendaEntry): IconName {
+  if (a.kind === "calendar") return "calendar";
+  if (a.type === "assessment") return "pencil";
+  if (a.type === "payment" || a.type === "bill") return "card";
+  if (a.type === "event") return "pin";
+  if (a.type === "reminder") return "bell";
+  return "check";
 }
 
 /* ---------- sun path ---------- */
@@ -100,15 +101,15 @@ function SunPath({ now, entries, kids }: { now: string; entries: AgendaEntry[]; 
       {[6, 12, 18, 22].map((h) => {
         const p = arcPoint(`${String(h).padStart(2, "0")}:00`);
         return (
-          <text key={h} x={p.x} y={h === 6 || h === 22 ? p.y + 26 : p.y - 18} textAnchor="middle" fontSize="13" fill="#a8a2b8" fontFamily="inherit">
+          <text key={h} x={h === 18 ? p.x + 34 : p.x} y={h === 6 || h === 22 ? p.y + 26 : h === 18 ? p.y - 6 : p.y - 32} textAnchor="middle" fontSize="13" fill="#a8a2b8" fontFamily="inherit">
             {h}:00
           </text>
         );
       })}
       {night ? (
-        <text x={sun.x} y={sun.y + 8} textAnchor="middle" fontSize="28">
-          🌙
-        </text>
+        <g transform={`translate(${(sun.x - 16).toFixed(1)} ${(sun.y - 16).toFixed(1)}) scale(1.35)`}>
+          <path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z" fill="#e3e7ff" stroke="#5b6de0" strokeWidth="1.6" strokeLinejoin="round" />
+        </g>
       ) : (
         <g className="sun-pulse">
           <circle cx={sun.x} cy={sun.y} r="20" fill="url(#sunBody)" />
@@ -132,7 +133,7 @@ function Ring({ done, total, color }: { done: number; total: number; color: KidC
   );
 }
 
-function Tile({ emoji, tint, label, children, href, glow }: { emoji: string; tint: string; label: string; children: React.ReactNode; href?: string; glow?: boolean }) {
+function Tile({ icon, tint, label, children, href, glow }: { icon: IconName; tint: string; label: string; children: React.ReactNode; href?: string; glow?: boolean }) {
   const body = (
     <div
       className={cx(
@@ -140,7 +141,9 @@ function Tile({ emoji, tint, label, children, href, glow }: { emoji: string; tin
         glow && "ring-2 ring-amber-200",
       )}
     >
-      <span className={cx("grid h-10 w-10 place-items-center rounded-2xl text-xl transition group-hover:scale-110", tint)}>{emoji}</span>
+      <span className={cx("grid h-11 w-11 place-items-center rounded-2xl transition group-hover:-rotate-6 group-hover:scale-110", tint)}>
+        <Icon name={icon} className="h-7 w-7" />
+      </span>
       <p className="mt-2.5 font-display text-[28px] font-semibold leading-none text-stone-800">{children}</p>
       <p className="mt-1 truncate text-xs text-stone-500">{label}</p>
     </div>
@@ -212,7 +215,7 @@ export function DayHero({
         <div className="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="stagger min-w-0" style={delay()}>
             <p className="inline-flex items-center gap-2 rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-600 ring-1 ring-white">
-              <span>{mood.emoji}</span>
+              <Icon name={mood.icon} className="h-4 w-4" />
               {huWeekday(today)} · {huDate(today, { long: true })} · <span className="tabular-nums">{now}</span>
             </p>
             <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.05] tracking-tight text-balance text-stone-900 sm:text-5xl">{greeting}</h1>
@@ -226,22 +229,22 @@ export function DayHero({
         {/* tiles */}
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="stagger" style={delay()}>
-            <Tile emoji="🗓️" tint="bg-sky-100" label="ma napirenden">
+            <Tile icon="calendar" tint="bg-sky-50" label="ma napirenden">
               <CountUp value={stats.events} />
             </Tile>
           </div>
           <div className="stagger" style={delay()}>
-            <Tile emoji="✏️" tint="bg-violet-100" label="számonkérés · 7 nap" href="/szamonkeresek">
+            <Tile icon="pencil" tint="bg-violet-50" label="számonkérés · 7 nap" href="/szamonkeresek">
               <CountUp value={stats.exams} />
             </Tile>
           </div>
           <div className="stagger" style={delay()}>
-            <Tile emoji="💳" tint="bg-emerald-100" label={`fizetendő · ${stats.unpaidCount} tétel`} href="/befizetesek">
+            <Tile icon="card" tint="bg-emerald-50" label={`fizetendő · ${stats.unpaidCount} tétel`} href="/befizetesek">
               <CountUp value={Math.round(stats.unpaidTotal)} format="huf" className="text-[24px] sm:text-[28px]" />
             </Tile>
           </div>
           <div className="stagger" style={delay()}>
-            <Tile emoji="✨" tint="bg-amber-100" label="új tétel döntésre" href="#dontesre" glow={stats.toDecide > 0}>
+            <Tile icon="sparkle" tint="bg-amber-50" label="új tétel döntésre" href="#dontesre" glow={stats.toDecide > 0}>
               <CountUp value={stats.toDecide} />
             </Tile>
           </div>
@@ -251,13 +254,16 @@ export function DayHero({
           {/* the day */}
           <div className="stagger min-w-0 rounded-[28px] bg-white/70 p-4 ring-1 ring-white backdrop-blur sm:p-5" style={delay()}>
             <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold">
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-100">🕰️</span> A napod
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-orange-50">
+                <Icon name="clock" className="h-6 w-6" />
+              </span>{" "}
+              A napod
             </h2>
             {allDay.length > 0 && (
               <div className="mb-3 flex flex-wrap gap-2">
                 {allDay.map((a) => (
                   <span key={a.key} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs text-stone-700 shadow-sm ring-1 ring-stone-100">
-                    <span>{typeEmoji(a)}</span>
+                    <Icon name={typeIcon(a)} className="h-4 w-4" />
                     <span className="truncate font-medium">{a.title}</span>
                   </span>
                 ))}
@@ -273,7 +279,7 @@ export function DayHero({
                       {i === nowAt && <NowLine now={now} />}
                       <div className={cx("flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-stone-100 transition", past && "opacity-45")}>
                         <span className="w-1.5 self-stretch rounded-full" style={{ background: kid ? KID_HEX[kid.color] : a.kind === "calendar" ? "#bfdbfe" : "#ddd6fe" }} />
-                        <span className="text-xl">{typeEmoji(a)}</span>
+                        <Icon name={typeIcon(a)} className="h-7 w-7 shrink-0" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium text-stone-800">{a.title}</p>
                           <p className="flex flex-wrap items-center gap-x-2 text-xs text-stone-500">
@@ -297,7 +303,7 @@ export function DayHero({
               </ol>
             ) : (
               <div className="rounded-2xl bg-white px-4 py-6 text-center shadow-sm ring-1 ring-stone-100">
-                <p className="text-3xl">🌿</p>
+                <Icon name="leaf" className="mx-auto h-10 w-10" />
                 <p className="mt-1 font-display text-lg">Szabad nap</p>
               </div>
             )}
@@ -306,7 +312,10 @@ export function DayHero({
           {/* priorities */}
           <div className="stagger min-w-0 rounded-[28px] bg-white/70 p-4 ring-1 ring-white backdrop-blur sm:p-5" style={delay()}>
             <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold">
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-rose-100">🎯</span> Ma a legfontosabb
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-rose-50">
+                <Icon name="target" className="h-6 w-6" />
+              </span>{" "}
+              Ma a legfontosabb
             </h2>
             {top.length ? (
               <ol className="space-y-2">
@@ -330,7 +339,7 @@ export function DayHero({
               </ol>
             ) : (
               <div className="rounded-2xl bg-white px-4 py-6 text-center shadow-sm ring-1 ring-stone-100">
-                <p className="text-3xl">🎉</p>
+                <Icon name="party" className="mx-auto h-10 w-10" />
                 <p className="mt-1 font-display text-lg">Nincs sürgős teendő</p>
               </div>
             )}
@@ -350,7 +359,7 @@ export function DayHero({
                   <div className="flex items-center gap-3">
                     <div className="relative">
                       <Ring done={l.doneToday} total={total} color={l.kid.color} />
-                      <span className="absolute inset-0 grid place-items-center text-lg">{l.kid.emoji ?? l.kid.name.slice(0, 1)}</span>
+                      <span className="absolute inset-0 grid place-items-center font-display text-lg font-semibold text-stone-700">{l.kid.name.slice(0, 1)}</span>
                     </div>
                     <div className="min-w-0">
                       <p className="font-display text-lg font-semibold leading-tight">{l.kid.name}</p>
@@ -358,13 +367,13 @@ export function DayHero({
                     </div>
                   </div>
                   <div className="mt-3 space-y-1.5 text-sm">
-                    <LaneChip emoji="📍" tint={KID_STYLES[l.kid.color].soft}>
+                    <LaneChip icon="pin" tint={KID_STYLES[l.kid.color].soft}>
                       {l.today.length ? l.today.map((i) => i.title).join(" · ") : <span className="text-stone-400">ma semmi különös</span>}
                     </LaneChip>
-                    <LaneChip emoji="🎒" tint="bg-amber-50" title={bagLabel}>
+                    <LaneChip icon="backpack" tint="bg-amber-50" title={bagLabel}>
                       {l.bag.length ? l.bag.map((i) => i.title).join(" · ") : <span className="text-stone-400">nincs extra</span>}
                     </LaneChip>
-                    <LaneChip emoji="✏️" tint="bg-violet-50">
+                    <LaneChip icon="pencil" tint="bg-violet-50">
                       {l.nextExam ? (
                         <>
                           <b className="font-semibold">{l.nextExam.subject ?? l.nextExam.title}</b> {(ASSESSMENT_KIND[l.nextExam.assessmentKind ?? "egyeb"] ?? ASSESSMENT_KIND.egyeb).label.toLowerCase()} ·{" "}
@@ -385,10 +394,10 @@ export function DayHero({
   );
 }
 
-function LaneChip({ emoji, tint, title, children }: { emoji: string; tint: string; title?: string; children: React.ReactNode }) {
+function LaneChip({ icon, tint, title, children }: { icon: IconName; tint: string; title?: string; children: React.ReactNode }) {
   return (
     <p className={cx("flex items-start gap-2 rounded-2xl px-3 py-2 leading-snug text-stone-700", tint)} title={title}>
-      <span className="shrink-0">{emoji}</span>
+      <Icon name={icon} className="h-5 w-5 shrink-0" />
       <span className="min-w-0">{children}</span>
     </p>
   );

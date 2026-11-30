@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Logo } from "@/components/icons/pastel";
 import { usePathname } from "next/navigation";
 import {
   History,
@@ -45,7 +46,7 @@ export function Sidebar({ reviewCount, kids, user }: { reviewCount: number; kids
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface/70 px-4 py-6 backdrop-blur lg:flex">
       <Link href="/" className="mb-8 flex items-center gap-2.5 px-2">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-lg text-white shadow-sm">🏡</span>
+        <Logo className="h-9 w-9 shrink-0 drop-shadow-sm" />
         <span className="font-display text-xl font-semibold leading-none text-ink">
           Családi <span className="italic text-accent">Hub</span>
         </span>
@@ -108,7 +109,7 @@ export function MobileNav({ reviewCount }: { reviewCount: number }) {
     <>
       <header className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-paper/85 px-4 py-3 backdrop-blur lg:hidden">
         <Link href="/" className="flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-white">🏡</span>
+          <Logo className="h-8 w-8 shrink-0" />
           <span className="font-display text-lg font-semibold">
             Családi <span className="italic text-accent">Hub</span>
           </span>

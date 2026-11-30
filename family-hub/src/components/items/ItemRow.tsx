@@ -7,6 +7,7 @@ import { ASSESSMENT_KIND, CATEGORY_LABEL, cx } from "@/lib/ui";
 import { AssessmentChip, KidChips, Pill, TypeChip } from "@/components/ui/primitives";
 import { DoneCheckbox, ItemMenu, type ItemLite } from "./client";
 import { SourceQuote } from "./SourceQuote";
+import { friendlyCalendarError } from "@/lib/outcome";
 
 export function toLite(i: Item): ItemLite {
   return {
@@ -99,7 +100,7 @@ export function ItemRow({
             </a>
           )}
           {item.calendarEventId && <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-600" aria-label="A naptárban" />}
-          {item.calendarError && <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-label={item.calendarError} />}
+          {item.calendarError && <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-label={friendlyCalendarError(item.calendarError)} />}
           {item.meta?.history?.length ? <Paperclip className="h-3.5 w-3.5 text-muted" aria-label="több levélből frissítve" /> : null}
         </div>
         {!compact && (item.topics || item.details) && (

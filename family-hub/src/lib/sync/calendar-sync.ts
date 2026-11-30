@@ -123,8 +123,16 @@ function windowFor(date: string, prefs: Preferences): [string, string] {
   return weekdayISO(date) >= 6 ? prefs.studyWindowWeekend : prefs.studyWindowWeekday;
 }
 
-function timed(date: string, start: string, end: string): Pick<GEvent, "start" | "end"> {
-  return { start: { dateTime: `${date}T${start}:00`, timeZone: TZ }, end: { dateTime: `${date}T${end}:00`, timeZone: TZ } };
+function timed(date: string, start: string, end: string, endDate?: string | null): Pick<GEvent, "start" | "end"> {
+  // multi-day timed events (e.g. an overnight stay) end on their own end date
+  let endDay = endDate && endDate > date ? endDate : date;
+  if (endDay === date && end <= start) endDay = addDaysISO(date, 1); // e.g. 23:30–00:30
+  return { start: { dateTime: `${date}T${start}:00`, timeZone: TZ }, end: { dateTime: `${endDay}T${end}:00`, timeZone: TZ } };
+}
+
+/** A start/end that is either all-day or timed, never both (nulls clear the other kind on PATCH). */
+function exclusiveTime(t: GEvent["start"]): GEvent["start"] {
+  return (t.dateTime ? { ...t, date: null } : { ...t, dateTime: null, timeZone: null }) as unknown as GEvent["start"];
 }
 
 function allDay(date: string, endDate?: string | null): Pick<GEvent, "start" | "end"> {
@@ -145,7 +153,7 @@ export function planMainEvent(item: Item, ctx: CalendarContext): Pick<GEvent, "s
   if (item.type === "event" || item.type === "reminder") {
     if (item.time) {
       const end = item.endTime ?? addMinutesHHMM(item.time, item.type === "reminder" ? 15 : 60);
-      return { ...timed(date, item.time, end), reminders: popup(item.type === "reminder" ? 0 : 60) };
+      return { ...timed(date, item.time, end, item.endTime ? item.endDate : null), reminders: popup(item.type === "reminder" ? 0 : 60) };
     }
     return { ...allDay(date, item.endDate), reminders: popup(360) };
   }
@@ -239,10 +247,17 @@ export async function syncItemCalendar(item: Item, ctx: CalendarContext, opts: {
     let mainId = item.calendarEventId;
     if (mainId) {
       try {
-        await patchEvent(calId, mainId, ev);
+        // PATCH merges objects: switching all-day <-> timed must clear the other field explicitly,
+        // otherwise Google sees both start.date and start.dateTime ("Invalid start time").
+        await patchEvent(calId, mainId, { ...ev, start: exclusiveTime(ev.start), end: exclusiveTime(ev.end) });
       } catch (e) {
-        if ((e as { status?: number }).status === 404 || (e as { status?: number }).status === 410) mainId = null;
-        else throw e;
+        const status = (e as { status?: number }).status;
+        if (status === 404 || status === 410) mainId = null;
+        else if (status === 400) {
+          // the old event can't be morphed into the new shape – replace it
+          await deleteEvent(calId, mainId).catch(() => undefined);
+          mainId = null;
+        } else throw e;
       }
     }
     if (!mainId) mainId = (await insertEvent(calId, ev)).id ?? null;

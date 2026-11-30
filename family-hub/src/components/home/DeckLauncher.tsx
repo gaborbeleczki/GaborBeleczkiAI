@@ -6,6 +6,7 @@ import { ArrowRight, Inbox, Sparkles, X } from "lucide-react";
 import type { Kid } from "@/lib/family/types";
 import { KID_STYLES, cx } from "@/lib/ui";
 import { DeckCountProvider, useDeckCount } from "./DeckCount";
+import { Icon } from "@/components/icons/pastel";
 import { SwipeDeck, type SwipeCard } from "./SwipeDeck";
 
 /** "New items to decide" – lives below the day overview and opens the swipe deck full screen. */
@@ -77,10 +78,10 @@ function Launcher({ cards, kids, calendarEnabled }: { cards: SwipeCard[]; kids: 
                 "Minden új tételről döntöttél"
               )}
             </h2>
-            <div className="mt-3 flex flex-wrap gap-1.5 text-lg" aria-hidden>
-              {["✓", "📅", "↷", "⌛", "★", "✕"].map((e, i) => (
-                <span key={i} className="grid h-9 w-9 place-items-center rounded-2xl bg-white/80 shadow-sm ring-1 ring-white">
-                  {e}
+            <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden>
+              {(["check", "calendar", "reschedule", "hourglass", "star", "cross"] as const).map((n, i) => (
+                <span key={n} className="stagger grid h-10 w-10 place-items-center rounded-2xl bg-white/85 shadow-sm ring-1 ring-white" style={{ animationDelay: `${i * 60}ms` }}>
+                  <Icon name={n} className="h-6 w-6" />
                 </span>
               ))}
             </div>

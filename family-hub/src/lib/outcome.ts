@@ -38,10 +38,26 @@ export function describeItem(i: Item, family: FamilyConfig): string {
   return [kind, kids || null, when, money].filter(Boolean).join(" · ");
 }
 
+const GOOGLE_MESSAGES: [RegExp, string][] = [
+  [/invalid start time/i, "érvénytelen kezdési időpont – a következő szinkron újrapróbálja"],
+  [/time range is empty/i, "a befejezés a kezdés előtt van – ellenőrizd az időpontokat"],
+  [/insufficient permission|forbidden|403/i, "nincs írási jog a naptárhoz – kapcsold újra a Google-t a Beállításokban"],
+  [/invalid_grant|401|unauthori[sz]ed/i, "lejárt a Google-kapcsolat – kapcsold újra a Beállításokban"],
+  [/not ?found|404/i, "a naptár nem található – válassz naptárat a Beállításokban"],
+  [/rate|quota|429/i, "a Google túl sok kérést kapott – később újrapróbálja"],
+];
+
+/** Turn raw Google API errors into one short Hungarian sentence (raw JSON never reaches the user). */
+export function friendlyCalendarError(raw: string): string {
+  for (const [re, text] of GOOGLE_MESSAGES) if (re.test(raw)) return `nem sikerült beírni (${text})`;
+  const msg = raw.match(/"message"\s*:\s*"([^"]{1,120})"/)?.[1];
+  return `nem sikerült beírni${msg ? ` (${msg})` : ""} – a következő szinkron újrapróbálja`;
+}
+
 /** What is in the Google Calendar for this item right now. */
 export function calendarLines(i: Item, calendarConnected: boolean): string[] {
   if (!calendarConnected) return [];
-  if (i.calendarError) return [`⚠️ Naptár: nem sikerült beírni (${i.calendarError.slice(0, 120)})`];
+  if (i.calendarError) return [`⚠️ Naptár: ${friendlyCalendarError(i.calendarError)}`];
   const plan = i.meta?.calendarPlan;
   if (!i.calendarEventId || !plan) return [];
   const m = plan.main;

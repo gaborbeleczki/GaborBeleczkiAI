@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, Info, Undo2, X, XCircle } from "lucide-rea
 import type { Outcome } from "@/lib/outcome";
 import { undoActivity } from "@/lib/actions";
 import { cx } from "@/lib/ui";
+import { RichLine } from "@/components/icons/pastel";
 
 type Notice = Outcome & { id: number; undo?: () => void };
 type Api = { show: (o: Outcome, opts?: { undo?: () => void }) => void };
@@ -113,7 +114,7 @@ function FeedbackCard({ n, onClose, onHold, onRelease }: { n: Notice; onClose: (
             <ul className="mt-1 space-y-0.5 text-[13px] leading-snug text-stone-600">
               {lines.map((l, i) => (
                 <li key={i} className="whitespace-pre-wrap break-words">
-                  {l}
+                  <RichLine text={l} />
                 </li>
               ))}
             </ul>

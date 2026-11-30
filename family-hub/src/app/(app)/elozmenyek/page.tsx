@@ -7,6 +7,7 @@ import { HISTORY_FILTERS, actionMeta } from "@/lib/action-meta";
 import { daysAgo, formatHuf, huDate, huRelative, huWeekday, todayISO, toLocal } from "@/lib/time";
 import { KID_STYLES, cx } from "@/lib/ui";
 import { UndoButton } from "@/components/history/UndoButton";
+import { Icon, RichLine } from "@/components/icons/pastel";
 
 export const metadata = { title: "Előzmények" };
 
@@ -106,7 +107,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       <section className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tiles.map((t, i) => (
           <div key={t.label} className="stagger rounded-3xl bg-white p-4 shadow-[0_10px_30px_-18px_rgba(40,30,80,0.35)] ring-1 ring-stone-100" style={{ animationDelay: `${i * 60}ms` }}>
-            <span className={cx("grid h-10 w-10 place-items-center rounded-2xl text-lg", t.meta.tile, t.meta.text)}>{t.meta.emoji}</span>
+            <span className={cx("grid h-11 w-11 place-items-center rounded-2xl", t.meta.tile)}>
+              <Icon name={t.meta.icon} className="h-7 w-7" />
+            </span>
             <p className="mt-3 font-display text-3xl font-semibold tabular-nums text-stone-800">{t.value}</p>
             <p className="text-xs text-stone-500">{t.label} · 7 nap</p>
           </div>
@@ -130,7 +133,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
       {shown.length === 0 ? (
         <div className="rounded-3xl bg-white p-10 text-center ring-1 ring-stone-100">
-          <p className="text-4xl">🌿</p>
+          <Icon name="leaf" className="mx-auto h-12 w-12" />
           <p className="mt-2 font-display text-xl">Még nincs itt semmi</p>
           <p className="mt-1 text-sm text-stone-500">Amit kipipálsz, áthelyezel vagy naptárba teszel, itt fog megjelenni – visszavonható.</p>
         </div>
@@ -144,14 +147,16 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   {huWeekday(date)}, {huDate(date)}
                 </span>
               </h2>
-              <ol className="relative space-y-2 pl-7">
-                <span aria-hidden className="absolute bottom-3 left-[13px] top-3 w-0.5 rounded-full bg-gradient-to-b from-stone-200 to-transparent" />
+              <ol className="relative space-y-2 pl-8">
+                <span aria-hidden className="absolute bottom-3 left-[15px] top-3 w-0.5 rounded-full bg-gradient-to-b from-stone-200 to-transparent" />
                 {list.map((e) => {
                   const m = actionMeta(e.action);
                   const eKids = e.kidIds.map((id) => kids.find((k) => k.id === id)).filter(Boolean) as typeof kids;
                   return (
                     <li key={e.key} className="relative">
-                      <span className={cx("absolute -left-7 top-3 grid h-7 w-7 place-items-center rounded-full text-sm ring-4 ring-[var(--background,#faf8f3)]", m.tile, m.text)}>{m.emoji}</span>
+                      <span className="absolute -left-8 top-2.5 grid h-8 w-8 place-items-center rounded-full bg-white shadow-sm ring-4 ring-[var(--background,#faf8f3)]">
+                        <Icon name={m.icon} className="h-6 w-6" />
+                      </span>
                       <div className={cx("flex items-start gap-3 rounded-3xl bg-white px-4 py-3 shadow-[0_8px_24px_-18px_rgba(40,30,80,0.4)] ring-1 ring-stone-100", e.undone && "opacity-55")}>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -174,7 +179,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                               <ul className="mt-1 space-y-0.5 text-xs leading-snug text-stone-500">
                                 {e.lines.map((l, i) => (
                                   <li key={i} className="whitespace-pre-wrap">
-                                    {l}
+                                    <RichLine text={l} />
                                   </li>
                                 ))}
                               </ul>

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getSessionUser } from "@/lib/auth/session";
 import { env, googleLoginConfigured } from "@/lib/env";
+import { Logo } from "@/components/icons/pastel";
 
 export const metadata = { title: "Bejelentkezés" };
 
@@ -27,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <main className="paper-grain grid min-h-dvh place-items-center px-4">
       <div className="card rise w-full max-w-sm p-8 text-center">
-        <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-2xl text-white shadow">🏡</div>
+        <Logo className="mx-auto mb-5 h-14 w-14 drop-shadow" />
         <h1 className="font-display text-3xl font-semibold">
           Családi <span className="italic text-accent">Hub</span>
         </h1>

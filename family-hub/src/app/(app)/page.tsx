@@ -244,7 +244,7 @@ export default async function TodayPage() {
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-muted">Nincs közelgő dolgozat vagy témazáró. 🎉</p>
+              <p className="text-sm text-muted">Nincs közelgő dolgozat vagy témazáró.</p>
             )}
           </Card>
 

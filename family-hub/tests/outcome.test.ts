@@ -89,3 +89,14 @@ describe("calendarLines", () => {
     expect(hrefFor(item({ type: "bill" }))).toBe("/szamlak");
   });
 });
+
+describe("friendlyCalendarError", async () => {
+  const { friendlyCalendarError } = await import("@/lib/outcome");
+  it("never shows raw Google JSON", () => {
+    const raw = 'Google API 400: { "error": { "errors": [ { "domain": "global", "reason": "invalid", "message": "Invalid start time." } ], "code": 400 } }';
+    const t = friendlyCalendarError(raw);
+    expect(t).toContain("érvénytelen kezdési időpont");
+    expect(t).not.toContain("{");
+    expect(friendlyCalendarError('Google API 400: {"message": "Something odd."}')).toContain("Something odd.");
+  });
+});

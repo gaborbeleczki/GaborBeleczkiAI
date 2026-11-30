@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon, type IconName } from "@/components/icons/pastel";
 import { ChevronLeft, ChevronRight, FileText, GraduationCap, Mail, MessageSquareQuote, Paperclip } from "lucide-react";
 import { AssessmentChip, Card, EmptyState, KidChip, PageHeader, SectionTitle } from "@/components/ui/primitives";
 import { ItemRow } from "@/components/items/ItemRow";
@@ -23,13 +24,13 @@ function cellTone(i: Item) {
   return "bg-surface-2 text-ink ring-1 ring-line ring-inset";
 }
 
-function cellIcon(i: Item) {
-  if (i.type === "assessment") return "📝";
-  if (i.type === "event") return "📅";
-  if (i.type === "payment") return "💸";
-  if (i.category === "bring") return "🎒";
-  if (i.category === "practice") return "📚";
-  return "•";
+function cellIcon(i: Item): IconName | null {
+  if (i.type === "assessment") return "pencil";
+  if (i.type === "event") return "calendar";
+  if (i.type === "payment") return "card";
+  if (i.category === "bring") return "backpack";
+  if (i.category === "practice") return "books";
+  return null;
 }
 
 export default async function SchoolPage({ searchParams }: { searchParams: Promise<{ kid?: string; w?: string }> }) {
@@ -149,7 +150,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
                               className={cx("block rounded-lg px-2 py-1.5 text-[12px] leading-snug", cellTone(i), i.status === "done" && "line-through opacity-60")}
                               title={i.details ?? i.title}
                             >
-                              <span className="mr-1">{cellIcon(i)}</span>
+                              {cellIcon(i) && <Icon name={cellIcon(i)!} className="mr-1 inline h-4 w-4 align-[-3px]" />}
                               {i.time && <span className="mr-1 font-mono opacity-80">{i.time}</span>}
                               {i.type === "assessment" ? `${i.subject ?? ""} ${i.assessmentKind === "temazaro" ? "témazáró" : i.assessmentKind ?? ""}`.trim() : i.title}
                             </a>
@@ -182,11 +183,19 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
           </div>
         </div>
         <div className="flex flex-wrap gap-3 border-t border-line px-5 py-2.5 text-[11px] text-muted">
-          <span>📝 számonkérés</span>
-          <span>📅 esemény</span>
-          <span>🎒 bevinni</span>
-          <span>💸 befizetés</span>
-          <span>📚 gyakorolni</span>
+          {(
+            [
+              ["pencil", "számonkérés"],
+              ["calendar", "esemény"],
+              ["backpack", "bevinni"],
+              ["card", "befizetés"],
+              ["books", "gyakorolni"],
+            ] as const
+          ).map(([n, l]) => (
+            <span key={n} className="inline-flex items-center gap-1">
+              <Icon name={n} className="h-4 w-4" /> {l}
+            </span>
+          ))}
         </div>
       </Card>
 

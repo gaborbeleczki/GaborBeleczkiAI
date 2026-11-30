@@ -95,3 +95,12 @@ describe("calendar planning", () => {
     expect(shouldHaveCalendar(item({ type: "reading" }), DEFAULT_PREFERENCES)).toBe(false);
   });
 });
+
+describe("overnight timed events", () => {
+  it("end on their end date instead of before they start", () => {
+    const ctx = { prefs: { ...DEFAULT_PREFERENCES }, family, busy: [], appUrl: "https://x" } as unknown as CalendarContext;
+    const ev = planMainEvent(item({ type: "event", date: due, time: "14:00", endDate: addDaysISO(due, 1), endTime: "11:00" }), ctx);
+    expect(ev.start.dateTime).toBe(`${due}T14:00:00`);
+    expect(ev.end.dateTime).toBe(`${addDaysISO(due, 1)}T11:00:00`);
+  });
+});
