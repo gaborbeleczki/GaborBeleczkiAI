@@ -102,6 +102,19 @@ describe("kids", () => {
     expect(classifyEvent({ title: "Szülői értekezlet" }, ctx).kidRelated).toBe(true);
   });
 
+  it("club mails about children are kid events even without a name", () => {
+    expect(classifyEvent({ title: "Klub Mikulás – sportcsarnok", text: "Ha nem tudtok maradni a gyerekkel, jelezzétek az edzőknek." }, ctx).kidRelated).toBe(true);
+  });
+
+  it("family trips with kids and grown-ups stay in the grown-up list", () => {
+    expect(classifyEvent({ title: "Síbérlés", text: "4 szett (2 gyerek, 2 felnőtt)" }, ctx).kidRelated).toBe(false);
+    expect(classifyEvent({ title: "Síoktatás", text: "7 éves kislány + anyukája" }, ctx).kidRelated).toBe(false);
+  });
+
+  it("deliveries are household errands", () => {
+    expect(categorize("Bolt szállítás ma 6:15–6:30")).toBe("otthon");
+  });
+
   it("the class mailing list among the guests means that kid", () => {
     expect(classifyEvent({ title: "Osztálybuli", attendees: ["3b@lists.example.com"] }, ctx).kidIds).toEqual(["bori"]);
   });

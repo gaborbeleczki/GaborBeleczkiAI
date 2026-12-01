@@ -36,9 +36,14 @@ const RULES: [EventCategory, RegExp][] = [
   ["unnep", W("születésnap|szülinap|névnap|évforduló|karácsony|mikulás|húsvét|szilveszter|újév|ünnep|esküvő|keresztelő|advent|luca")],
   ["penz", W("fizet|számla|befizet|utal|előfizet|megújít|részlet|törlesztő|hitel|adóbevall|bérlet")],
   ["ugyintezes", W("ügyintéz|hivatal|okmány|kormányablak|posta(?![\\p{L}])|postá|közjegyző|ügyvéd|szerviz|műszaki|gumicsere|biztosít|nav(?![\\p{L}])|önkormányzat|útlevél|jogosítvány|személyi|ügyfélkapu|bank(?![\\p{L}])|bankba")],
-  ["otthon", W("elemcsere|csere(?![\\p{L}])|szerel|karbantart|takarít|javít|kert|fűnyír|költöz|felújít|festés|vízóra|gázóra|villanyóra|leolvas|okosotthon|fibaro|futár|csomag|bevásárl")],
+  ["otthon", W("elemcsere|csere(?![\\p{L}])|szállít|szerel|karbantart|takarít|javít|kert|fűnyír|költöz|felújít|festés|vízóra|gázóra|villanyóra|leolvas|okosotthon|fibaro|futár|csomag|bevásárl")],
   ["program", W("színház|mozi|koncert|kiállítás|múzeum|opera|fesztivál|vásár|vacsora|ebéd|étterem|brunch|kávé|buli|party|parti(?![\\p{L}])|találkozó|randi|program|show(?![\\p{L}])|előadás|bál(?![\\p{L}])|vendég|látogatás|szülőkkel|barát")],
 ];
+
+// Words that mean the event is for/with children even when no kid is named (club mails to parents).
+const KID_WORDS = W("gyerek|gyermek|kisfi|kislány|kicsik(?![\\p{L}])|edző|szurkol");
+// …unless the grown-ups are part of it too ("2 gyerek, 2 felnőtt", "lány + anyukája").
+const FAMILY_WORDS = W("felnőtt|család");
 
 export function categorize(text: string, opts: { holiday?: boolean } = {}): EventCategory {
   for (const [cat, re] of RULES) if (re.test(text)) return cat;
@@ -150,11 +155,13 @@ export function classifyEvent(s: EventSignals, ctx: ClassifyContext): EventReadi
 
   // owners
   const owners = new Set<string>();
+  let parentNamed = false;
   // 1) named in the text ("Anna fogorvos", "anyukája") – the strongest signal, used alone.
   //    "…-val/-vel" (with someone) in my own entry means we go together.
   for (const p of parents) {
     const words = [parentShort(p), ...(p.aliases ?? [])];
     if (nameRe(words)?.test(text)) {
+      parentNamed = true;
       owners.add(canonicalEmail(p.email));
       if (self && byEmail.has(self) && canonicalEmail(p.email) !== self && withRe(words).test(text)) owners.add(self);
     }
@@ -175,7 +182,8 @@ export function classifyEvent(s: EventSignals, ctx: ClassifyContext): EventReadi
     if (!owners.size && self && byEmail.has(self)) owners.add(self);
   }
 
-  return { category, owners: Array.from(owners), kidIds: Array.from(kidIds), kidRelated: kidIds.size > 0 || category === "iskola" };
+  const kidWords = KID_WORDS.test(text) && !FAMILY_WORDS.test(text) && !parentNamed;
+  return { category, owners: Array.from(owners), kidIds: Array.from(kidIds), kidRelated: kidIds.size > 0 || category === "iskola" || kidWords };
 }
 
 export type OwnerTag = { key: string; label: string; color: string; initial: string };
