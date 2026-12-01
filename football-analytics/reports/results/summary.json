@@ -1,0 +1,166 @@
+{
+  "wc_final": [
+    {
+      "competition_key": "wc2022",
+      "match_id": 3869685,
+      "team": "Argentina",
+      "goals": 3.0,
+      "shots": 20,
+      "xg": 2.758,
+      "npxg": 1.975,
+      "passes": 693,
+      "pass_completion": 0.808,
+      "progressive_actions": 80,
+      "box_entries": 19,
+      "pressures": 167,
+      "possession": 0.549,
+      "ppda": 8.535,
+      "field_tilt": 0.621,
+      "opponent": "France",
+      "goals_against": 3.0,
+      "xg_against": 2.273,
+      "npxg_against": 0.706,
+      "shots_against": 10
+    },
+    {
+      "competition_key": "wc2022",
+      "match_id": 3869685,
+      "team": "France",
+      "goals": 3.0,
+      "shots": 10,
+      "xg": 2.273,
+      "npxg": 0.706,
+      "passes": 570,
+      "pass_completion": 0.761,
+      "progressive_actions": 56,
+      "box_entries": 12,
+      "pressures": 194,
+      "possession": 0.451,
+      "ppda": 10.756,
+      "field_tilt": 0.379,
+      "opponent": "Argentina",
+      "goals_against": 3.0,
+      "xg_against": 2.758,
+      "npxg_against": 1.975,
+      "shots_against": 20
+    }
+  ],
+  "warehouse": {
+    "matches": 664,
+    "events": 2329990,
+    "shots": 16779,
+    "competitions": 7
+  },
+  "similar_to_yamal": [
+    "Jack Grealish",
+    "Simon Adingra",
+    "Raphinha",
+    "Ousmane Demb\u00e9l\u00e9",
+    "\u00c1ngel Di Mar\u00eda"
+  ],
+  "xg": [
+    {
+      "model": "1 Distance + angle (logistic)",
+      "n": 16596,
+      "goals": 1549,
+      "xg_sum": 1549.0973,
+      "log_loss": 0.273,
+      "brier": 0.0765,
+      "roc_auc": 0.7542,
+      "ece": 0.0077
+    },
+    {
+      "model": "2 + body part, assist, context (GBM)",
+      "n": 16596,
+      "goals": 1549,
+      "xg_sum": 1537.7547,
+      "log_loss": 0.2631,
+      "brier": 0.0738,
+      "roc_auc": 0.7735,
+      "ece": 0.0073
+    },
+    {
+      "model": "3 + freeze frame: defenders & keeper (GBM)",
+      "n": 16596,
+      "goals": 1549,
+      "xg_sum": 1521.8703,
+      "log_loss": 0.2567,
+      "brier": 0.0721,
+      "roc_auc": 0.7888,
+      "ece": 0.0073
+    },
+    {
+      "model": "StatsBomb xG (commercial benchmark)",
+      "n": 16596,
+      "goals": 1549,
+      "xg_sum": 1530.8495,
+      "log_loss": 0.2525,
+      "brier": 0.0705,
+      "roc_auc": 0.7971,
+      "ece": 0.0027
+    }
+  ],
+  "finishing": {
+    "empirical_bayes_prior_sd": 0.00012439666226477422,
+    "split_half_reliability": 0.010145865542949913,
+    "players": 114,
+    "league_goals_per_xg": 1.0767006411772018
+  },
+  "xt": {
+    "iterations": 46,
+    "max": 0.25523389499808735
+  },
+  "xt_top_pl1516": [
+    "Dimitri Payet",
+    "Mesut \u00d6zil",
+    "Kevin De Bruyne",
+    "Du\u0161an Tadi\u0107",
+    "Willian"
+  ],
+  "vaep_models": {
+    "scores": {
+      "n": 1360540,
+      "goals": 14302,
+      "xg_sum": 14262.4132,
+      "log_loss": 0.0462,
+      "brier": 0.0089,
+      "roc_auc": 0.8149,
+      "ece": 0.0001
+    },
+    "concedes": {
+      "n": 1360540,
+      "goals": 3280,
+      "xg_sum": 3243.2506,
+      "log_loss": 0.0138,
+      "brier": 0.0023,
+      "roc_auc": 0.8417,
+      "ece": 0.0001
+    }
+  },
+  "vaep_top_pl1516": [
+    "Dimitri Payet",
+    "Riyad Mahrez",
+    "Sergio Ag\u00fcero",
+    "Kevin De Bruyne",
+    "Du\u0161an Tadi\u0107"
+  ],
+  "vaep_top_tournaments": [
+    "Xherdan Shaqiri",
+    "Mohammed Kudus",
+    "Wout Weghorst",
+    "Patrik Schick",
+    "Cody Gakpo"
+  ],
+  "metrica_goals": 5,
+  "pitch_control": {
+    "ms_per_frame_80x51": 243.2,
+    "space_value": 0.01,
+    "attacking": "Home",
+    "goal_minute": 8.1
+  },
+  "style_clusters": {
+    "0": "deep block, pinned back, passive press",
+    "1": "dominant possession, territorial dominance, short passing",
+    "2": "direct, long passing, cross-heavy"
+  }
+}

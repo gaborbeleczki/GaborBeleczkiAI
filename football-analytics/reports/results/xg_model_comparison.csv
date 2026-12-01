@@ -1,0 +1,5 @@
+model,n,goals,xg_sum,log_loss,brier,roc_auc,ece
+1 Distance + angle (logistic),16596,1549,1549.0973,0.273,0.0765,0.7542,0.0077
+"2 + body part, assist, context (GBM)",16596,1549,1537.7547,0.2631,0.0738,0.7735,0.0073
+3 + freeze frame: defenders & keeper (GBM),16596,1549,1521.8703,0.2567,0.0721,0.7888,0.0073
+StatsBomb xG (commercial benchmark),16596,1549,1530.8495,0.2525,0.0705,0.7971,0.0027
