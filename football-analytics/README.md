@@ -32,7 +32,7 @@ every step.
 | 6 | Tracking data | Metrica sample game | vectorised Spearman pitch control × xT space value |
 | 7 | Frontier & product | 5 tournaments | team-style taxonomy, grounded LLM scouting reports |
 | 8 | Last weekend in the PL (web app) | the latest Premier League round, refreshed weekly | xG v score, Poisson expected points, odds as probabilities, the xG table |
-| Scout Room | Football Manager-style recruitment game (web app) | every under-22 in 14 European leagues, 2021 and 2026 | fog-of-war scouting, 1-20 data attributes, a talent model tested out of time, fast-forward to real outcomes |
+| Scout Room | Football Manager-style recruitment game (web app) | every under-22 in 14 European leagues, 2021 and 2026 | one-screen data hub with a market map, scouts who watch real games, 1-20 data fingerprints, model explanations and comparables, a talent model tested out of time, fast-forward to real outcomes |
 
 ## Selected results (all reproducible)
 

@@ -13,7 +13,7 @@ Two saves:
     python scripts/export_scouting.py              # download (if missing) and export both saves
     python scripts/export_scouting.py --refresh    # download the latest weekly snapshot first
 
-Writes web/data/scout2021.json and web/data/scout2026.json.
+Writes web/data/scout2021.json and web/data/scout2026.json (players, match logs, comparables, age curves, model card).
 """
 from __future__ import annotations
 
@@ -54,7 +54,8 @@ POS = {"Goalkeeper": "GK", "Centre-Back": "CB", "Left-Back": "FB", "Right-Back":
        "Central Midfield": "CM", "Attacking Midfield": "AM", "Left Midfield": "W", "Right Midfield": "W", "Left Winger": "W",
        "Right Winger": "W", "Centre-Forward": "ST", "Second Striker": "ST"}
 ATTRS = ["Playing time", "Experience", "League level", "Europe", "Goal threat", "Creativity", "Discipline",
-         "Physique", "Momentum", "Market", "Early debut"]
+         "Physique", "Value trend", "Price tag", "Early debut"]
+SAVES = (2021, 2026)                                        # windows whose last-season match logs are exported
 FEATS = ["age", "height", "left", "min1", "min2", "top5min1", "eur1", "cup1", "exp", "lvl", "club_str", "g90", "a90",
          "c90", "debut_age", "lv_now", "growth", "lv_max", "n_val", "min_per_app", "pos_GK", "pos_CB", "pos_FB",
          "pos_DM", "pos_CM", "pos_AM", "pos_W", "pos_ST"]
@@ -97,7 +98,18 @@ def load(con: duckdb.DuckDBPyConnection) -> dict[str, pd.DataFrame]:
     clubs = con.sql("select club_id, name, domestic_competition_id from clubs").df()
     transfers = con.sql("select player_id, cast(transfer_date as date) d, to_club_name, transfer_fee from transfers").df()
     transfers["d"] = pd.to_datetime(transfers["d"])
-    return {"ps": ps, "vals": vals, "players": players, "clubs": clubs, "transfers": transfers}
+    # match-by-match lines for the seasons before each save: what a scout could have gone to watch
+    seasons = ",".join(str(s - 1) for s in SAVES)
+    games = con.sql(f"""
+        select a.player_id, g.season, cast(a.date as date) d, a.competition_id comp, a.minutes_played mins, a.goals g,
+               a.assists a, a.player_club_id = g.home_club_id home,
+               case when a.player_club_id = g.home_club_id then g.away_club_name else g.home_club_name end opp,
+               case when a.player_club_id = g.home_club_id then g.home_club_goals else g.away_club_goals end gf,
+               case when a.player_club_id = g.home_club_id then g.away_club_goals else g.home_club_goals end ga
+        from appearances a join games g using (game_id)
+        where g.season in ({seasons}) and g.competition_type <> 'national_team_competition' and a.minutes_played >= 30""").df()
+    games["d"] = pd.to_datetime(games["d"])
+    return {"ps": ps, "vals": vals, "players": players, "clubs": clubs, "transfers": transfers, "games": games}
 
 
 def value_at(vals: pd.DataFrame, ids: pd.Series, when: pd.Timestamp, max_age_days: int = 550) -> pd.DataFrame:
@@ -224,7 +236,7 @@ def cohort(W: int, D: dict, lg: pd.DataFrame, cl: pd.DataFrame, with_labels: boo
 
 
 def attributes(P: pd.DataFrame) -> np.ndarray:
-    """Eleven data attributes on Football Manager's 1-20 scale (percentiles in the cohort or the position)."""
+    """Eleven data attributes on Football Manager's 1-20 scale (percentiles in the cohort or the position); 0 = no data."""
     def pct(s: pd.Series, by: pd.Series | None = None, invert: bool = False) -> pd.Series:
         r = (s.groupby(by).rank(pct=True) if by is not None else s.rank(pct=True))
         if invert:
@@ -236,7 +248,9 @@ def attributes(P: pd.DataFrame) -> np.ndarray:
         pct(P.c90.where(P.min1 >= 450), invert=True), pct(P.height, P.pos),
         pct(P.growth), pct(P.lv_now), pct(P.debut_age, invert=True),
     ]
-    A = np.column_stack([1 + np.round(19 * c.fillna(0).clip(0, 1)) for c in cols]).astype(int)
+    # 0 = no data (goal and assist rates for keepers, discipline under 450 minutes, height not listed, no value a year ago)
+    nodata = {4, 5, 6, 7, 8}
+    A = np.column_stack([np.where(c.isna(), 0 if j in nodata else 1, 1 + np.round(19 * c.fillna(0).clip(0, 1))) for j, c in enumerate(cols)]).astype(int)
     return A
 
 
@@ -281,21 +295,80 @@ def bands(P: pd.DataFrame, p: np.ndarray) -> list:
 
 
 def curves(D: dict) -> dict:
-    """Age curves: median market value and median league minutes by age and position (2014-2025)."""
-    vals, P, ps = D["vals"], D["players"].dropna(subset=["date_of_birth"]).copy(), D["ps"]
+    """Age curves: the spread of market value by age and position, 2014-2025.
+
+    One number per player and age (his highest valuation at that age, while at a club in the 14 covered leagues),
+    so players with many valuations don't dominate. Returns [age, p25, p50, p75, p90, n] rows: the middle half,
+    the typical player and the top 10%."""
+    vals, P = D["vals"], D["players"].dropna(subset=["date_of_birth"]).copy()
     P["dob"] = pd.to_datetime(P.date_of_birth)
     P["pos"] = P.sub_position.map(POS)
-    v = vals[vals.d.dt.year.between(2014, 2025)].merge(P[["player_id", "dob", "pos"]], on="player_id")
+    v = vals[vals.d.dt.year.between(2014, 2025) & vals.comp.isin(LEAGUES)].merge(P[["player_id", "dob", "pos"]], on="player_id")
     v["age"] = ((v.d - v.dob).dt.days / 365.25).astype(int)
     v = v[v.age.between(16, 34)]
-    mv = v.groupby(["pos", "age"]).v.median()
-    m = ps[ps.comp.isin(LEAGUES) & (ps.mins > 0)].groupby(["player_id", "season"]).mins.sum().reset_index().merge(P[["player_id", "dob", "pos"]], on="player_id")
-    m["age"] = ((pd.to_datetime(m.season.astype(str) + "-07-01") - m.dob).dt.days / 365.25).astype(int)
-    mm = m[m.age.between(16, 34)].groupby(["pos", "age"]).mins.median()
+    pa = v.groupby(["player_id", "pos", "age"]).v.max().reset_index()
+    q = pa.groupby(["pos", "age"]).v.quantile([0.25, 0.5, 0.75, 0.9]).unstack()
+    n = pa.groupby(["pos", "age"]).size()
     out = {}
     for g in ["GK", "CB", "FB", "DM", "CM", "AM", "W", "ST"]:
-        out[g] = [[a, round(float(mv.get((g, a), np.nan)), 2), int(mm.get((g, a), 0))] for a in range(16, 35) if (g, a) in mv]
+        out[g] = [[a, *[round(float(q.loc[(g, a), k]), 2) for k in (0.25, 0.5, 0.75, 0.9)], int(n[(g, a)])]
+                  for a in range(16, 35) if (g, a) in n.index and n[(g, a)] >= 30]
     return out
+
+
+def path(vals: pd.DataFrame, P: pd.DataFrame, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.Series:
+    """Market-value path per player between two dates as [[age, €M], ...], one point per half-year."""
+    h = vals[vals.player_id.isin(P.player_id) & (vals.d >= lo) & (vals.d <= hi)].copy()
+    h["half"] = h.d.dt.year * 2 + (h.d.dt.month >= 7)
+    h = h.sort_values("d").groupby(["player_id", "half"]).tail(1)
+    dob = P.set_index("player_id").dob
+    h["age"] = (h.d - h.player_id.map(dob)).dt.days / 365.25
+    return h.groupby("player_id").apply(lambda s: [[round(float(a), 2), round(float(x), 3)] for a, x in zip(s.age, s.v)], include_groups=False)
+
+
+def match_log(W: int, D: dict, ids: pd.Series, n: int = 6) -> pd.Series:
+    """The player's last n first-team games of season W-1 (30+ minutes): date, opponent, venue, score, minutes, G, A, comp."""
+    g = D["games"]
+    g = g[(g.season == W - 1) & g.player_id.isin(ids)].sort_values("d", ascending=False).groupby("player_id").head(n)
+    return g.groupby("player_id").apply(lambda s: [[str(d.date()), str(o), "H" if hm else "A", f"{int(f)}-{int(a_)}", int(m), int(gl), int(a), c]
+                                                   for d, o, hm, f, a_, m, gl, a, c in zip(s.d, s.opp, s.home, s.gf, s.ga, s.mins, s.g, s.a, s.comp)],
+                                        include_groups=False)
+
+
+SIM = ["age", "lv_now", "lmin1", "lmin2", "lvl", "lexp", "leur", "growth", "g90", "a90"]
+
+
+def comparables(P: pd.DataFrame, pool: pd.DataFrame, k: int = 5) -> tuple[list, list]:
+    """For each player, the k most similar under-22s from earlier windows (same position) whose outcome is known."""
+    def feats(X: pd.DataFrame) -> pd.DataFrame:
+        F = pd.DataFrame({"age": X.age, "lv_now": X.lv_now, "lmin1": np.log1p(X.min1), "lmin2": np.log1p(X.min2), "lvl": X.lvl,
+                          "lexp": np.log1p(X.exp), "leur": np.log1p(X.eur1), "growth": X.growth.fillna(0).clip(-1, 1),
+                          "g90": X.g90.fillna(0), "a90": X.a90.fillna(0)}, index=X.index)
+        return F
+    FP, FQ = feats(P), feats(pool)
+    mu, sd = FQ.mean(), FQ.std().replace(0, 1)
+    wts = pd.Series({"age": 1.2, "lv_now": 1.6, "lmin1": 1.2, "lmin2": 0.6, "lvl": 1.0, "lexp": 0.8, "leur": 0.5, "growth": 0.5, "g90": 0.5, "a90": 0.5})
+    ZP, ZQ = ((FP - mu) / sd * wts).values, ((FQ - mu) / sd * wts).values
+    used, table, refs = {}, [], []
+    pos_q, pid_q = pool.pos.values, pool.player_id.values
+    for i in range(len(P)):
+        m = np.where((pos_q == P.pos.iat[i]) & (pid_q != P.player_id.iat[i]))[0]
+        dist = np.sqrt(((ZQ[m] - ZP[i]) ** 2).sum(1))
+        out, seen = [], set()
+        for j in m[np.argsort(dist)]:
+            if pid_q[j] in seen:
+                continue
+            seen.add(pid_q[j])
+            if j not in used:
+                r = pool.iloc[j]
+                used[j] = len(table)
+                table.append([r["name"], int(r.window), round(float(r.age), 1), str(r.club_label), r.comp, round(float(r.v_now), 2),
+                              int(r.made_it), (round(float(r.peak4), 1) if pd.notna(r.peak4) else None)])
+            out.append(used[j])
+            if len(out) == k:
+                break
+        refs.append(out)
+    return table, refs
 
 
 def export(save: int, P: pd.DataFrame, model: dict, meta: dict, D: dict, reveal: bool) -> None:
@@ -310,27 +383,38 @@ def export(save: int, P: pd.DataFrame, model: dict, meta: dict, D: dict, reveal:
     A = attributes(P)
     when = pd.Timestamp(f"{save}-07-01")
     vals = D["vals"]
-    h = vals[vals.player_id.isin(P.player_id) & (vals.d <= when) & (vals.d >= when - pd.Timedelta(days=6 * 365))]
-    h = h.assign(ym=h.d.dt.year * 100 + np.where(h.d.dt.month >= 7, 7, 1)).sort_values("d").groupby(["player_id", "ym"]).v.last()
-    vh = h.groupby(level=0).apply(lambda s: [[int(k[1]), round(float(x), 3)] for k, x in s.items()])
-    clubs = D["clubs"].set_index("club_id").name
+    vh = path(vals, P, when - pd.Timedelta(days=6 * 365), when)
+    vf = path(vals, P, when + pd.Timedelta(days=1), vals.d.max()) if reveal else pd.Series(dtype=object)
+    games = match_log(save, D, P.player_id)
+    # why the model says what it says: per-player contributions (log-odds), positions grouped
+    C = pd.DataFrame(model["clf"].booster_.predict(X, pred_contrib=True)[:, :-1], columns=FEATS, index=P.index)
+    C = C.T.groupby(lambda f: "position" if f.startswith("pos_") else f).sum().T
+    def drivers(c: pd.Series) -> list:
+        s = c.sort_values()
+        up = [[k, round(float(v), 2)] for k, v in s[::-1].items() if v > 0.08][:3]
+        down = [[k, round(float(v), 2)] for k, v in s.items() if v < -0.08][:2]
+        return up + down
+    table, refs = comparables(P, meta["pool"])
     rows = []
     for i, r in P.iterrows():
-        club = r.club_name if isinstance(r.club_name, str) else clubs.get(r.club_id, "")
         row = [int(r.player_id), r["name"], round(r.age, 1), r.pos, r.sub_position if isinstance(r.sub_position, str) else "",
                r.foot if isinstance(r.foot, str) else "", (int(r.height) if pd.notna(r.height) else None),
-               r.country_of_citizenship if isinstance(r.country_of_citizenship, str) else "", club, r.comp,
+               r.country_of_citizenship if isinstance(r.country_of_citizenship, str) else "", r.club_label, r.comp,
                round(r.v_now, 3), round(max(r.v_now, 0.1) * 1.25, 2), A[i].tolist(),
                [int(r.min1), int(r.min2), int(r.top5min1), int(r.eur1), int(r.apps1), int(r.g1), int(r.a1),
                 round(float(r.lvl), 3), round(float(r.exp)), (round(float(r.debut_age), 1) if pd.notna(r.debut_age) else None)],
                round(float(r.p), 4), round(float(r.p_mkt), 4), round(float(r.q10), 2), round(float(r.q50), 2), round(float(r.q90), 2),
-               vh.get(r.player_id, [])]
+               vh.get(r.player_id, []),
+               [round(float(r.g90), 3), round(float(r.a90), 3), round(float(r.c90), 3), (round(float(10 ** r.growth - 1), 3) if pd.notna(r.growth) else None)],
+               drivers(C.loc[i]), refs[P.index.get_loc(i)], games.get(r.player_id, [])]
         if reveal:
             row.append([(round(float(r.v_end), 3) if pd.notna(r.v_end) else None), (round(float(r.peak_after), 3) if pd.notna(r.peak_after) else None),
                         r.club_end if isinstance(r.club_end, str) else "", r.t5_by_season, r.lg_by_season,
-                        (r.moves if isinstance(r.moves, list) else []), int(r.made_it), (str(r.v_end_date.date()) if pd.notna(r.v_end_date) else None)])
+                        (r.moves if isinstance(r.moves, list) else []), int(r.made_it), (str(r.v_end_date.date()) if pd.notna(r.v_end_date) else None),
+                        vf.get(r.player_id, [])])
         rows.append(row)
-    cols = ["id", "name", "age", "pos", "sub", "foot", "height", "nat", "club", "league", "value", "fee", "attrs", "stats", "p", "p_mkt", "q10", "q50", "q90", "vh"]
+    cols = ["id", "name", "age", "pos", "sub", "foot", "height", "nat", "club", "league", "value", "fee", "attrs", "stats", "p", "p_mkt",
+            "q10", "q50", "q90", "vh", "raw", "why", "cmp", "games"]
     if reveal:
         cols.append("out")
     lgw = meta["league_table"]
@@ -343,6 +427,8 @@ def export(save: int, P: pd.DataFrame, model: dict, meta: dict, D: dict, reveal:
         "seasons_after": (P.seasons_after.iloc[0] if reveal else None),
         "data_end": str(D["vals"].d.max().date()),
         "source": "transfermarkt-datasets (CC0) by David Cariboo, compiled from Transfermarkt",
+        "comps_from": meta["pool_label"],
+        "comps_cols": ["name", "window", "age", "club", "league", "value", "made_it", "peak4"], "comps": table,
         "cols": cols, "players": rows,
     }
     f = OUT / f"scout{save}.json"
@@ -364,6 +450,9 @@ def main() -> None:
     for W, P in C.items():
         print(W, len(P), f"made_it={P.made_it.mean():.3f}" if "made_it" in P else "")
     cur = curves(D)
+    names = D["clubs"].set_index("club_id").name
+    for P in C.values():
+        P["club_label"] = [c if isinstance(c, str) else names.get(i, "") for c, i in zip(P.club_name, P.club_id)]
 
     # ---- the 2021 save: validate on 2017, train on 2014-2017, test out-of-time on 2021
     val = train([C[w] for w in (2014, 2015, 2016)])
@@ -387,10 +476,13 @@ def main() -> None:
         "calib_test_2021": calib(T21.made_it.values, pt),
         "importance": [[k, round(float(v), 3)] for k, v in imp.head(12).items()],
         "target": f"a season with {REG_MIN}+ minutes in a top-five league within four seasons",
+        "mkt_coef": [round(float(m21["mkt"].intercept_[0]), 4), *[round(float(x), 4) for x in m21["mkt"].coef_[0]]],
     }
     print(json.dumps({k: v for k, v in model21.items() if k not in ("calib_test_2021", "importance")}, indent=1))
     league_table = {c: round(float(lg[(lg.comp == c) & (lg.season == 2020)].geo.iloc[0]), 2) for c in LEAGUES if ((lg.comp == c) & (lg.season == 2020)).any()}
-    export(2021, T21, m21, {"budget": 40, "model": model21, "curves": cur, "league_table": league_table}, D, reveal=True)
+    pool21 = pd.concat([C[w] for w in (2014, 2015, 2016, 2017)], ignore_index=True)
+    export(2021, T21, m21, {"budget": 40, "model": model21, "curves": cur, "league_table": league_table, "pool": pool21,
+                            "pool_label": "under-22s of summers 2014-2017, outcomes to 2021"}, D, reveal=True)
 
     # ---- the 2026 save: train on every window with complete labels
     m26 = train([C[w] for w in range(2014, 2023)])
@@ -399,9 +491,12 @@ def main() -> None:
     imp = (imp / imp.sum()).sort_values(ascending=False)
     model26 = {"trained_on": "windows 2014-2022", "n_train": m26["n"], "base_rate": round(m26["base"], 3),
                "auc_test_2021": model21["auc_test_2021"], "importance": [[k, round(float(v), 3)] for k, v in imp.head(12).items()],
-               "target": model21["target"]}
+               "target": model21["target"],
+               "mkt_coef": [round(float(m26["mkt"].intercept_[0]), 4), *[round(float(x), 4) for x in m26["mkt"].coef_[0]]]}
     league_table = {c: round(float(lg[(lg.comp == c) & (lg.season == 2025)].geo.iloc[0]), 2) for c in LEAGUES if ((lg.comp == c) & (lg.season == 2025)).any()}
-    export(2026, C[2026], m26, {"budget": 40, "model": model26, "curves": cur, "league_table": league_table}, D, reveal=False)
+    pool26 = pd.concat([C[w] for w in range(2014, 2023)], ignore_index=True)
+    export(2026, C[2026], m26, {"budget": 40, "model": model26, "curves": cur, "league_table": league_table, "pool": pool26,
+                                "pool_label": "under-22s of summers 2014-2022, outcomes to 2026"}, D, reveal=False)
 
 
 if __name__ == "__main__":

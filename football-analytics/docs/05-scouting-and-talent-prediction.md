@@ -51,18 +51,19 @@ a few dozen; people decide.
 | Concept | Where it comes from | In the Scout Room |
 |---|---|---|
 | Hidden truth | FM's CA/PA | What actually happened next (2021 save), revealed only at the end |
-| 1-20 attributes | FM | 11 data attributes from real numbers: playing time, experience capital, league level, Europe, goal threat, creativity, discipline, physique, momentum, market value, early debut; percentiles within the cohort or the position |
-| Star ratings | FM | Current stars from market value, potential stars from the model's predicted peak value, shown as a range |
-| Scout knowledge and fog of war | FM | Region knowledge masks attributes as ranges until you scout the region or the player |
-| Judging ability/potential | FM | Each scout's ratings set how tight the ranges get |
-| Advanced search, lists, CSV | Wyscout, StatsBomb | Data hub with filters, shortlist and export |
-| Similar players | StatsBomb, TransferLab | Cosine similarity on the attribute profile within the position |
-| Age curves | TransferLab | Median value and minutes by age and position, with the player plotted on it |
+| 1-20 attributes | FM | 11 data attributes from real numbers: playing time, experience capital, league level, Europe, goal threat, creativity, discipline, height, value trend, price tag, early debut; percentiles within the cohort or the position, each shown with the raw number behind it and the position average; "–" where there is no data |
+| Data fingerprint | StatsBomb radars | Radar of the 11 attributes against the average player in the position |
+| Scouts and Judging Player Potential | FM | Three scouts with an "eye for talent" (13, 15, 17; +3 in their specialty). Each scout watches one shortlisted player a week, using the player's real games from last season (date, opponent, score, minutes, goals, assists). Each viewing is a noisy read of the real outcome on a five-rung ladder (Elite / top-five starter / top-five squad player / good-league pro / lower level); noise shrinks with the scout's eye, reads are pooled by precision, so confidence grows with viewings. No viewing, no signature. In the live 2026 save nobody knows the outcome, so you make the call yourself |
+| Recruitment pipeline | FM26 Recruitment Hub, Wyscout lists | Shortlist → scout booked → scouted → signed, with CSV export |
+| Market screen | Wyscout, StatsBomb IQ, Driblab | One-screen data hub: filters, funnel, a market map (price against make-it chance, with the line of what the price alone implies), a sortable table and a selected-player panel |
+| Comparables | StatsBomb, smarterscout | The five most similar under-22s from earlier windows (same position; age, price, minutes, league level, experience, output) and what became of them |
+| Model explanations | Explainable-AI practice | Per-player LightGBM contributions: the top factors pushing the make-it chance up or down |
+| Age curves | TransferLab | Spread of market value by age and position (middle half, typical, top 10%; log scale), the player's real path and the model's peak range |
 | Experience capital | CIES | Minutes in the last two seasons weighted by league level and European competition |
 | League exchange rate | TransferLab, Driblab | League level = typical value of a league's regulars, relative to the strongest |
 | Potential with uncertainty | SciSports | Gradient-boosted quantile model of peak value within four years (10th-90th percentile) |
 | Prospect flag | smarterscout, CIES | Probability of a season with 1,800+ minutes in a top-five league within four seasons |
-| Hidden gem | Market-vs-model thinking | Model probability minus what the price alone implies |
+| Hidden gem | Market-vs-model thinking | "Edge": model probability minus what the price alone implies (a logistic fit on price and age) |
 | Asking price, budget | TransferRoom, FM | Fee = 1.25 x market value; €40M budget, five signings |
 
 ## 5. The talent model and its honest scorecard
@@ -91,6 +92,9 @@ reaches 0.75. That is the game: find the players the price has not caught up wit
 * Only 14 European leagues are covered; players developing in South America or second divisions appear late.
 * No event or physical data for youth matches, so "talent" here is a pathway signal (minutes, level, value),
   not a skill measurement.
+* The scouts are fictional and so is what they "see": a viewing's projection is simulated from the player's real
+  outcome plus noise, a stand-in for the eye test that open data can't measure. The match lines they watch are
+  real. In the live 2026 save there is no outcome to simulate from, so the projection is the user's own call.
 * Outcomes depend on opportunity, injuries and transfers as much as ability; a miss is not a verdict on a person.
   The players are real and many were teenagers in 2021: use the data to learn methods, not to judge individuals.
 

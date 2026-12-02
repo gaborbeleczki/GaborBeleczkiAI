@@ -121,28 +121,37 @@
           <text x="${x0 + 18}" y="${y0 + ch - 16}" fill="#a2b8a8" font-size="12.5">${esc(ctx)}</text></svg>`;
       });
 
-      // ---- scout card: a live 2026 prospect whose attribute ranges sharpen as if scouted (no 2021 spoilers)
-      let sp = null, sPhase = 0;
+      // ---- scout card: the 2026 market map; a hidden gem lights up above the "price says" line (no 2021 spoilers)
+      let sd = null, sp = null, sPhase = 0;
       const sM = K.mount(sV.svgBox, (W, H) => {
-        if (!sp) return "";
-        const k = Math.min(1, sPhase / 6), names = ["Playing time", "Experience", "League level", "Goal threat", "Momentum", "Market"], idx = [0, 1, 2, 4, 8, 9];
-        const rh = Math.min(24, (H - 70) / names.length);
-        let g = `<svg width="${W}" height="${H}"><text x="16" y="30" style="font:400 22px var(--disp)" fill="#eef4ea">${esc(sp.name.toUpperCase())}</text><text x="16" y="48" fill="#a2b8a8" font-size="11.5">${esc(sp.age)} · ${esc(sp.pos)} · ${esc(sp.club)}</text>`;
-        names.forEach((n, i) => {
-          const v = sp.attrs[idx[i]], w = Math.round((1 - k) * 5), lo = Math.max(1, v - w), hi = Math.min(20, v + w), y = 62 + i * rh, bw = W - 150;
-          g += `<text x="16" y="${y + rh * 0.62}" fill="#a2b8a8" font-size="12">${n}</text><rect x="104" y="${y + rh * 0.25}" width="${bw * 0.8}" height="${rh * 0.4}" rx="3" fill="rgba(255,255,255,.06)"/><rect x="${104 + (bw * 0.8 * (lo - 1)) / 19}" y="${y + rh * 0.25}" width="${Math.max(3, (bw * 0.8 * (hi - lo)) / 19)}" height="${rh * 0.4}" rx="3" fill="${w ? "rgba(200,255,46,.35)" : "#c8ff2e"}"/><text x="${W - 14}" y="${y + rh * 0.66}" text-anchor="end" style="font:400 ${w ? 14 : 17}px var(--board)" fill="${w ? "#a2b8a8" : "#c8ff2e"}">${w ? lo + "–" + hi : v}</text>`;
-        });
+        if (!sd) return "";
+        const m = { l: 14, r: 14, t: 74, b: 16 }, x0 = Math.log10(0.03), x1 = Math.log10(90);
+        const xs = (v) => m.l + ((Math.log10(Math.max(0.03, v)) - x0) / (x1 - x0)) * (W - m.l - m.r), ys = (p) => H - m.b - Math.sqrt(p) * (H - m.t - m.b);
+        const k = sd.coef, pm = (v) => 1 / (1 + Math.exp(-(k[0] + k[1] * Math.log10(v) + k[2] * 19)));
+        let g = `<svg width="${W}" height="${H}"><text x="14" y="25" style="font:400 15px var(--disp);letter-spacing:.04em" fill="#a2b8a8">MARKET MAP</text><text x="14" y="64" fill="#6d8a76" font-size="11.5">2026 · price → · make-it chance ↑</text>`;
+        let cv = "";
+        for (let lv = x0; lv <= x1; lv += 0.08) cv += `${xs(10 ** lv)},${ys(pm(10 ** lv))} `;
+        g += `<polyline points="${cv}" fill="none" stroke="#eef4ea" stroke-opacity=".45" stroke-dasharray="5 4" stroke-width="1.4"/>`;
+        const shown = Math.min(sd.pts.length, Math.round((sPhase / 4) * sd.pts.length));
+        for (let i = 0; i < shown; i++) { const [v, p, e] = sd.pts[i]; g += `<circle cx="${xs(v).toFixed(1)}" cy="${ys(p).toFixed(1)}" r="2.2" fill="${e >= 0.1 ? "#c8ff2e" : "rgba(238,244,234,.28)"}"/>`; }
+        if (sp && sPhase >= 4) {
+          const x = xs(sp.value), y = ys(sp.p), anc = x > W * 0.6 ? "end" : "start", lx = x + (anc === "end" ? -14 : 14);
+          g += `<line x1="${x}" x2="${x}" y1="${y}" y2="${ys(sp.pm)}" stroke="#ffd23f" stroke-width="2" stroke-dasharray="3 3"/><circle cx="${x}" cy="${y}" r="9" fill="none" stroke="#ffd23f" stroke-width="2.5"/>`;
+          g += `<text x="${lx}" y="${y - 2}" text-anchor="${anc}" class="lbl" style="font-size:13px">${esc(sp.name)}</text><text x="${lx}" y="${y + 14}" text-anchor="${anc}" class="lbl" style="font-size:11px;fill:#a2b8a8">${esc(sp.pos)} · ${esc(sp.age)} · ${esc(sp.club)}</text>`;
+        }
         return g + "</svg>";
       });
       let sTimer = 0;
       APP.load("scout2026").then((d) => {
         if (!alive) return;
         const c = Object.fromEntries(d.cols.map((k, i) => [k, i]));
-        const L = d.players.filter((r) => r[c.value] <= 5 && r[c.attrs][0] >= 12).sort((a, b) => (b[c.p] - b[c.p_mkt]) - (a[c.p] - a[c.p_mkt]));
-        const pick = (j) => { const r = L[j % Math.max(1, L.length)]; if (!r) return; sp = { name: r[c.name], age: Math.floor(r[c.age]), pos: r[c.pos], club: r[c.club], attrs: r[c.attrs], gem: r[c.p] - r[c.p_mkt] }; sV.chip.innerHTML = `<b>+${Math.round(sp.gem * 100)}</b>gem · 2026`; };
-        let j = 0; pick(j); sM.redraw();
+        sd = { coef: d.model.mkt_coef || [0, 2.4, -0.08], pts: d.players.filter((_, i) => i % 2 === 0).map((r) => [r[c.value], r[c.p], r[c.p] - r[c.p_mkt]]) };
+        const L = d.players.filter((r) => r[c.value] <= 8 && r[c.stats][0] >= 900).sort((a, b) => (b[c.p] - b[c.p_mkt]) - (a[c.p] - a[c.p_mkt])).slice(0, 12);
+        const pick = (j) => { const r = L[j % Math.max(1, L.length)]; if (!r) return; sp = { name: r[c.name], age: Math.floor(r[c.age]), pos: r[c.pos], club: r[c.club], value: r[c.value], p: r[c.p], pm: r[c.p_mkt] }; sV.chip.innerHTML = `<b>+${Math.round((sp.p - sp.pm) * 100)}</b>pts over price`; };
+        let j = 0; pick(j);
         if (RM) { sPhase = 6; sM.redraw(); return; }
-        sTimer = setInterval(() => { sPhase++; if (sPhase > 9) { sPhase = 0; pick(++j); } sM.redraw(); }, 450);
+        sM.redraw();
+        sTimer = setInterval(() => { sPhase++; if (sPhase > 9) { sPhase = 4; pick(++j); } sM.redraw(); }, 650);
       });
 
       Promise.all([APP.load("l6"), APP.load("l4")]).then(([d6, d4]) => {
