@@ -31,6 +31,7 @@ every step.
 | 5 | Valuing actions | Premier League 2015/16 | xT via value iteration, VAEP on 1.36M actions |
 | 6 | Tracking data | Metrica sample game | vectorised Spearman pitch control × xT space value |
 | 7 | Frontier & product | 5 tournaments | team-style taxonomy, grounded LLM scouting reports |
+| 8 | Last weekend in the PL (web app) | the latest Premier League round, refreshed weekly | xG v score, Poisson expected points, odds as probabilities, the xG table |
 
 ## Selected results (all reproducible)
 
@@ -108,6 +109,13 @@ Run all tests: library unit tests plus exercise checks against the reference sol
 pytest --solutions
 ```
 
+Refresh the Premier League round used by Level 8 and the Matchweek reel in the Matchday Lab web app
+(downloads football-data.co.uk's free season CSV and writes `web/data/pl.json`; run it each Monday):
+
+```bash
+python scripts/export_weekend.py
+```
+
 Optional, Level 7 LLM scouting reports (needs an Anthropic API key):
 
 ```bash
@@ -131,7 +139,8 @@ football-analytics/
 │   ├── llm/        scout_report.py (grounded briefs → Claude)
 │   ├── viz.py      pitch plots in one colour-blind-safe house style
 │   └── cli.py      `footlab build | sql | progress | metrica | competitions`
-├── scripts/        showcase.py · build_notebooks.py
+├── scripts/        showcase.py · build_notebooks.py · export_web.py · export_weekend.py
+├── web/            Matchday Lab, the interactive app (published as a claude.ai artifact)
 └── reports/        figures/ + results/ (committed showcase outputs)
 ```
 
@@ -140,6 +149,8 @@ football-analytics/
 * **Event data:** [StatsBomb Open Data](https://github.com/statsbomb/open-data) (Hudl StatsBomb). Free for
   non-commercial use under the StatsBomb user agreement; please credit StatsBomb in anything you publish.
 * **Tracking data:** [Metrica Sports sample data](https://github.com/metrica-sports/sample-data).
+* **Current Premier League round:** [football-data.co.uk](https://www.football-data.co.uk/englandm.php) season CSVs
+  (results, shots, cards, match xG, bookmaker odds). StatsBomb open data has no current season, so this is the weekly source.
 * Downloaded data lives in `data/` (git-ignored) and is rebuilt with `footlab build`.
 * Methods follow the published work of Karun Singh (xT), Decroos et al. (VAEP/SPADL), William Spearman
   (pitch control) and the Friends of Tracking community. See [docs/reading-list.md](docs/reading-list.md).

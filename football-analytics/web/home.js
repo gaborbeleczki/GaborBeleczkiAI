@@ -29,6 +29,7 @@
       const [rli, rsi] = APP.resumePoint();
       const demoSeen = Object.keys(APP.st.done).filter((k) => k.startsWith("demo_")).length;
       const learnSeen = Object.keys(APP.st.done).filter((k) => k.startsWith("learn_")).length;
+      const nDemo = (window.DEMO_LIST || []).length || 9;
       el.innerHTML = "";
       const bg = h("div", { class: "herobg", "aria-hidden": "true" });
       const vis = () => { const svgBox = h("div", { class: "mvsvg" }), chip = h("div", { class: "vchip" }); return { box: h("div", { class: "mv0" }, svgBox, chip), svgBox, chip }; };
@@ -43,16 +44,16 @@
       const hero = h("div", { class: "hero" }, bg,
         h("div", { class: "htop" },
           h("div", { class: "hl" },
-            h("div", { class: "hk" }, h("span", { class: "pl" }, "StatsBomb open data"), h("span", { class: "pl" }, "Metrica tracking"), h("span", { class: "pl" }, "Claude as your coach")),
+            h("div", { class: "hk" }, h("span", { class: "pl" }, "StatsBomb open data"), h("span", { class: "pl" }, "Metrica tracking"), h("span", { class: "pl" }, "Premier League, last weekend"), h("span", { class: "pl" }, "Claude as your coach")),
             h("h1", { html: "Matchday <span>Lab</span>" }),
             h("p", { html: "Football analytics on real match data. <mark>Pick your session.</mark>" })),
           h("div", { class: "ledboard", role: "img", "aria-label": "664 matches, 2.3 million events, 16.6 thousand shots, 141 thousand tracking frames" },
             ...[["664", "matches"], ["2.3M", "events"], ["16.6K", "shots"], ["141K", "frames"]].map(([b, t]) => h("div", {}, h("b", {}, b), h("span", {}, t))))),
         h("div", { class: "cards" },
-          card(tV, [pill("7", "levels"), pill("3", "builds"), pill(`${moves}/${total}`, "moves")], "Training Ground",
+          card(tV, [pill(String(APP.LEVELS.length), "levels"), pill("3", "builds"), pill(`${moves}/${total}`, "moves")], "Training Ground",
             "Drills on real data. <mark>You make every move.</mark>", total ? moves / total : 0, moves ? `Continue ${rli + 1}.${rsi + 1} →` : "Kick off →", "train", "Open Training Ground"),
-          card(dV, [pill("9", "reels"), pill("~25 s", "each"), pill(`${demoSeen}/9`, "watched")], "Highlights",
-            "The finished models, <mark>played back</mark>.", demoSeen / 9, "Press play →", "demo", "Open Highlights"),
+          card(dV, [pill(String(nDemo), "reels"), pill("~25 s", "each"), pill(`${demoSeen}/${nDemo}`, "watched")], "Highlights",
+            "The finished models, <mark>played back</mark>.", demoSeen / nDemo, "Press play →", "demo", "Open Highlights"),
           card(lV, [pill("18", "terms"), pill("9", "stats"), pill("6", "career")], "Playbook",
             "The lingo, the numbers, <mark>the career path</mark>.", Math.min(1, learnSeen / 39), "Open it →", "learn", "Open the Playbook")));
       el.append(hero);

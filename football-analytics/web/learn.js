@@ -264,7 +264,7 @@
     ["Wyscout public dataset", "Event", "CC BY 4.0", "~1,900 matches: 2017/18 top-5 leagues, WC 2018, Euro 2016.", "League-wide models.", "figshare (Pappalardo et al., 2019)"],
     ["Understat", "Shot xG", "personal use", "Top-5 leagues + Russia since 2014/15.", "Multi-season finishing studies.", "soccerdata / understat package"],
     ["FBref", "Aggregates", "personal use", "Season and match stats for many leagues.", "Quick screening.", "soccerdata (rate-limit politely)"],
-    ["football-data.co.uk", "Results + odds", "free", "20+ leagues since the 1990s.", "Match-outcome and market models.", "CSV downloads"],
+    ["football-data.co.uk", "Results + xG + odds", "free", "20+ leagues since the 1990s; shots and match xG for the current season, updated weekly.", "Level 8 and the weekly round review.", "CSV downloads"],
     ["Transfermarkt datasets", "Values + transfers", "open dataset", "Market values, transfers, appearances.", "Value-for-money recruitment.", "transfermarkt-datasets project"],
     ["ClubElo", "Ratings", "free API", "Daily Elo for European clubs.", "Strength-of-schedule adjustments.", "api.clubelo.com"],
     ["SoccerNet", "Video + labels", "NDA for video", "Broadcast video with action, tracking and calibration labels.", "Build tracking from video (CV).", "soccer-net.org"],
@@ -272,7 +272,7 @@
   src({ id: "catalogue", name: "Where to get data", tag: "catalogue", data: [], train: "l1-1",
     def: "Eleven sources worth knowing, ==from free events to video==.",
     formula: "start: StatsBomb + Metrica → add one source per project, only when a question needs it",
-    pills: [["11", "sources"], ["2", "used here"]],
+    pills: [["11", "sources"], ["3", "used here"]],
     why: "Knowing what exists is half the job.",
     pitfall: "Collecting data instead of answering questions.",
     viz: (el) => { const box = h("div", { class: "card", style: { height: "100%", overflow: "auto" } }); el.append(box); let open = -1; const paint = () => { box.innerHTML = ""; CAT.forEach((c, i) => { const r = h("button", { type: "button", class: "mv" + (open === i ? " ok" : ""), style: { width: "100%", textAlign: "left", cursor: "pointer", display: "grid", gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)", gap: "8px" } }, h("b", {}, c[0]), h("span", { class: "pill" }, c[1]), h("span", { class: "hint" }, c[2])); r.onclick = () => { open = open === i ? -1 : i; paint(); }; box.append(r); if (open === i) box.append(h("div", { class: "tip", style: { margin: "0 0 8px" } }, `${c[3]} Best for: ${c[4]} Where: ${c[5]}.`)); }); }; paint(); return { destroy() {} }; } });
@@ -410,6 +410,7 @@
         const [secId, topicId] = (sub || "terms").split("-");
         const sec = SECTIONS.find((s) => s[0] === secId) || SECTIONS[0];
         const topic = sec[2].find((t) => t.id === topicId) || sec[2][0];
+        await Promise.all((topic.data || []).map(APP.load)); // some topics read their numbers from the data
         if (viz && viz.destroy) viz.destroy();
         viz = null;
         el.innerHTML = "";
@@ -465,4 +466,5 @@
     },
   };
   window.LEARN_SECTIONS = SECTIONS;
+  window.LEARN_KIT = { anim, seg };
 })();

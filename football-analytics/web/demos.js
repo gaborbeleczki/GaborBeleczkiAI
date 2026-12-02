@@ -671,6 +671,7 @@
 
   // ---------------------------------------------------------------- mode: gallery + player
   window.DEMO_LIST = DEMOS;
+  window.DEMO_LIST = DEMOS;
   window.DH = { ev1, clip, shotsRows, l3players, styleModel, pitchSvg, trackMarks, surfRects, pcCol, xtOnTrack, grid, radarSvg, svg, dot, arrow, label, DEFS, ease, lerp, limeA };
   const mk = (s) => esc(s).replace(/==(.+?)==/g, "<mark>$1</mark>");
   const plain = (s) => String(s).replace(/==/g, "");
@@ -686,7 +687,7 @@
       };
       const gallery = async () => {
         el.innerHTML = "";
-        const head = h("div", { class: "subhead" }, h("h1", {}, "Highlights"), h("span", { class: "pl" }, h("b", {}, "9"), "finished models"), h("span", { class: "pl" }, h("b", {}, "~25 s"), "each"));
+        const head = h("div", { class: "subhead" }, h("h1", {}, "Highlights"), h("span", { class: "pl" }, h("b", {}, String(DEMOS.length)), "finished models"), h("span", { class: "pl" }, h("b", {}, "~25 s"), "each"));
         const g = h("div", { class: "gallery" });
         el.append(head, g);
         APP.setCoach(() => ({ where: "the Highlights gallery", about: "A gallery of animated finished models: " + DEMOS.map((d) => d.title).join("; "), state: {} }));
