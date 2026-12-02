@@ -41,7 +41,12 @@ def clean(o):
         return bool(o)
     if o is pd.NA or o is pd.NaT:
         return None
+    if isinstance(o, str):
+        return _NAME_FIX.get(o, o)
     return o
+
+
+_NAME_FIX = {"Randal Kolo": "Randal Kolo Muani"}   # StatsBomb's nickname field is truncated upstream
 
 
 def dump(name: str, obj) -> None:
@@ -374,7 +379,56 @@ def export_l7():
                 "rows": rows, "silhouette": sil, "system_prompt": SYSTEM_PROMPT})
 
 
+# --------------------------------------------------------------------------- shots sample (builders, demos, stats)
+def export_shots(n_matches: int = 320, seed: int = 7):
+    """Match-complete sample of non-penalty shots with model features and both xGs."""
+    path = config.PROCESSED_DIR / "shots_all.parquet"
+    shots = pd.read_parquet(path) if path.exists() else xg.shot_table(wh.load_events())
+    nonpen = shots[shots["shot_type"] != "Penalty"].reset_index(drop=True)
+    oof_path = config.PROCESSED_DIR / "xg_oof.parquet"
+    if oof_path.exists():
+        oof = pd.read_parquet(oof_path).set_index("id")["xg_gbm"]
+        nonpen["our_xg"] = nonpen["id"].map(oof)
+    else:
+        nonpen["our_xg"] = xg.cross_val_predict(nonpen, lambda: xg.XGModel(kind="gbm"))
+    X = xg.build_features(nonpen)
+    rng = np.random.default_rng(seed)
+    mids = rng.choice(nonpen["match_id"].unique(), size=n_matches, replace=False)
+    keep = nonpen["match_id"].isin(mids)
+    s, F = nonpen[keep].reset_index(drop=True), X[keep].reset_index(drop=True)
+    midx = {m: i for i, m in enumerate(sorted(s["match_id"].unique()))}
+    comps = sorted(s["competition_key"].unique())
+
+    def num(v, d=2, cap=None):
+        if v is None or (isinstance(v, float) and math.isnan(v)):
+            return None
+        v = float(v)
+        if cap is not None:
+            v = min(cap, v)
+        return round(v, d)
+
+    rows = []
+    for i in range(len(s)):
+        r, f = s.iloc[i], F.iloc[i]
+        rows.append([midx[r["match_id"]], comps.index(r["competition_key"]), num(r["x"], 1), num(r["y"], 1), int(r["goal"]),
+                     int(f["is_head"]), int(f["first_time"]), int(f["under_pressure"]), int(f["pp_from_counter"]),
+                     int(f["kp_cross"]), int(f["kp_through_ball"]), num(f["ff_n_def_cone"], 0), num(f["ff_gk_in_cone"], 0),
+                     num(f["ff_gk_dist_line"], 2, 15), num(f["ff_nearest_def"], 2, 15), num(r["shot_statsbomb_xg"], 4),
+                     num(r["our_xg"], 4)])
+    dump("shots", {"cols": ["match", "comp", "x", "y", "goal", "head", "first_time", "under_pressure", "counter",
+                            "cross", "through_ball", "def_cone", "gk_cone", "gk_line", "nearest_def", "sb_xg", "our_xg"],
+                   "comps": comps, "rows": rows, "n_matches": n_matches,
+                   "full": {"shots": int(len(nonpen)), "matches": int(nonpen["match_id"].nunique())}})
+
+
 if __name__ == "__main__":
+    import sys
+    only = sys.argv[1:]
+    if only:
+        for name in only:
+            globals()[name]()
+        raise SystemExit
+    export_shots()
     export_final()
     export_l2()
     export_l3()

@@ -1,4 +1,4 @@
-/* Matchday Lab · app core: navigation, progress, moves, coach. */
+/* Matchday Lab · app core: modes, navigation, progress, training engine, coach. */
 (function () {
   const { h, esc } = K;
   const LEVELS = window.LEVELS;
@@ -7,15 +7,29 @@
   const loading = {};
   const load = (name) => (loading[name] ||= fetch(`data/${name}.json`).then((r) => r.json()).then((d) => (DATA[name] = d)));
 
-  const st = { li: 0, si: 0, done: {}, tab: "learn", chats: {} };
+  const st = { mode: "home", li: 0, si: 0, done: {}, skills: null, tab: "learn", chats: {} };
   let cleanups = [], codeSrc = "", ctxObj = {}, readItems = [];
 
   // ------------------------------------------------------------------ progress store
   const Store = {
     mode: "local", ref: null,
-    loadLocal() { try { Object.assign(st.done, JSON.parse(localStorage.getItem("mdl-done") || "{}")); } catch (e) {} },
+    loadLocal() {
+      try { Object.assign(st.done, JSON.parse(localStorage.getItem("mdl-done") || "{}")); } catch (e) {}
+      try { st.skills = JSON.parse(localStorage.getItem("mdl-skills") || "null"); } catch (e) {}
+      this.migrate();
+    },
+    // Workshops were inserted before each quiz: move quiz answers saved at the old step index.
+    migrate() {
+      LEVELS.forEach((L, li) => {
+        const w = L.steps.findIndex((s) => s.workshop), q = L.steps.findIndex((s) => s.id === "quiz");
+        if (w < 0 || q !== w + 1) return;
+        for (const k of Object.keys(st.done)) {
+          const m = k.match(new RegExp(`^l${li + 1}_s${w + 1}_(q\\d+)$`));
+          if (m) { st.done[tid(li, q, m[1])] = true; delete st.done[k]; }
+        }
+      });
+    },
     async init() {
-      this.loadLocal();
       try {
         const c = window.claude;
         if (!c || !c.use) return;
@@ -25,15 +39,23 @@
         if (!id) return;
         this.ref = db.doc("data/users/" + id + "/progress");
         const snap = await this.ref.get();
-        if (snap.exists) Object.assign(st.done, (snap.data() || {}).done || {});
+        if (snap.exists) {
+          const d = snap.data() || {};
+          Object.assign(st.done, d.done || {});
+          if (d.skills && !st.skills) st.skills = d.skills;
+          this.migrate();
+        }
         this.mode = "cloud";
-        paintChrome();
+        paintLed();
+        if (st.mode === "train") paintChrome();
+        if (current && current.refresh) current.refresh();
       } catch (e) { this.ref = null; this.mode = "local"; }
     },
     save: K.debounce(async function () {
-      try { localStorage.setItem("mdl-done", JSON.stringify(st.done)); } catch (e) {}
+      try { localStorage.setItem("mdl-done", JSON.stringify(st.done)); localStorage.setItem("mdl-skills", JSON.stringify(st.skills)); } catch (e) {}
       if (Store.ref) {
-        try { await Store.ref.set({ done: { ...st.done }, last: `l${st.li + 1}-${st.si + 1}`, v: 1 }); } catch (e) { Store.ref = null; Store.mode = "local"; }
+        try { await Store.ref.set({ done: { ...st.done }, skills: st.skills || null, last: `l${st.li + 1}-${st.si + 1}`, v: 2 }); }
+        catch (e) { Store.ref = null; Store.mode = "local"; }
       }
     }, 900),
   };
@@ -51,6 +73,10 @@
     LEVELS.forEach((L, li) => L.steps.forEach((s, si) => (s.tasks || []).forEach((t) => { b++; if (st.done[tid(li, si, t.id)]) a++; })));
     return [a, b];
   };
+  const resumePoint = () => {
+    for (let li = 0; li < LEVELS.length; li++) for (let si = 0; si < LEVELS[li].steps.length; si++) if (!stepDone(li, si)) return [li, si];
+    return [0, 0];
+  };
 
   function toast(msg) {
     const t = $("toast");
@@ -59,8 +85,54 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(() => t.classList.remove("show"), 1600);
   }
+  function paintLed() {
+    const [a, b] = totals();
+    $("led").innerHTML = `Moves <b>${a}</b>/${b}` + (Store.mode === "cloud" ? " · synced" : "");
+  }
 
-  // ------------------------------------------------------------------ chrome
+  // ------------------------------------------------------------------ public API for mode modules
+  let coachCtxFn = () => ({ where: "Home page", about: "", state: {} });
+  const APP = (window.APP = {
+    DATA, load, st, LEVELS, toast, totals, levelFrac, stepDone, resumePoint,
+    mark(key) { if (st.done[key]) return false; st.done[key] = true; Store.save(); paintLed(); return true; },
+    isMarked: (key) => !!st.done[key],
+    saveSkills(s) { st.skills = s; Store.save(); },
+    nav(hash) { if (location.hash !== "#" + hash) location.hash = hash; else route(); },
+    setCoach(fn) { coachCtxFn = fn; },
+    openCoach() { openDrawer(); },
+  });
+
+  // ------------------------------------------------------------------ modes
+  const MODES = [["home", "Home", "⌂"], ["train", "Training", "1"], ["demo", "Demo", "▶"], ["learn", "Learn", "A"]];
+  function paintModes() {
+    const n = $("modes");
+    n.innerHTML = "";
+    for (const [k, t, ic] of MODES) {
+      const b = h("button", { type: "button", class: "mode" + (st.mode === k ? " on" : ""), "aria-current": st.mode === k ? "page" : null },
+        h("span", { class: "mi", "aria-hidden": "true" }, ic), h("span", { class: "ml" }, t));
+      b.onclick = () => APP.nav(k === "train" ? `l${st.li + 1}-${st.si + 1}` : k);
+      n.append(b);
+    }
+  }
+  let current = null, currentMode = null;
+  function showMode(mode, sub) {
+    if (currentMode !== mode) {
+      if (current && current.destroy) { try { current.destroy(); } catch (e) {} }
+      current = null;
+      if (currentMode === "train") { cleanups.forEach((f) => { try { f(); } catch (e) {} }); cleanups = []; }
+      closeDrawer();
+    }
+    st.mode = mode;
+    for (const [k, id] of [["home", "vHome"], ["train", "vTrain"], ["demo", "vDemo"], ["learn", "vLearn"]]) $(id).hidden = k !== mode;
+    paintModes();
+    if (mode === "train") { currentMode = mode; return; }
+    const mod = { home: window.HOME, demo: window.DEMO, learn: window.LEARN }[mode];
+    if (currentMode === mode && current && current.update) current.update(sub);
+    else current = mod.mount($({ home: "vHome", demo: "vDemo", learn: "vLearn" }[mode]), APP, sub);
+    currentMode = mode;
+  }
+
+  // ------------------------------------------------------------------ training chrome
   function paintChrome() {
     const lv = $("levels");
     lv.innerHTML = "";
@@ -72,14 +144,13 @@
       b.onclick = () => go(i, 0);
       lv.append(b);
     });
-    const [a, b] = totals();
-    $("led").innerHTML = `Moves <b>${a}</b>/${b}` + (Store.mode === "cloud" ? " · synced" : "");
+    paintLed();
     const tr = $("track");
     tr.innerHTML = "";
     LEVELS[st.li].steps.forEach((s, i) => {
       const done = stepDone(st.li, i);
       const b = h("button", { class: "st" + (i === st.si ? " on" : "") + (done ? " done" : ""), type: "button", title: s.title, "aria-current": i === st.si ? "step" : null },
-        h("span", { class: "mn" }, done ? "✓ " + (i + 1) : String(i + 1)), h("span", { class: "tt" }, s.title));
+        h("span", { class: "mn" }, (done ? "✓ " : "") + (i + 1) + (s.workshop ? " ⚒" : "")), h("span", { class: "tt" }, s.title));
       b.onclick = () => go(st.li, i);
       tr.append(b);
     });
@@ -101,7 +172,6 @@
     });
   }
 
-  // ------------------------------------------------------------------ coach panel
   function paintPanel() {
     const L = LEVELS[st.li], S = L.steps[st.si];
     const tabs = $("tabs");
@@ -118,13 +188,13 @@
     body.innerHTML = "";
     $("askbar").hidden = st.tab !== "coach";
     if (st.tab === "learn") {
-      body.append(h("div", { class: "kick" }, `LEVEL ${st.li + 1} · STEP ${st.si + 1} OF ${L.steps.length}`));
+      body.append(h("div", { class: "kick" }, `LEVEL ${st.li + 1} · STEP ${st.si + 1} OF ${L.steps.length}`, S.workshop ? h("span", { class: "badge" }, "WORKSHOP") : null));
       body.append(h("h2", {}, S.title));
       body.append(h("div", { class: "brief", html: S.brief }));
       if (tasks.length) {
         const mv = h("div", { class: "moves" }, h("h3", {}, "Your moves"));
         let firstOpen = true;
-        tasks.forEach((t, i) => {
+        tasks.forEach((t) => {
           const ok = !!st.done[tid(st.li, st.si, t.id)];
           const cls = "mv" + (ok ? " ok" : firstOpen ? " next" : "");
           if (!ok) firstOpen = false;
@@ -138,8 +208,19 @@
       body.append(h("pre", { class: "code", html: K.code(codeSrc || S.code || "") }));
       body.append(h("p", { class: "note", style: { marginTop: "10px" } }, "This is the code that produces what you see on the stage. In the repo it lives in src/footlab and lessons/."));
     } else {
-      paintCoach(body);
+      chatInto(body, $("askbar"), `t${st.li}-${st.si}`, trainCtx, `I'm your coach for "${S.title}". Ask me anything about what's on the stage: the data, the method, or how clubs use it.`);
     }
+  }
+  function trainCtx() {
+    const L = LEVELS[st.li], S = L.steps[st.si];
+    const tmp = document.createElement("div");
+    tmp.innerHTML = S.brief;
+    return {
+      where: `Training · Level ${st.li + 1} "${L.name}", step ${st.si + 1} "${S.title}"`,
+      about: tmp.textContent.slice(0, 1500),
+      moves: (S.tasks || []).map((t) => t.t.replace(/<[^>]+>/g, "")).join("; "),
+      state: ctxObj, reads: readItems.map((r) => r.k + "=" + r.v).join(", "),
+    };
   }
 
   // ------------------------------------------------------------------ coach (Claude via sample)
@@ -147,78 +228,80 @@
   const getSample = () => (samplePromise ||= (window.claude && window.claude.use ? window.claude.use("sample") : Promise.resolve(null)).catch(() => null));
   let coachCtl = null, coachBlocked = false;
 
-  function paintCoach(body) {
-    const key = `${st.li}-${st.si}`;
+  function chatInto(body, bar, key, ctxFn, greeting) {
     const turns = (st.chats[key] ||= []);
-    const S = LEVELS[st.li].steps[st.si];
+    body.innerHTML = "";
     const chat = h("div", { class: "chat" });
-    chat.append(h("div", { class: "msg ai" }, `I'm your coach for "${S.title}". Ask me anything about what's on the stage: the data, the method, or how clubs use it.`));
+    chat.append(h("div", { class: "msg ai" }, greeting));
     for (const t of turns) chat.append(h("div", { class: "msg " + (t.role === "user" ? "me" : "ai") }, t.content));
     const chips = h("div", { class: "chips" });
-    for (const q of ["Explain this step like I'm new", "Why do clubs care about this?", "Give me a harder challenge", "What could go wrong with this method?"]) {
+    for (const q of ["Explain this like I'm new", "Why do clubs care about this?", "Give me a harder challenge", "What could go wrong with this method?"]) {
       chips.append(h("button", { class: "chip", type: "button", onclick: () => ask(q) }, q));
     }
     body.append(chat, h("div", { style: { height: "10px" } }), chips);
-    const status = h("p", { class: "note", id: "coachStatus" });
-    body.append(status);
-    if (coachBlocked) status.textContent = "The coach isn't available in this view.";
-    const bar = $("askbar");
+    if (coachBlocked) body.append(h("p", { class: "note" }, "The coach isn't available in this view."));
     bar.innerHTML = "";
-    const inp = h("input", { type: "text", id: "askInput", placeholder: "Ask about this step…", "aria-label": "Ask the coach" });
+    const inp = h("input", { type: "text", placeholder: "Ask the coach…", "aria-label": "Ask the coach" });
     const send = h("button", { class: "btn go", type: "button" }, "Ask");
     send.onclick = () => { if (inp.value.trim()) { ask(inp.value.trim()); inp.value = ""; } };
     inp.onkeydown = (e) => { if (e.key === "Enter") send.onclick(); };
     bar.append(inp, send);
     body.scrollTop = body.scrollHeight;
-  }
+    bar._inp = inp;
 
-  async function ask(q) {
-    const key = `${st.li}-${st.si}`;
-    const turns = (st.chats[key] ||= []);
-    const L = LEVELS[st.li], S = L.steps[st.si];
-    turns.push({ role: "user", content: q });
-    st.tab = "coach";
-    paintPanel();
-    const body = $("pbody");
-    const bubble = h("div", { class: "msg ai" }, "Thinking…");
-    body.querySelector(".chat").append(bubble);
-    body.scrollTop = body.scrollHeight;
-    const sample = await getSample();
-    if (!sample) {
-      bubble.textContent = "The coach runs on Claude, so it works when this page is open inside Claude (claude.ai or the Claude app).";
-      turns.pop();
-      return;
-    }
-    const tmp = document.createElement("div");
-    tmp.innerHTML = S.brief;
-    const rules = `You are a professional football data analyst and a warm, sharp coach inside "Matchday Lab", an interactive course that teaches football analytics on StatsBomb open data and Metrica tracking data. The learner is an experienced AI programme manager (strong in BI tools and evaluation, newer to Python and football models).
-They are on Level ${st.li + 1} "${L.name}", step ${st.si + 1} "${S.title}".
-What the step teaches: ${tmp.textContent.slice(0, 1500)}
-Their moves on this step: ${(S.tasks || []).map((t) => t.t.replace(/<[^>]+>/g, "")).join("; ")}
-Live state of the stage right now (JSON): ${JSON.stringify(ctxObj).slice(0, 2500)}
-Readouts on screen: ${readItems.map((r) => r.k + "=" + r.v).join(", ")}
-Answer in plain text (no markdown headings, no tables), under 140 words unless they ask for more. Refer to what is on their screen, use correct football and data terms, and end with one concrete thing to try in the app.`;
-    coachCtl = new AbortController();
-    try {
-      const { text } = await sample([{ role: "user", content: rules }, ...turns], {
-        modelTier: "quick", cache: false, signal: coachCtl.signal,
-        onText: ({ text }) => { bubble.textContent = text; body.scrollTop = body.scrollHeight; },
-      });
-      turns.push({ role: "assistant", content: text });
-    } catch (e) {
-      turns.pop();
-      const code = e && e.code;
-      if (code === "not_granted" || code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled") {
-        coachBlocked = true;
-        bubble.textContent = "The coach needs permission to use Claude in this page. It stays off for this visit.";
-      } else if (code === "rate_limited") bubble.textContent = "The coach needs a breather. Try again in a minute.";
-      else if (code === "cancelled") bubble.textContent = e.text || "Stopped.";
-      else bubble.textContent = (e && e.text) || "Couldn't reach the coach just now. Try again.";
+    async function ask(q) {
+      turns.push({ role: "user", content: q });
+      chat.append(h("div", { class: "msg me" }, q));
+      const bubble = h("div", { class: "msg ai" }, "Thinking…");
+      chat.append(bubble);
+      body.scrollTop = body.scrollHeight;
+      const sample = await getSample();
+      if (!sample) {
+        bubble.textContent = "The coach runs on Claude, so it works when this page is open inside Claude (claude.ai or the Claude app).";
+        turns.pop();
+        return;
+      }
+      const c = ctxFn();
+      const rules = `You are a professional football data analyst and a warm, sharp coach inside "Matchday Lab", an interactive app that teaches football analytics on StatsBomb open data and Metrica tracking data. The learner is an experienced AI programme manager (strong in BI tools, stakeholder work and evaluation; newer to Python and football models) who wants to start a career in football analytics.
+Where they are: ${c.where}
+What this part covers: ${c.about || "(see where they are)"}
+${c.moves ? "Their moves here: " + c.moves + "\n" : ""}Live state on screen (JSON): ${JSON.stringify(c.state || {}).slice(0, 2500)}
+${c.reads ? "Readouts on screen: " + c.reads + "\n" : ""}Answer in plain text (no markdown headings or tables), under 140 words unless they ask for more. Refer to what is on their screen, use correct football and data terms, and end with one concrete thing to try next in the app.`;
+      coachCtl = new AbortController();
+      try {
+        const { text } = await sample([{ role: "user", content: rules }, ...turns], {
+          modelTier: "quick", cache: false, signal: coachCtl.signal,
+          onText: ({ text }) => { bubble.textContent = text; body.scrollTop = body.scrollHeight; },
+        });
+        turns.push({ role: "assistant", content: text });
+      } catch (e) {
+        turns.pop();
+        const code = e && e.code;
+        if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled"].includes(code)) {
+          coachBlocked = true;
+          bubble.textContent = "The coach needs permission to use Claude in this page. It stays off for this visit.";
+        } else if (code === "rate_limited") bubble.textContent = "The coach needs a breather. Try again in a minute.";
+        else if (code === "cancelled") bubble.textContent = e.text || "Stopped.";
+        else bubble.textContent = (e && e.text) || "Couldn't reach the coach just now. Try again.";
+      }
     }
   }
-  $("coachBtn").onclick = () => { st.tab = "coach"; paintPanel(); setTimeout(() => $("askInput") && $("askInput").focus(), 50); };
 
-  // ------------------------------------------------------------------ stage
+  function openDrawer() {
+    const c = coachCtxFn();
+    $("drawer").hidden = false;
+    chatInto($("dbody"), $("dask"), "d:" + c.where, coachCtxFn, `I'm your coach. You're in ${c.where}. Ask me about anything on screen, or about building a career in football analytics.`);
+    setTimeout(() => $("dask")._inp && $("dask")._inp.focus(), 50);
+  }
+  function closeDrawer() { $("drawer").hidden = true; if (coachCtl) { coachCtl.abort(); coachCtl = null; } }
+  $("drawerClose").onclick = closeDrawer;
+  $("coachBtn").onclick = () => {
+    if (st.mode === "train") { st.tab = "coach"; paintPanel(); setTimeout(() => $("askbar")._inp && $("askbar")._inp.focus(), 50); }
+    else openDrawer();
+  };
+  $("homeBtn").onclick = () => APP.nav("home");
+
+  // ------------------------------------------------------------------ training stage
   function paintReads() {
     const r = $("reads");
     r.innerHTML = "";
@@ -234,14 +317,12 @@ Answer in plain text (no markdown headings, no tables), under 140 words unless t
       done: (t) => {
         const k = tid(st.li, st.si, t);
         if (st.done[k]) return;
-        if (L !== LEVELS[st.li] || S !== L.steps[st.si]) return;
+        if (st.mode !== "train" || L !== LEVELS[st.li] || S !== L.steps[st.si]) return;
         st.done[k] = true;
         Store.save();
-        const task = (S.tasks || []).find((x) => x.id === t);
         toast(stepDone(st.li, st.si) ? "Step complete ⚽" : "Move done ✓");
         paintChrome();
         if (st.tab === "learn") paintPanel();
-        void task;
       },
       isDone: (t) => !!st.done[tid(st.li, st.si, t)],
       code: (src) => { codeSrc = src; if (st.tab === "code") paintPanel(); },
@@ -286,7 +367,7 @@ Answer in plain text (no markdown headings, no tables), under 140 words unless t
     $("stitle").innerHTML = `<span class="sn">${st.li + 1}.${st.si + 1}</span> ${esc(S.title)}`;
     const body = $("sbody");
     body.innerHTML = '<p class="note">Loading data…</p>';
-    try { await Promise.all((L.data || []).map(load)); } catch (e) { body.innerHTML = '<p class="err">Could not load data for this level.</p>'; return; }
+    try { await Promise.all((L.data || []).concat(S.data || []).map(load)); } catch (e) { body.innerHTML = '<p class="err">Could not load data for this level.</p>'; return; }
     if (my !== renderToken) return;
     body.innerHTML = "";
     const api = makeApi(L, S, body);
@@ -304,31 +385,44 @@ Answer in plain text (no markdown headings, no tables), under 140 words unless t
   function go(li, si) {
     li = K.clamp(li, 0, LEVELS.length - 1);
     si = K.clamp(si, 0, LEVELS[li].steps.length - 1);
-    if (coachCtl) { coachCtl.abort(); coachCtl = null; }
-    st.li = li; st.si = si;
-    if (st.tab === "code") st.tab = "learn";
     const hash = `#l${li + 1}-${si + 1}`;
-    if (location.hash !== hash) history.replaceState(null, "", hash);
+    if (location.hash !== hash) { location.hash = hash; return; }
+    enterStep(li, si);
+  }
+  function enterStep(li, si) {
+    if (coachCtl) { coachCtl.abort(); coachCtl = null; }
+    const changed = st.mode !== "train" || li !== st.li || si !== st.si;
+    st.li = li; st.si = si;
+    showMode("train");
+    if (st.tab === "code") st.tab = "learn";
     paintChrome();
     paintPanel();
-    paintStage();
+    if (changed || !$("sbody").childElementCount) paintStage();
   }
-  function fromHash() {
-    const m = /^#l(\d+)-(\d+)$/.exec(location.hash || "");
-    if (m) return [Number(m[1]) - 1, Number(m[2]) - 1];
-    return null;
+  function route() {
+    const hs = (location.hash || "").slice(1);
+    let m;
+    if ((m = /^l(\d+)-(\d+)$/.exec(hs))) {
+      const li = K.clamp(Number(m[1]) - 1, 0, LEVELS.length - 1);
+      enterStep(li, K.clamp(Number(m[2]) - 1, 0, LEVELS[li].steps.length - 1));
+    } else if (hs === "train") {
+      const [li, si] = resumePoint();
+      go(li, si);
+    } else if (hs === "demo" || hs.startsWith("demo-")) showMode("demo", hs.slice(5));
+    else if (hs === "learn" || hs.startsWith("learn-")) showMode("learn", hs.slice(6));
+    else showMode("home");
   }
-  window.addEventListener("hashchange", () => { const p = fromHash(); if (p && (p[0] !== st.li || p[1] !== st.si)) go(p[0], p[1]); });
+  window.addEventListener("hashchange", route);
   $("prev").onclick = () => (st.si > 0 ? go(st.li, st.si - 1) : go(st.li - 1, LEVELS[st.li - 1].steps.length - 1));
   $("next").onclick = () => (st.si < LEVELS[st.li].steps.length - 1 ? go(st.li, st.si + 1) : go(st.li + 1, 0));
   document.addEventListener("keydown", (e) => {
-    if (e.target.closest("input,select,textarea")) return;
+    if (st.mode !== "train" || e.target.closest("input,select,textarea")) return;
     if (e.key === "ArrowRight" && !$("next").disabled) $("next").click();
     if (e.key === "ArrowLeft" && !$("prev").disabled) $("prev").click();
   });
 
-  const start = fromHash() || [0, 0];
   Store.loadLocal();
-  go(start[0], start[1]);
+  paintLed();
+  route();
   Store.init();
 })();

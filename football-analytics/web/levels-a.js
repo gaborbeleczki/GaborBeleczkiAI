@@ -776,6 +776,7 @@
   };
   const POS = { ST: "striker", W: "winger", AM: "attacking mid", CM: "midfielder", FB: "full-back", CB: "centre-back", GK: "goalkeeper" };
 
+  LV.radar = (...a) => radarSVG(...a);
   function radarSVG(W, H, labels, series) {
     const cx = W / 2, cy = H / 2 + 6, R = Math.min(W, H) / 2 - 58, n = labels.length;
     const pt = (i, v) => { const a = -Math.PI / 2 + (i / n) * 2 * Math.PI; return [cx + Math.cos(a) * R * v / 100, cy + Math.sin(a) * R * v / 100]; };
