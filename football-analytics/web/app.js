@@ -16,6 +16,7 @@
     loadLocal() {
       try { Object.assign(st.done, JSON.parse(localStorage.getItem("mdl-done") || "{}")); } catch (e) {}
       try { st.skills = JSON.parse(localStorage.getItem("mdl-skills") || "null"); } catch (e) {}
+      try { st.scout = JSON.parse(localStorage.getItem("mdl-scout") || "null"); } catch (e) {}
       this.migrate();
     },
     // Workshops were inserted before each quiz: move quiz answers saved at the old step index.
@@ -43,6 +44,7 @@
           const d = snap.data() || {};
           Object.assign(st.done, d.done || {});
           if (d.skills && !st.skills) st.skills = d.skills;
+          if (d.scout && !st.scout) st.scout = d.scout;
           this.migrate();
         }
         this.mode = "cloud";
@@ -52,9 +54,9 @@
       } catch (e) { this.ref = null; this.mode = "local"; }
     },
     save: K.debounce(async function () {
-      try { localStorage.setItem("mdl-done", JSON.stringify(st.done)); localStorage.setItem("mdl-skills", JSON.stringify(st.skills)); } catch (e) {}
+      try { localStorage.setItem("mdl-done", JSON.stringify(st.done)); localStorage.setItem("mdl-skills", JSON.stringify(st.skills)); localStorage.setItem("mdl-scout", JSON.stringify(st.scout || null)); } catch (e) {}
       if (Store.ref) {
-        try { await Store.ref.set({ done: { ...st.done }, skills: st.skills || null, last: `l${st.li + 1}-${st.si + 1}`, v: 2 }); }
+        try { await Store.ref.set({ done: { ...st.done }, skills: st.skills || null, scout: st.scout || null, last: `l${st.li + 1}-${st.si + 1}`, v: 2 }); }
         catch (e) { Store.ref = null; Store.mode = "local"; }
       }
     }, 900),
@@ -97,13 +99,14 @@
     mark(key) { if (st.done[key]) return false; st.done[key] = true; Store.save(); paintLed(); return true; },
     isMarked: (key) => !!st.done[key],
     saveSkills(s) { st.skills = s; Store.save(); },
+    saveScout(s) { st.scout = s; Store.save(); },
     nav(hash) { if (location.hash !== "#" + hash) location.hash = hash; else route(); },
     setCoach(fn) { coachCtxFn = fn; },
     openCoach() { openDrawer(); },
   });
 
   // ------------------------------------------------------------------ modes
-  const MODES = [["home", "Home", "⌂"], ["train", "Training", "⚑"], ["demo", "Highlights", "▶"], ["learn", "Playbook", "✎"]];
+  const MODES = [["home", "Home", "⌂"], ["train", "Training", "⚑"], ["demo", "Highlights", "▶"], ["learn", "Playbook", "✎"], ["scout", "Scouting", "◎"]];
   function paintModes() {
     const n = $("modes");
     n.innerHTML = "";
@@ -123,12 +126,12 @@
       closeDrawer();
     }
     st.mode = mode;
-    for (const [k, id] of [["home", "vHome"], ["train", "vTrain"], ["demo", "vDemo"], ["learn", "vLearn"]]) $(id).hidden = k !== mode;
+    for (const [k, id] of [["home", "vHome"], ["train", "vTrain"], ["demo", "vDemo"], ["learn", "vLearn"], ["scout", "vScout"]]) $(id).hidden = k !== mode;
     paintModes();
     if (mode === "train") { currentMode = mode; return; }
-    const mod = { home: window.HOME, demo: window.DEMO, learn: window.LEARN }[mode];
+    const mod = { home: window.HOME, demo: window.DEMO, learn: window.LEARN, scout: window.SCOUT }[mode];
     if (currentMode === mode && current && current.update) current.update(sub);
-    else current = mod.mount($({ home: "vHome", demo: "vDemo", learn: "vLearn" }[mode]), APP, sub);
+    else current = mod.mount($({ home: "vHome", demo: "vDemo", learn: "vLearn", scout: "vScout" }[mode]), APP, sub);
     currentMode = mode;
   }
 
@@ -410,6 +413,7 @@ ${c.reads ? "Readouts on screen: " + c.reads + "\n" : ""}Answer in plain text (n
       go(li, si);
     } else if (hs === "demo" || hs.startsWith("demo-")) showMode("demo", hs.slice(5));
     else if (hs === "learn" || hs.startsWith("learn-")) showMode("learn", hs.slice(6));
+    else if (hs === "scout" || hs.startsWith("scout-")) showMode("scout", hs.slice(6));
     else showMode("home");
   }
   window.addEventListener("hashchange", route);

@@ -14,7 +14,7 @@ every step.
 
 | | |
 |---|---|
-| **Curriculum** | [Coach's briefing](docs/00-coach-briefing.md) · [Open-data landscape](docs/01-open-data-landscape.md) · [Learning path](docs/02-learning-path.md) · [Scaling roadmap](docs/03-scaling-roadmap.md) · [Glossary](docs/glossary.md) · [Reading list](docs/reading-list.md) |
+| **Curriculum** | [Coach's briefing](docs/00-coach-briefing.md) · [Open-data landscape](docs/01-open-data-landscape.md) · [Learning path](docs/02-learning-path.md) · [Scaling roadmap](docs/03-scaling-roadmap.md) · [Scouting & talent prediction](docs/05-scouting-and-talent-prediction.md) · [Glossary](docs/glossary.md) · [Reading list](docs/reading-list.md) |
 | **Lessons** | 7 lessons as plain Python ([`lessons/`](lessons)) + executed notebooks with outputs ([`notebooks/`](notebooks)) |
 | **Exercises** | 35 kata-style functions ([`exercises/`](exercises)) auto-checked by `footlab progress`; reference answers in [`solutions/`](solutions) |
 | **Library** | [`src/footlab`](src/footlab): data loaders + DuckDB warehouse, metrics, xG, xT, VAEP, finishing skill, tracking kinematics, pitch control, scouting, LLM scouting briefs |
@@ -32,6 +32,7 @@ every step.
 | 6 | Tracking data | Metrica sample game | vectorised Spearman pitch control × xT space value |
 | 7 | Frontier & product | 5 tournaments | team-style taxonomy, grounded LLM scouting reports |
 | 8 | Last weekend in the PL (web app) | the latest Premier League round, refreshed weekly | xG v score, Poisson expected points, odds as probabilities, the xG table |
+| Scout Room | Football Manager-style recruitment game (web app) | every under-22 in 14 European leagues, 2021 and 2026 | fog-of-war scouting, 1-20 data attributes, a talent model tested out of time, fast-forward to real outcomes |
 
 ## Selected results (all reproducible)
 
@@ -116,6 +117,13 @@ Refresh the Premier League round used by Level 8 and the Matchweek reel in the M
 python scripts/export_weekend.py
 ```
 
+Rebuild the Scout Room data and talent model (downloads the CC0 transfermarkt-datasets tables, about 70 MB,
+and writes `web/data/scout2021.json` and `web/data/scout2026.json`; add `--refresh` for the latest weekly snapshot):
+
+```bash
+python scripts/export_scouting.py
+```
+
 Optional, Level 7 LLM scouting reports (needs an Anthropic API key):
 
 ```bash
@@ -139,7 +147,7 @@ football-analytics/
 │   ├── llm/        scout_report.py (grounded briefs → Claude)
 │   ├── viz.py      pitch plots in one colour-blind-safe house style
 │   └── cli.py      `footlab build | sql | progress | metrica | competitions`
-├── scripts/        showcase.py · build_notebooks.py · export_web.py · export_weekend.py
+├── scripts/        showcase.py · build_notebooks.py · export_web.py · export_weekend.py · export_scouting.py
 ├── web/            Matchday Lab, the interactive app (published as a claude.ai artifact)
 └── reports/        figures/ + results/ (committed showcase outputs)
 ```
@@ -149,6 +157,8 @@ football-analytics/
 * **Event data:** [StatsBomb Open Data](https://github.com/statsbomb/open-data) (Hudl StatsBomb). Free for
   non-commercial use under the StatsBomb user agreement; please credit StatsBomb in anything you publish.
 * **Tracking data:** [Metrica Sports sample data](https://github.com/metrica-sports/sample-data).
+* **Young players for the Scout Room:** [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets)
+  by David Cariboo (CC0), compiled from Transfermarkt: appearances, market values and transfers.
 * **Current Premier League round:** [football-data.co.uk](https://www.football-data.co.uk/englandm.php) season CSVs
   (results, shots, cards, match xG, bookmaker odds). StatsBomb open data has no current season, so this is the weekly source.
 * Downloaded data lives in `data/` (git-ignored) and is rebuilt with `footlab build`.

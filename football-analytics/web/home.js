@@ -33,7 +33,8 @@
       el.innerHTML = "";
       const bg = h("div", { class: "herobg", "aria-hidden": "true" });
       const vis = () => { const svgBox = h("div", { class: "mvsvg" }), chip = h("div", { class: "vchip" }); return { box: h("div", { class: "mv0" }, svgBox, chip), svgBox, chip }; };
-      const tV = vis(), dV = vis(), lV = vis();
+      const tV = vis(), dV = vis(), lV = vis(), sV = vis();
+      const sg = APP.st.scout && APP.st.scout.cur ? APP.st.scout.g[APP.st.scout.cur] : null;
       const card = (v, pills, title, line, frac, cta, hash, label) => {
         const b = h("button", { type: "button", class: "mcard", "aria-label": label }, v.box,
           h("div", { class: "mb" }, h("div", { class: "mpills" }, ...pills), h("h2", {}, title), h("p", { html: line }),
@@ -55,7 +56,9 @@
           card(dV, [pill(String(nDemo), "reels"), pill("~25 s", "each"), pill(`${demoSeen}/${nDemo}`, "watched")], "Highlights",
             "The finished models, <mark>played back</mark>.", demoSeen / nDemo, "Press play →", "demo", "Open Highlights"),
           card(lV, [pill("18", "terms"), pill("9", "stats"), pill("6", "career")], "Playbook",
-            "The lingo, the numbers, <mark>the career path</mark>.", Math.min(1, learnSeen / 39), "Open it →", "learn", "Open the Playbook")));
+            "The lingo, the numbers, <mark>the career path</mark>.", Math.min(1, learnSeen / 39), "Open it →", "learn", "Open the Playbook"),
+          card(sV, [pill("2021", "career save"), pill("2026", "live save"), pill("€40M", "budget")], "Scout Room",
+            "Football Manager-style recruitment on <mark>real young players</mark>.", sg ? sg.signed.length / 5 : 0, sg ? "Continue →" : "Start scouting →", "scout", "Open the Scout Room")));
       el.append(hero);
       APP.setCoach(() => ({ where: "the Home page (choosing between Training Ground, Highlights and Playbook)", about: "Landing page of Matchday Lab.", state: { moves, total, demoSeen, learnSeen } }));
 
@@ -118,6 +121,30 @@
           <text x="${x0 + 18}" y="${y0 + ch - 16}" fill="#a2b8a8" font-size="12.5">${esc(ctx)}</text></svg>`;
       });
 
+      // ---- scout card: a live 2026 prospect whose attribute ranges sharpen as if scouted (no 2021 spoilers)
+      let sp = null, sPhase = 0;
+      const sM = K.mount(sV.svgBox, (W, H) => {
+        if (!sp) return "";
+        const k = Math.min(1, sPhase / 6), names = ["Playing time", "Experience", "League level", "Goal threat", "Momentum", "Market"], idx = [0, 1, 2, 4, 8, 9];
+        const rh = Math.min(24, (H - 70) / names.length);
+        let g = `<svg width="${W}" height="${H}"><text x="16" y="30" style="font:400 22px var(--disp)" fill="#eef4ea">${esc(sp.name.toUpperCase())}</text><text x="16" y="48" fill="#a2b8a8" font-size="11.5">${esc(sp.age)} · ${esc(sp.pos)} · ${esc(sp.club)}</text>`;
+        names.forEach((n, i) => {
+          const v = sp.attrs[idx[i]], w = Math.round((1 - k) * 5), lo = Math.max(1, v - w), hi = Math.min(20, v + w), y = 62 + i * rh, bw = W - 150;
+          g += `<text x="16" y="${y + rh * 0.62}" fill="#a2b8a8" font-size="12">${n}</text><rect x="104" y="${y + rh * 0.25}" width="${bw * 0.8}" height="${rh * 0.4}" rx="3" fill="rgba(255,255,255,.06)"/><rect x="${104 + (bw * 0.8 * (lo - 1)) / 19}" y="${y + rh * 0.25}" width="${Math.max(3, (bw * 0.8 * (hi - lo)) / 19)}" height="${rh * 0.4}" rx="3" fill="${w ? "rgba(200,255,46,.35)" : "#c8ff2e"}"/><text x="${W - 14}" y="${y + rh * 0.66}" text-anchor="end" style="font:400 ${w ? 14 : 17}px var(--board)" fill="${w ? "#a2b8a8" : "#c8ff2e"}">${w ? lo + "–" + hi : v}</text>`;
+        });
+        return g + "</svg>";
+      });
+      let sTimer = 0;
+      APP.load("scout2026").then((d) => {
+        if (!alive) return;
+        const c = Object.fromEntries(d.cols.map((k, i) => [k, i]));
+        const L = d.players.filter((r) => r[c.value] <= 5 && r[c.attrs][0] >= 12).sort((a, b) => (b[c.p] - b[c.p_mkt]) - (a[c.p] - a[c.p_mkt]));
+        const pick = (j) => { const r = L[j % Math.max(1, L.length)]; if (!r) return; sp = { name: r[c.name], age: Math.floor(r[c.age]), pos: r[c.pos], club: r[c.club], attrs: r[c.attrs], gem: r[c.p] - r[c.p_mkt] }; sV.chip.innerHTML = `<b>+${Math.round(sp.gem * 100)}</b>gem · 2026`; };
+        let j = 0; pick(j); sM.redraw();
+        if (RM) { sPhase = 6; sM.redraw(); return; }
+        sTimer = setInterval(() => { sPhase++; if (sPhase > 9) { sPhase = 0; pick(++j); } sM.redraw(); }, 450);
+      });
+
       Promise.all([APP.load("l6"), APP.load("l4")]).then(([d6, d4]) => {
         if (!alive) return;
         frames = clipFrames(d6);
@@ -150,7 +177,7 @@
       });
 
       return {
-        destroy() { alive = false; cancelAnimationFrame(raf); bgM.ro.disconnect(); tM.ro.disconnect(); dM.ro.disconnect(); lM.ro.disconnect(); },
+        destroy() { alive = false; cancelAnimationFrame(raf); clearInterval(sTimer); bgM.ro.disconnect(); tM.ro.disconnect(); dM.ro.disconnect(); lM.ro.disconnect(); sM.ro.disconnect(); },
         update() {},
         refresh() {},
       };
