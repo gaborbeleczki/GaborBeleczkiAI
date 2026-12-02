@@ -37,7 +37,7 @@
   };
 
   const L1 = {
-    id: "l1", name: "Event data fundamentals", short: "Event data", tag: "WC final", data: ["l1"],
+    id: "l1", name: "Event data basics", short: "Event data", tag: "WC final", data: ["l1"],
     flow: ["Raw JSON", "Flatten", "Events table", "Filter", "Shots", "xG race"],
     steps: [],
   };
@@ -93,10 +93,10 @@
     return `<span class="jn">${esc(v)}</span>`;
   }
   L1.steps.push({
-    id: "raw", title: "One event, raw", flow: 0,
-    brief: `<p>A match in StatsBomb's open data is a JSON file of about <b>3,500 events</b>. On the stage is one of them, exactly as published: Messi's penalty in the 2022 World Cup final.</p><p>Notice the two shapes everywhere: <code>{"id", "name"}</code> pairs for categories, and a <b>type-specific payload</b> (<code>shot</code>, <code>pass</code>, <code>carry</code>) holding the details.</p>`,
+    id: "raw", title: "Open the raw feed", flow: 0,
+    brief: `<p>Every match comes as <mark>~3,500 events</mark> of JSON. Here's one, untouched: Messi's penalty in the final.</p><div class="bpills"><span class="pl"><b>3,500</b>events a match</span><span class="pl"><b>120×80</b>pitch units</span><span class="pl"><b>{id, name}</b>everywhere</span></div>`,
     tasks: [{ id: "loc", t: "Click the <code>location</code> key and watch the pitch" }, { id: "end", t: "Click an <code>end_location</code> key" }, { id: "xg", t: "Find the xG value inside <code>shot</code>" }],
-    tip: "Every provider (Opta, Wyscout, StatsBomb) ships JSON like this. Learning to read one raw record is the fastest way to understand any new feed.",
+    tip: "Opta, Wyscout and StatsBomb all ship JSON like this.",
     code: `import json\n\nraw = json.load(open("data/raw/statsbomb/events/3869685.json"))\nprint(len(raw))                # 4407 events in the final\n\npen = next(e for e in raw if e["type"]["name"] == "Shot"\n           and e["shot"]["type"]["name"] == "Penalty")\npen["location"]                # [108.0, 40.0], the penalty spot\npen["shot"]["statsbomb_xg"]    # 0.7835`,
     render(api) {
       const ex = api.D.l1.raw_examples;
@@ -174,8 +174,8 @@
     return rows;
   }
   L1.steps.push({
-    id: "flat", title: "Flatten into a row", flow: 1,
-    brief: `<p>Analysis needs <b>tables</b>, not trees. footlab's <code>flatten_events</code> applies three rules to every event:</p><p>1. <code>{"id","name"}</code> objects become a <b>name column</b> (plus <code>_id</code> for teams and players).<br>2. Payload fields get a <b>prefix</b>: <code>shot.statsbomb_xg</code> → <code>shot_statsbomb_xg</code>.<br>3. <code>location</code> becomes <code>x</code> and <code>y</code>; every <code>end_location</code> is unified into <code>end_x</code>, <code>end_y</code>.</p><p>Gold rows are conventions we add: a pass with no outcome is <b>completed</b>.</p>`,
+    id: "flat", title: "From JSON to a table", flow: 1,
+    brief: `<p>Analysis needs <mark>rows, not trees</mark>. Three rules flatten every event.</p><div class="bpills"><span class="pl"><b>name</b>from {id, name}</span><span class="pl"><b>shot_</b>payload prefix</span><span class="pl"><b>x, y</b>from location</span></div>`,
     tasks: [{ id: "three", t: "Click three different rows to trace them" }, { id: "rcp", t: "Switch to the pass and find its <code>pass_recipient</code>" }, { id: "gold", t: "Click a gold convention row" }],
     code: `def flatten_event(e):\n    rec = {}\n    for k, v in e.items():\n        if k == "location":\n            rec["x"], rec["y"] = v[0], v[1]\n        elif isinstance(v, dict) and "name" in v:      # {"id", "name"}\n            rec[k] = v["name"]\n        elif k in ("pass", "shot", "carry"):            # payloads\n            for k2, v2 in v.items():\n                rec[f"{k}_{k2}"] = v2["name"] if isinstance(v2, dict) else v2\n        else:\n            rec[k] = v\n    return rec\n\nev = sb.events(3869685)      # 4407 rows x 110 columns`,
     render(api) {
@@ -205,8 +205,8 @@
 
   // ================================================================== 1.3 perspective
   L1.steps.push({
-    id: "pov", title: "Whose point of view?", flow: 2,
-    brief: `<p>StatsBomb records every event from the <b>acting team's perspective</b>: the team on the ball always attacks towards <code>x = 120</code>. So both teams' shots pile up at the <b>same</b> end.</p><p>To show two teams on one pitch, mirror one of them: <code>x → 120 − x</code>, <code>y → 80 − y</code>. This is the number-one source of bugs in football data. Now you'll never make it.</p>`,
+    id: "pov", title: "Which way are they shooting?", flow: 2,
+    brief: `<p>Every event is stored <mark>attacking towards x = 120</mark>, whoever has the ball. Flip one team to see both.</p><div class="bpills"><span class="pl"><b>120 − x</b>mirror</span><span class="pl"><b>80 − y</b>mirror</span><span class="pl warn"><b>#1</b>bug in football data</span></div>`,
     tasks: [{ id: "hov", t: "Hover a shot to read its coordinates" }, { id: "flip", t: "Flip France's shots to their real end" }],
     code: `shots = ev[(ev.type == "Shot") & (ev.period <= 4)].copy()\n\nfra = shots.team == "France"\nshots.loc[fra, "x"] = 120 - shots.loc[fra, "x"]\nshots.loc[fra, "y"] = 80 - shots.loc[fra, "y"]`,
     render(api) {
@@ -246,8 +246,8 @@
   // ================================================================== 1.4 query builder
   const OUTCOMES = { Pass: ["Any", "Complete", "Incomplete", "Out", "Pass Offside", "Unknown"], Shot: ["Any", "Goal", "Saved", "Off T", "Blocked", "Wayward", "Post"] };
   L1.steps.push({
-    id: "query", title: "Ask the data a question", flow: 3, liveCode: true,
-    brief: `<p>Most analysis time looks like this: <b>filter → count → look</b>. Build a filter with the controls; the stage shows exactly the rows you selected and the <b>Live code</b> tab writes the pandas for you.</p><p>Both teams together? France is mirrored so each attacks its real goal.</p>`,
+    id: "query", title: "Query the final", flow: 3, liveCode: true,
+    brief: `<p><mark>Filter, count, look.</mark> That's most of the job. The Code tab writes the pandas as you click.</p><div class="bpills"><span class="pl"><b>4,407</b>events</span><span class="pl"><b>live</b>pandas code</span></div>`,
     tasks: [{ id: "arg", t: "How many passes did Argentina <b>complete</b>? Filter until you see it" }, { id: "et", t: "Show France's shots in <b>extra time</b>" }, { id: "press", t: "Show France's pressures in Argentina's half (<code>Opp half</code>)" }],
     code: "",
     render(api) {
@@ -325,8 +325,8 @@
 
   // ================================================================== 1.5 xG race
   L1.steps.push({
-    id: "race", title: "Replay the final in xG", flow: 5,
-    brief: `<p><b>Cumulative xG</b> turns 30 shots into a story. Each shot adds its probability of scoring to its team's line; goals light up the scoreboard.</p><p>Drag the match clock or press play. Watch what the result hides: Argentina created far more from open play, and France's comeback came from <b>two penalties and one volley</b>.</p>`,
+    id: "race", title: "The xG race", flow: 5,
+    brief: `<p>Each shot adds its <mark>chance of scoring</mark> to the team's line. Watch what a 3–3 hides.</p><div class="bpills"><span class="pl home"><b>2.76</b>Argentina xG</span><span class="pl away"><b>2.27</b>France xG</span><span class="pl"><b>3</b>penalties</span></div>`,
     tasks: [{ id: "81", t: "Scrub past 81': two Mbappé goals in 97 seconds" }, { id: "end", t: "Play the match to the final whistle" }],
     code: `shots = ev[(ev.type == "Shot") & (ev.period <= 4)].sort_values("game_time")\n\nfor team, s in shots.groupby("team"):\n    s["cum_xg"] = s["shot_statsbomb_xg"].cumsum()\n    plt.step(s["game_time"], s["cum_xg"], where="post", label=team)\n\n# Argentina 2.76 xG (1.97 non-penalty) · France 2.27 (0.71)`,
     render(api) {
@@ -343,6 +343,8 @@
         const m = { l: 36, r: 12, t: 22, b: 30 };
         const xs = K.scale(0, END, m.l, W - m.r), ys = K.scale(0, 3, H - m.b, m.t);
         let g = K.axes(W, H, m, xs, ys, { xl: "minute", yl: "cumulative xG", xt: [0, 30, 45, 60, 90, 105, 120] });
+        const ends = [0, 1].map((tm) => ys(shots.filter((s) => s.team === tm && s.min <= t).reduce((a, s) => a + s.xg, 0)));
+        if (Math.abs(ends[0] - ends[1]) < 14) { const mid = (ends[0] + ends[1]) / 2, up = ends[0] <= ends[1] ? 0 : 1; ends[up] = mid - 7; ends[1 - up] = mid + 7; }
         for (const tm of [0, 1]) {
           let cum = 0, d = `M${xs(0)} ${ys(0)}`;
           for (const s of shots.filter((s) => s.team === tm && s.min <= t)) { d += ` H${xs(s.min)} V${ys(cum + s.xg)}`; cum += s.xg; }
@@ -350,7 +352,7 @@
           g += `<path d="${d}" fill="none" stroke="${LV.TEAM[tm]}" stroke-width="3"/>`;
           let c2 = 0;
           for (const s of shots.filter((s) => s.team === tm && s.min <= t)) { c2 += s.xg; if (s.out === "Goal") g += `<circle cx="${xs(s.min)}" cy="${ys(c2)}" r="6" fill="${LV.TEAM[tm]}" stroke="#ffd23f" stroke-width="2.5"/>`; }
-          g += `<text x="${xs(t) + 6}" y="${ys(cum) + 4}" class="lbl">${cum.toFixed(2)}</text>`;
+          g += `<text x="${Math.min(xs(t) + 6, W - 34)}" y="${ends[tm] + 4}" class="lbl" fill="${LV.TEAMLITE[tm]}">${cum.toFixed(2)}</text>`;
         }
         g += `<line x1="${xs(t)}" x2="${xs(t)}" y1="${m.t}" y2="${H - m.b}" stroke="#ffd23f" stroke-opacity=".5"/>`;
         return `<svg width="${W}" height="${H}">${g}</svg>`;
@@ -403,8 +405,8 @@
     steps: [],
   };
   L2.steps.push({
-    id: "p90", title: "Per 90 & the minutes trap", flow: 2,
-    brief: `<p>Totals measure playing time, not quality. <b>Per 90</b> = total ÷ minutes × 90 compares rates. But rates from tiny samples are wild: one shot in 12 minutes is 7.5 shots per 90.</p><p>The pro habit: <b>per 90 + a minimum-minutes filter</b>. For a tournament, ~3 full matches (270').</p>`,
+    id: "p90", title: "Per 90s and the sub trap", flow: 2,
+    brief: `<p>Per 90 lets <mark>starters and subs compare</mark>. Add a minimum, or one lucky cameo tops the list.</p><div class="bpills"><span class="pl"><b>÷ min × 90</b>per 90</span><span class="pl"><b>270'</b>tournament minimum</span></div>`,
     tasks: [{ id: "zero", t: "Drop the filter to <b>0</b>: who tops non-penalty xG per 90?" }, { id: "270", t: "Raise it to <b>270+</b>: who tops it now?" }, { id: "metric", t: "Switch to progressive carries" }],
     code: `totals = metrics.player_totals(ev)            # counting stats per player\nminutes = mins.groupby("player_id")["minutes"].sum()\n\ndef per90(values, minutes, min_minutes=270):\n    keep = minutes >= min_minutes\n    return values[keep] / minutes[keep] * 90`,
     render(api) {
@@ -429,8 +431,8 @@
   });
 
   L2.steps.push({
-    id: "prog", title: "What counts as progressive?", flow: 3,
-    brief: `<p>"Progressive pass" has at least four public definitions. footlab's: a completed pass or carry that ends <b>at least 25% closer to goal</b> and in the opponent half, <b>or</b> enters the box from outside.</p><p>Drag the two handles. The dashed ring is the 25% target: end inside it to count.</p>`,
+    id: "prog", title: "What's a progressive pass?", flow: 3,
+    brief: `<p>Our rule: ends <mark>25% closer to goal</mark> in their half, or gets into the box. Drag both ends.</p><div class="bpills"><span class="pl"><b>25%</b>closer</span><span class="pl"><b>x ≥ 60</b>their half</span><span class="pl"><b>box</b>entries count</span></div>`,
     tasks: [{ id: "gain", t: "Make a progressive pass that stays <b>outside</b> the box" }, { id: "long", t: "Make a 30+ yard pass that is <b>not</b> progressive" }, { id: "box", t: "Enter the box from outside" }],
     code: `def is_progressive(x, y, end_x, end_y):\n    d0 = distance_to_goal(x, y)\n    d1 = distance_to_goal(end_x, end_y)\n    gain = (d1 <= 0.75 * d0) & (end_x >= 60)\n    box_entry = ~in_box(x, y) & in_box(end_x, end_y)\n    return gain | box_entry`,
     render(api) {
@@ -468,8 +470,8 @@
   });
 
   L2.steps.push({
-    id: "ppda", title: "PPDA: who pressed harder?", flow: 4,
-    brief: `<p><b>PPDA</b> (passes allowed per defensive action) measures pressing. Count the opponent's passes in their first 60% of the pitch, divide by your tackles, interceptions, fouls and failed challenges in the same zone. <b>Lower = more intense pressing.</b></p><p>The stage shows the pressing team attacking right: grey dots are passes they allowed, lime crosses their defensive actions.</p>`,
+    id: "ppda", title: "Who pressed harder?", flow: 4,
+    brief: `<p><mark>PPDA</mark>: passes you allow ÷ your tackles, interceptions and fouls up the pitch. <mark>Lower = harder press.</mark></p><div class="bpills"><span class="pl home"><b>8.53</b>Argentina</span><span class="pl away"><b>10.76</b>France</span></div>`,
     tasks: [{ id: "both", t: "Compare PPDA for both teams" }, { id: "zone", t: "Move the press zone line and watch PPDA move" }],
     code: `def ppda(ev, team, zone_x=48):\n    opp = ev[(ev.team != team) & (ev.type == "Pass") & open_play]\n    allowed = opp[opp.x < 120 - zone_x]                 # their first 60%\n    actions = ev[(ev.team == team) & is_defensive_action(ev)\n                 & (ev.x >= zone_x)]\n    return len(allowed) / len(actions)`,
     render(api) {
@@ -509,8 +511,8 @@
   });
 
   L2.steps.push({
-    id: "net", title: "Build a pass network", flow: 5,
-    brief: `<p>A <b>pass network</b> shows a team's shape and its connections: each player sits at the average location of their passes and receptions; lines are completed passes between the pair.</p><p>It's computed live from the 4,407 events. Use the window "until first sub" so it shows a single XI.</p>`,
+    id: "net", title: "Pass networks", flow: 5,
+    brief: `<p>Players at their <mark>average touch position</mark>, lines for the passes between them. One XI, up to the first sub.</p><div class="bpills"><span class="pl"><b>4,407</b>events</span><span class="pl"><b>1 XI</b>until first sub</span></div>`,
     tasks: [{ id: "click", t: "Click the busiest player (biggest circle)" }, { id: "fra", t: "Switch to France: spot the long-ball link" }, { id: "thr", t: "Raise the minimum passes to 8+" }],
     code: `passes = ev[(ev.team == team) & (ev.type == "Pass")\n           & (ev.outcome == "Complete") & (ev.game_time < first_sub)]\n\nnodes = pd.concat([passes[["player", "x", "y"]],\n                   passes[["pass_recipient", "end_x", "end_y"]]\n                     .set_axis(["player", "x", "y"], axis=1)])\nnodes = nodes.groupby("player")[["x", "y"]].mean()\nedges = passes.apply(lambda r: tuple(sorted((r.player, r.pass_recipient))), axis=1).value_counts()`,
     render(api) {
@@ -548,13 +550,21 @@
             const [x1, y1] = P.map(A.x, A.y), [x2, y2] = P.map(B.x, B.y);
             g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on ? "#c8ff2e" : LV.TEAMLITE[team]}" stroke-opacity="${on ? 0.95 : 0.25 + 0.6 * e.c / mx}" stroke-width="${1 + 7 * e.c / mx}" stroke-linecap="round"/>`;
           }
+          const rad = (n) => 9 + 13 * Math.sqrt(n.passes / mp);
+          let names = "";
           for (const n of model.nodes) {
-            const [x, y] = P.map(n.x, n.y), r = 9 + 13 * Math.sqrt(n.passes / mp);
+            const [x, y] = P.map(n.x, n.y), r = rad(n);
             const pl = d.players[n.p];
             g += `<circle cx="${x}" cy="${y}" r="${r}" fill="${LV.TEAM[team]}" stroke="${picked === n.p ? "#c8ff2e" : "#eef4ea"}" stroke-width="${picked === n.p ? 3 : 1.5}"/>`;
             g += `<text x="${x}" y="${y + 6}" text-anchor="middle" class="kit" font-size="${Math.max(13, r * 0.95)}" fill="#06110b">${esc(pl?.k ?? "")}</text>`;
-            g += `<text x="${x}" y="${y + r + 13}" text-anchor="middle" class="lbl">${esc(LV.short(pl?.n))}</text>`;
           }
+          const placed = K.labeler();
+          model.nodes.forEach((n) => { const [x, y] = P.map(n.x, n.y), r = rad(n); placed(x, y + 5, "x".repeat(Math.ceil((2 * r) / 6.4)), 11, "middle"); });
+          [...model.nodes].sort((a, b) => (b.p === picked) - (a.p === picked) || b.passes - a.passes).forEach((n) => {
+            const [x, y] = P.map(n.x, n.y), r = rad(n), nm = LV.short(d.players[n.p]?.n);
+            if (n.p === picked || placed(x, y + r + 13, nm, 11.5)) names += `<text x="${x}" y="${y + r + 13}" text-anchor="middle" class="lbl">${esc(nm)}</text>`;
+          });
+          g += names;
           return g;
         },
       });
@@ -578,8 +588,8 @@
   });
 
   L2.steps.push({
-    id: "styles", title: "Team styles at the World Cup", flow: 4,
-    brief: `<p>Put two team metrics on one chart and styles appear: <b>possession</b> (share of passes) against <b>PPDA</b> (pressing). Top-right teams dominate the ball and press; bottom-left teams sit deep and counter.</p><p>Style isn't success over seven matches: compare where the semi-finalists sit.</p>`,
+    id: "styles", title: "How the World Cup teams played", flow: 4,
+    brief: `<p>Possession against pressing: <mark>top right dominates and presses</mark>, bottom left sits deep and counters.</p><div class="bpills"><span class="pl"><b>32</b>teams</span><span class="pl"><b>2</b>numbers each</span></div>`,
     tasks: [{ id: "esp", t: "Find Spain" }, { id: "mar", t: "Find Morocco, the low-possession semi-finalists" }],
     code: `tm = metrics.team_match_summary(ev)          # one row per team per match\nteams = tm.groupby("team")[["possession", "ppda", "xg", "xg_against"]].mean()\n\nplt.scatter(teams.possession * 100, teams.ppda)\nplt.gca().invert_yaxis()                      # up = more pressing`,
     render(api) {
@@ -638,8 +648,8 @@
   };
   const COMP_SHORT = { wc2022: "World Cup 2022", euro2024: "Euro 2024", euro2020: "Euro 2020", afcon2023: "AFCON 2023", copa2024: "Copa América 2024", leverkusen2324: "Leverkusen 23/24", pl1516: "Premier League 15/16" };
   L3.steps.push({
-    id: "build", title: "From 3 GB of JSON to 0.2 seconds", flow: 2,
-    brief: `<p>Parsing JSON for every question doesn't scale past a few matches. The lab's warehouse does what clubs do with cloud tools, on your laptop:</p><p><b>raw JSON</b> (cached once) → <b>Parquet</b> (columnar, compressed) → <b>DuckDB</b> (SQL over the files, no server).</p><p>Press the button to watch the build. The sizes and counts are the real ones from this lab.</p>`,
+    id: "build", title: "Build the warehouse", flow: 2,
+    brief: `<p><mark>3.5 GB of JSON</mark> → Parquet → DuckDB. What clubs run in the cloud, on a laptop.</p><div class="bpills"><span class="pl"><b>3.5 GB</b>raw JSON</span><span class="pl"><b>664</b>matches</span><span class="pl"><b>0.2 s</b>per query</span></div>`,
     tasks: [{ id: "run", t: "Run <code>footlab build</code>" }],
     code: `$ footlab build --bundle core\n\n# python equivalent\nfrom footlab.data import warehouse\nwarehouse.build(["wc2022", "euro2024", "euro2020", "afcon2023",\n                 "copa2024", "leverkusen2324", "pl1516"])\nwarehouse.sql("SELECT COUNT(*) FROM events")     # 2,329,990`,
     render(api) {
@@ -683,8 +693,8 @@
     pl: { name: "PL 15/16: points vs xG", sql: () => `WITH tm AS (\n  SELECT t.match_id, t.team, t.xg, t.goals,\n         o.xg AS xga, o.goals AS ga\n  FROM team_match t\n  JOIN team_match o ON o.match_id = t.match_id AND o.team <> t.team\n  WHERE t.competition_key = 'pl1516')\nSELECT team, COUNT(*) AS played,\n       SUM(CASE WHEN goals > ga THEN 3 WHEN goals = ga THEN 1 ELSE 0 END) AS points,\n       SUM(goals) - SUM(ga) AS goal_diff,\n       ROUND(SUM(xg) - SUM(xga), 1) AS xg_diff\nFROM tm GROUP BY team ORDER BY points DESC LIMIT 10` },
   };
   L3.steps.push({
-    id: "sql", title: "The SQL console", flow: 3, liveCode: true,
-    brief: `<p>With the warehouse built, any question is one SQL query away. Views available: <code>events</code>, <code>shots</code>, <code>passes</code>, <code>team_match</code>, <code>matches</code>, <code>minutes</code>.</p><p>Pick a query and a competition, press <b>Run</b>. The results are what DuckDB returned in this lab.</p>`,
+    id: "sql", title: "SQL on 664 matches", flow: 3, liveCode: true,
+    brief: `<p>Any question is <mark>one query away</mark>. Pick one, pick a competition, run it.</p><div class="bpills"><span class="pl"><b>6</b>views</span><span class="pl"><b>DuckDB</b>no server</span></div>`,
     tasks: [{ id: "three", t: "Run three different queries" }, { id: "euro", t: "Find the Euro 2024 top scorers" }, { id: "pl", t: "Check whether Leicester had the best xG difference in 2015/16" }],
     code: "",
     render(api) {
@@ -723,8 +733,8 @@
   });
 
   L3.steps.push({
-    id: "dq", title: "Trust, but verify", flow: 4,
-    brief: `<p>Pros test their data like code. Before any analysis on a new load, run checks you trust. Three that matter for event data:</p><p><b>Do the events reproduce the score?</b> · <b>Do minutes add up?</b> · <b>Are coordinates on the pitch?</b></p><p>Open each check to see what it found in our 664 matches, and what a failure would mean.</p>`,
+    id: "dq", title: "Check the data first", flow: 4,
+    brief: `<p>Test your data like code: <mark>three checks</mark> before any analysis.</p><div class="bpills"><span class="pl"><b>score</b>do events match it?</span><span class="pl"><b>minutes</b>add up?</span><span class="pl"><b>x, y</b>on the pitch?</span></div>`,
     tasks: [{ id: "c1", t: "Open the scoreline check" }, { id: "c2", t: "Open the minutes check" }, { id: "c3", t: "Open the coordinates check" }],
     code: `-- (a) events reproduce the official score (shots + own goals)\nSELECT competition_key, COUNT(*) AS matches,\n       SUM(CASE WHEN h.goals = home_score AND a.goals = away_score THEN 1 ELSE 0 END) AS consistent\nFROM matches ...\n\n-- (b) minutes per team ~ 11 x match length\n-- (c) SELECT COUNT(*) FROM events WHERE x < 0 OR x > 120 OR y < 0 OR y > 80`,
     codeTitle: "SQL · data-quality checks",
@@ -778,11 +788,11 @@
 
   LV.radar = (...a) => radarSVG(...a);
   function radarSVG(W, H, labels, series) {
-    const cx = W / 2, cy = H / 2 + 6, R = Math.min(W, H) / 2 - 58, n = labels.length;
+    const cx = W / 2, cy = H / 2 + 6, R = Math.max(30, Math.min(W / 2 - 92, (H / 2 - 26) / 1.12)), n = labels.length;
     const pt = (i, v) => { const a = -Math.PI / 2 + (i / n) * 2 * Math.PI; return [cx + Math.cos(a) * R * v / 100, cy + Math.sin(a) * R * v / 100]; };
     let g = "";
     for (const r of [25, 50, 75, 100]) g += `<polygon points="${labels.map((_, i) => pt(i, r).join(",")).join(" ")}" fill="none" stroke="rgba(238,244,234,${r === 100 ? 0.25 : 0.09})"/>`;
-    labels.forEach((l, i) => { const [x, y] = pt(i, 100); const [lx, ly] = pt(i, 122); g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(238,244,234,.08)"/><text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="#a2b8a8" font-size="11.5">${esc(l)}</text>`; });
+    labels.forEach((l, i) => { const [x, y] = pt(i, 100); const [lx, ly] = pt(i, 112); const anc = lx < cx - 8 ? "end" : lx > cx + 8 ? "start" : "middle"; const dy = ly < cy - R * 0.9 ? -2 : ly > cy + R * 0.9 ? 12 : 4; g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(238,244,234,.08)"/><text x="${lx}" y="${ly + dy}" text-anchor="${anc}" fill="#a2b8a8" font-size="11.5">${esc(l)}</text>`; });
     for (const s of series) {
       const pts = s.v.map((v, i) => pt(i, v).join(",")).join(" ");
       g += `<polygon points="${pts}" fill="${s.c}" fill-opacity=".16" stroke="${s.c}" stroke-width="2.5"/>`;
@@ -792,8 +802,8 @@
   }
 
   L3.steps.push({
-    id: "radar", title: "Percentiles & radars", flow: 5,
-    brief: `<p>A winger with 2 key passes per 90 is ordinary; a centre-back with 2 is extraordinary. So percentiles are computed <b>within the position group</b>, here across five international tournaments (min. 270').</p><p>Radar pitfalls to say out loud: the chosen metrics define the story, and percentiles hide how far apart players really are.</p>`,
+    id: "radar", title: "Player radars", flow: 5,
+    brief: `<p>Percentiles <mark>within the position</mark>: 2 key passes is normal for a winger, rare for a centre-back.</p><div class="bpills"><span class="pl"><b>788</b>players</span><span class="pl"><b>270'</b>minimum</span><span class="pl"><b>7</b>positions</span></div>`,
     tasks: [{ id: "pick", t: "Load any player with the search box" }, { id: "cb", t: "Look at a <b>centre-back</b>: the metrics change with the role" }, { id: "cmp", t: "Compare two players of the same position" }],
     code: `pool = table[table.position_group == player.position_group]\npct = pool[metrics].rank(pct=True) * 100        # 0-100 within the group\n\nscouting.radar(table, player_id, compare_id=other_id)`,
     render(api) {
@@ -827,8 +837,8 @@
   });
 
   L3.steps.push({
-    id: "sim", title: "Find me the next…", flow: 6,
-    brief: `<p>Similarity search turns a reference player into a shortlist: <b>z-score</b> each metric within the position group (so all metrics share one scale), then rank everyone by <b>cosine similarity</b> of their profile vectors.</p><p>The heat strip shows each profile: lime = above average, coral = below. Similar style ≠ equally good. That's what the video is for.</p>`,
+    id: "sim", title: "Find the next Yamal", flow: 6,
+    brief: `<p>Z-score every metric, rank by <mark>cosine similarity</mark>. Same style isn't same level: that's what video is for.</p><div class="bpills"><span class="pl"><b>z</b>one scale</span><span class="pl"><b>cos θ</b>same shape</span></div>`,
     tasks: [{ id: "yamal", t: "Click Yamal's closest match to make him the new reference" }, { id: "other", t: "Search a striker or a centre-back and compare the strips" }],
     code: `Z = StandardScaler().fit_transform(pool[metrics])     # z-scores within position\nZ = PCA(n_components=0.9).fit_transform(Z)              # drop redundancy (in footlab)\nsims = cosine_similarity(Z, Z[ref_index])\nshortlist = pool.assign(similarity=sims).nlargest(8, "similarity")`,
     render(api) {
@@ -846,7 +856,7 @@
         grid.append(h("span", { class: "cl" }, "Player"), ...mets.map((m) => h("span", { class: "cl", title: d.metric_labels[m] || m, style: { writingMode: "vertical-rl", transform: "rotate(180deg)", height: "86px", fontSize: "10px" } }, d.metric_labels[m] || m)), h("span", { class: "cl" }, "Similarity"));
         const cell = (z) => { const v = Math.max(-2, Math.min(2, z)); const c = v >= 0 ? `rgba(200,255,46,${0.15 + 0.4 * v})` : `rgba(242,96,47,${0.15 - 0.4 * v})`; return h("span", { style: { height: "22px", borderRadius: "4px", background: c } }); };
         const rowEl = (p, isSelf, rank) => {
-          const nm = h(isSelf ? "span" : "button", { type: isSelf ? null : "button", title: isSelf ? null : "Make reference", style: { color: isSelf ? "#c8ff2e" : "", fontWeight: isSelf ? 700 : 400, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textAlign: "left", background: "none", border: 0, padding: 0, cursor: isSelf ? "default" : "pointer", textDecoration: isSelf ? "none" : "underline dotted rgba(238,244,234,.35)" } }, `${p.name} · ${p.team}`);
+          const nm = h(isSelf ? "span" : "button", { type: isSelf ? null : "button", title: isSelf ? null : "Make reference", style: { color: isSelf ? "#c8ff2e" : "", fontWeight: isSelf ? 700 : 400, lineHeight: 1.2, textAlign: "left", background: "none", border: 0, padding: 0, cursor: isSelf ? "default" : "pointer", textDecoration: isSelf ? "none" : "underline dotted rgba(238,244,234,.35)" } }, p.name, h("small", { style: { display: "block", color: "#6d8a76", textDecoration: "none" } }, p.team));
           if (!isSelf) nm.onclick = () => { if (rank === 0 && A.name === "Lamine Yamal") api.done("yamal"); A = P.find((x) => x.name === p.name) || A; upd(); };
           return [nm, ...p.z.map(cell), h("span", { class: "bt", style: { height: "14px" } }, isSelf ? h("i", { style: { width: "100%", background: "#c8ff2e" } }) : h("i", { style: { width: Math.max(0, p.sim) * 100 + "%", background: "#a2b8a8" } }))];
         };

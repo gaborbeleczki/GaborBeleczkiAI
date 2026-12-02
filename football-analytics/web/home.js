@@ -1,18 +1,17 @@
-/* Matchday Lab · landing page: pick a mode. Everything moving here is real data. */
+/* Matchday Lab · landing page: pick a session. Everything moving here is real data. */
 (function () {
   const { h, esc } = K;
   const BLUE = "#2f9ae8", CORAL = "#f2602f", LIME = "#c8ff2e";
   const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const FLASH = [
-    ["xG", "Di María, 36', World Cup final", "0.30"],
-    ["PPDA", "Argentina's pressing in the final", "8.53"],
-    ["xT", "Ball in the six-yard box", "0.26"],
-    ["Field tilt", "Argentina's share of final-third passes", "62%"],
-    ["Split-half reliability", "Finishing over one season", "0.01"],
-    ["Pitch control", "1,500 locations solved in", "9 ms"],
-    ["VAEP", "Payet per 90, PL 2015/16", "0.42"],
-    ["Log loss", "Our xG vs StatsBomb's 0.2525", "0.2567"],
+    ["xG", "0.30", "Di María, 36', World Cup final"],
+    ["PPDA", "8.53", "Argentina's press in the final"],
+    ["xT", "0.26", "ball in the six-yard box"],
+    ["Field tilt", "62%", "Argentina's final-third share"],
+    ["Reliability", "0.01", "finishing, season to season"],
+    ["VAEP / 90", "0.42", "Payet, Premier League 15/16"],
+    ["Log loss", "0.2567", "our xG v StatsBomb's 0.2525"],
   ];
 
   function clipFrames(d) {
@@ -21,44 +20,43 @@
       pl: d.ids.map((id, i) => { const o = 4 + i * 4; return { id, x: r[o], y: r[o + 1], vx: r[o + 2], vy: r[o + 3], home: id.startsWith("Home"), gk: id === d.gk.Home || id === d.gk.Away }; }).filter((p) => p.x != null),
     }));
   }
+  const pill = (v, l, cls = "") => h("span", { class: "pl " + cls }, h("b", {}, v), l);
 
   window.HOME = {
     mount(el, APP) {
-      let alive = true, raf = 0, fi = 0, last = 0, ballT = 0, flashI = 0, frames = null, pcSurf = null, pcAt = -1;
+      let alive = true, raf = 0, fi = 0, last = 0, ballT = 0, flashI = 0, frames = null, pcSurf = null;
       const [moves, total] = APP.totals();
       const [rli, rsi] = APP.resumePoint();
       const demoSeen = Object.keys(APP.st.done).filter((k) => k.startsWith("demo_")).length;
       const learnSeen = Object.keys(APP.st.done).filter((k) => k.startsWith("learn_")).length;
       el.innerHTML = "";
       const bg = h("div", { class: "herobg", "aria-hidden": "true" });
-      const tCard = h("div", { class: "mv0" }), dCard = h("div", { class: "mv0" }), lCard = h("div", { class: "mv0" });
-      const card = (vis, kick, title, text, foot, cta, hash, label) => {
-        const b = h("button", { type: "button", class: "mcard", "aria-label": label }, vis,
-          h("div", { class: "mb" }, h("div", { class: "mk" }, kick), h("h2", {}, title), h("p", {}, text),
-            h("div", { class: "mf" }, h("span", {}, foot), h("span", { class: "go" }, cta))));
+      const vis = () => { const svgBox = h("div", { class: "mvsvg" }), chip = h("div", { class: "vchip" }); return { box: h("div", { class: "mv0" }, svgBox, chip), svgBox, chip }; };
+      const tV = vis(), dV = vis(), lV = vis();
+      const card = (v, pills, title, line, frac, cta, hash, label) => {
+        const b = h("button", { type: "button", class: "mcard", "aria-label": label }, v.box,
+          h("div", { class: "mb" }, h("div", { class: "mpills" }, ...pills), h("h2", {}, title), h("p", { html: line }),
+            h("div", { class: "mf" }, h("span", { class: "mprog", title: Math.round(frac * 100) + "% done" }, h("i", { style: { width: Math.max(2, frac * 100) + "%" } })), h("span", { class: "go" }, cta))));
         b.onclick = () => APP.nav(hash);
         return b;
       };
       const hero = h("div", { class: "hero" }, bg,
         h("div", { class: "htop" },
-          h("div", {}, h("h1", { html: "Matchday<br><span>Lab</span>" }),
-            h("p", {}, "Learn football analytics the way clubs do it: on real event and tracking data, with real models you can touch. Pick how you want to play today.")),
-          h("div", { class: "kpis" }, ...[["664", "matches"], ["2.3M", "events"], ["16.6k", "shots modelled"], ["141k", "tracking frames"]].map(([b, t]) => h("div", {}, h("b", {}, b), t)))),
+          h("div", { class: "hl" },
+            h("div", { class: "hk" }, h("span", { class: "pl" }, "StatsBomb open data"), h("span", { class: "pl" }, "Metrica tracking"), h("span", { class: "pl" }, "Claude as your coach")),
+            h("h1", { html: "Matchday <span>Lab</span>" }),
+            h("p", { html: "Football analytics on real match data. <mark>Pick your session.</mark>" })),
+          h("div", { class: "ledboard", role: "img", "aria-label": "664 matches, 2.3 million events, 16.6 thousand shots, 141 thousand tracking frames" },
+            ...[["664", "matches"], ["2.3M", "events"], ["16.6K", "shots"], ["141K", "frames"]].map(([b, t]) => h("div", {}, h("b", {}, b), h("span", {}, t))))),
         h("div", { class: "cards" },
-          card(tCard, "Mode 1 · Training", "Training", "Follow the coach through 7 levels and 3 workshops. Every step is a move you make on real data, from your first event file to building your own xG model.",
-            `${moves}/${total} moves · next ${rli + 1}.${rsi + 1}`, moves ? "Continue →" : "Kick off →", "train", "Open training mode"),
-          card(dCard, "Mode 2 · Demo", "Demo", "Sit back and watch the finished models run: the World Cup final replayed, pitch control in motion, VAEP valuing a goal, clusters forming live.",
-            `${demoSeen}/9 demos watched`, "Watch →", "demo", "Open demo mode"),
-          card(lCard, "Mode 3 · Learn", "Learn", "The vocabulary, statistics and data sources of the job, each one animated on real data, plus a career kit to plan your move into football.",
-            `${learnSeen} topics explored`, "Learn →", "learn", "Open learn mode")),
-        h("div", { class: "facts" }, ...[
-          ["2.76 vs 2.27", "xG in the World Cup final, but France's non-penalty xG was only 0.71"],
-          ["0.2567", "our xG model's log loss; StatsBomb's commercial model scores 0.2525"],
-          ["0.01", "split-half reliability of finishing over a season: mostly luck"],
-          ["9 ms", "to solve pitch control for 1,500 locations while you drag a player"],
-        ].map(([b, t]) => h("div", { class: "fact" }, h("b", {}, b), t))));
+          card(tV, [pill("7", "levels"), pill("3", "builds"), pill(`${moves}/${total}`, "moves")], "Training Ground",
+            "Drills on real data. <mark>You make every move.</mark>", total ? moves / total : 0, moves ? `Continue ${rli + 1}.${rsi + 1} →` : "Kick off →", "train", "Open Training Ground"),
+          card(dV, [pill("9", "reels"), pill("~25 s", "each"), pill(`${demoSeen}/9`, "watched")], "Highlights",
+            "The finished models, <mark>played back</mark>.", demoSeen / 9, "Press play →", "demo", "Open Highlights"),
+          card(lV, [pill("18", "terms"), pill("9", "stats"), pill("6", "career")], "Playbook",
+            "The lingo, the numbers, <mark>the career path</mark>.", Math.min(1, learnSeen / 39), "Open it →", "learn", "Open the Playbook")));
       el.append(hero);
-      APP.setCoach(() => ({ where: "the Home page (choosing between Training, Demo and Learn)", about: "Landing page of Matchday Lab.", state: { moves, total, demoSeen, learnSeen } }));
+      APP.setCoach(() => ({ where: "the Home page (choosing between Training Ground, Highlights and Playbook)", about: "Landing page of Matchday Lab.", state: { moves, total, demoSeen, learnSeen } }));
 
       // ---- background: tracking clip on a full pitch
       const bgM = K.mount(bg, (W, H) => {
@@ -73,7 +71,7 @@
 
       // ---- training card: ball roaming the box, priced by the real logistic model
       let geo = null;
-      const tM = K.mount(tCard, (W, H) => {
+      const tM = K.mount(tV.svgBox, (W, H) => {
         const P = K.projector(W, H, "sb", "vhalf", 6);
         let g = `<svg width="${W}" height="${H}">${K.pitchMarkup(P)}`;
         if (geo) {
@@ -82,13 +80,14 @@
           const [bx, by] = P.map(x, y), [l1, l2] = P.map(120, 36), [r1, r2] = P.map(120, 44);
           g += `<polygon points="${bx},${by} ${l1},${l2} ${r1},${r2}" fill="rgba(200,255,46,.22)" stroke="${LIME}"/>`;
           g += `<circle cx="${bx}" cy="${by}" r="8" fill="#eef4ea" stroke="#06110b" stroke-width="2"/>`;
-          g += `<text x="${W - 12}" y="${H - 14}" text-anchor="end" style="font:900 34px 'Big Shoulders Display'" fill="${LIME}">${v.toFixed(2)} xG</text>`;
+          tV.chip.innerHTML = `<b>${v.toFixed(2)}</b>xG`;
         }
         return g + "</svg>";
       });
 
-      // ---- demo card: live Spearman pitch control on the moving players
-      const dM = K.mount(dCard, (W, H) => {
+      // ---- highlights card: live Spearman pitch control on the moving players
+      dV.chip.innerHTML = "<b>LIVE</b>pitch control";
+      const dM = K.mount(dV.svgBox, (W, H) => {
         if (!frames) return "";
         const P = K.projector(W, H, "tr", "full", 4);
         const nx = 32, ny = 21;
@@ -105,26 +104,27 @@
         return g + "</svg>";
       });
 
-      // ---- learn card: flip cards of real numbers
-      const lM = K.mount(lCard, (W, H) => {
-        const [term, ctx, val] = FLASH[flashI % FLASH.length];
-        const [t2] = FLASH[(flashI + 1) % FLASH.length];
+      // ---- playbook card: flip cards of real numbers
+      const lM = K.mount(lV.svgBox, (W, H) => {
+        const [term, val, ctx] = FLASH[flashI % FLASH.length];
+        lV.chip.innerHTML = `<b>${flashI % FLASH.length + 1}/${FLASH.length}</b>real numbers`;
+        const cw = Math.min(W * 0.78, 340), ch = Math.min(H - 44, 150), x0 = (W - cw) / 2, y0 = (H - ch) / 2 + 8;
         return `<svg width="${W}" height="${H}">
-          <rect x="${W * 0.14}" y="22" width="${W * 0.78}" height="${H - 44}" rx="14" fill="#0a1e14" stroke="rgba(238,244,234,.12)" transform="rotate(4 ${W / 2} ${H / 2})"/>
-          <text x="${W * 0.5 + 30}" y="44" fill="#6d8a76" font-size="12" font-family="JetBrains Mono" transform="rotate(4 ${W / 2} ${H / 2})">${esc(t2)}</text>
-          <rect x="${W * 0.08}" y="18" width="${W * 0.8}" height="${H - 40}" rx="14" fill="#0d2a1b" stroke="${LIME}" stroke-opacity=".6"/>
-          <text x="${W * 0.08 + 18}" y="48" fill="${LIME}" font-size="12" font-family="JetBrains Mono" letter-spacing=".06em">${esc(term.toUpperCase())}</text>
-          <text x="${W * 0.08 + 18}" y="${H / 2 + 22}" style="font:900 ${Math.min(64, H * 0.36)}px 'Big Shoulders Display'" fill="#eef4ea">${esc(val)}</text>
-          <text x="${W * 0.08 + 18}" y="${H - 36}" fill="#a2b8a8" font-size="12.5">${esc(ctx)}</text></svg>`;
+          <rect x="${x0 + 14}" y="${y0 - 8}" width="${cw}" height="${ch}" rx="14" fill="#0a1e14" stroke="rgba(238,244,234,.12)" transform="rotate(3 ${W / 2} ${H / 2})"/>
+          <rect x="${x0}" y="${y0}" width="${cw}" height="${ch}" rx="14" fill="#0d2a1b" stroke="${LIME}" stroke-opacity=".6"/>
+          <text x="${x0 + 18}" y="${y0 + 30}" fill="${LIME}" font-size="12" font-family="JetBrains Mono" letter-spacing=".06em">${esc(term.toUpperCase())}</text>
+          <text x="${x0 + 18}" y="${y0 + ch * 0.66}" style="font:400 ${Math.min(58, ch * 0.42)}px var(--board)" fill="#eef4ea">${esc(val)}</text>
+          <text x="${x0 + 18}" y="${y0 + ch - 16}" fill="#a2b8a8" font-size="12.5">${esc(ctx)}</text></svg>`;
       });
 
       Promise.all([APP.load("l6"), APP.load("l4")]).then(([d6, d4]) => {
         if (!alive) return;
         frames = clipFrames(d6);
         geo = d4.geo;
+        pcSurf = M.control(frames[0].pl, frames[0].ball, "pc", M.PC, 32, 21);
         bgM.redraw(); tM.redraw(); dM.redraw();
         if (RM) return;
-        let flipT = 0;
+        let flipT = 0, fiAcc = 0;
         const loop = (ts) => {
           if (!alive) return;
           const dt = Math.min(100, ts - (last || ts));
@@ -138,25 +138,20 @@
               fiAcc = 0;
               fi = (fi + 1) % frames.length;
               bgM.redraw();
-              if (fi % 2 === 0 || pcAt < 0) {
-                const f = frames[fi];
-                pcSurf = M.control(f.pl, f.ball, "pc", M.PC, 32, 21);
-                pcAt = fi;
-              }
+              if (fi % 2 === 0) { const f = frames[fi]; pcSurf = M.control(f.pl, f.ball, "pc", M.PC, 32, 21); }
               dM.redraw();
             }
             tM.redraw();
           }
           raf = requestAnimationFrame(loop);
         };
-        let fiAcc = 0;
         raf = requestAnimationFrame(loop);
       });
 
       return {
         destroy() { alive = false; cancelAnimationFrame(raf); bgM.ro.disconnect(); tM.ro.disconnect(); dM.ro.disconnect(); lM.ro.disconnect(); },
         update() {},
-        refresh() { /* progress arrived from the cloud: re-mount to show it */ },
+        refresh() {},
       };
     },
   };

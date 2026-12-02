@@ -20,8 +20,8 @@
 
   // ================================================================== L2 · your own progressive definition
   insert(1, {
-    id: "ws-prog", title: "Workshop: your own progressive pass", flow: 3,
-    brief: `<p><b>Your brief:</b> the head coach wants a "ball progression" leaderboard from the World Cup final, and asks what you mean by progressive. Every data provider answers differently, so <b>you</b> write the definition.</p><p>Tune the rules on the right. The pitch shows every completed pass and carry that qualifies: <b style="color:#c8ff2e">lime</b> counts under both your rule and footlab's default, <b style="color:#ffd23f">gold</b> only under yours, <b style="color:#ff8e66">coral</b> only under the default. The leaderboard shows how your choice changes who looks good.</p>`,
+    id: "ws-prog", title: "Your call: progressive passes", flow: 3,
+    brief: `<p>The coach wants a <mark>ball-progression leaderboard</mark>. You write the rule; the board shows who it favours.</p><div class="bpills"><span class="pl lime"><b>both</b>rules agree</span><span class="pl gold"><b>yours</b>only your rule</span><span class="pl away"><b>default</b>only footlab's</span></div>`,
     tasks: [
       { id: "strict", t: "Make it strict: require at least <b>40%</b> closer to goal" },
       { id: "leader", t: "Find settings where a <b>different player</b> tops the leaderboard (try both teams)" },
@@ -103,8 +103,8 @@
 
   // ================================================================== L3 · recruitment shortlist
   insert(2, {
-    id: "ws-list", title: "Workshop: build a recruitment shortlist", flow: 5,
-    brief: `<p><b>Your brief:</b> the sporting director wants five names for a role, by Friday. You decide what the role means in data.</p><p>Pick a position group, switch metrics on and weight them (×1 to ×3). Each player's score is the weighted average of their <b>percentiles within the position group</b>, among players above your minutes threshold. Click a name to put them on the radar next to your #1.</p><p>This is the same pipeline as <code>footlab.scouting</code>, on 788 players from five international tournaments.</p>`,
+    id: "ws-list", title: "Your shortlist", flow: 5,
+    brief: `<p>The sporting director wants <mark>five names by Friday</mark>. Pick the role, the metrics and the weights.</p><div class="bpills"><span class="pl"><b>788</b>players</span><span class="pl"><b>×1–×3</b>weights</span><span class="pl"><b>CSV</b>copy it out</span></div>`,
     tasks: [
       { id: "three", t: "Pick a position and switch on at least <b>three</b> metrics" },
       { id: "weight", t: "Give your most important metric weight <b>×3</b>" },
@@ -272,8 +272,8 @@
   }
 
   insert(3, {
-    id: "ws-xg", title: "Workshop: build your own xG model", flow: 2, data: ["shots"],
-    brief: `<p><b>Your brief:</b> build an xG model from scratch, validate it honestly, and see how close you get to StatsBomb's commercial model.</p><p>Choose features on the right and press <b>Train</b>. Your browser fits a logistic regression by gradient descent on <b>8,061 real shots</b> from 320 matches, five times, each time holding out a fifth of the <b>matches</b> (grouped cross-validation). Every score you see is out-of-fold: the model never saw those shots.</p><p>Then read the three views: the training curves, the calibration chart, and your model's xG map.</p>`,
+    id: "ws-xg", title: "Build your own xG", flow: 2, data: ["shots"],
+    brief: `<p>Pick features, press Train. Your browser fits <mark>8,061 real shots</mark>, tested on matches it never saw.</p><div class="bpills"><span class="pl"><b>8,061</b>shots</span><span class="pl"><b>5</b>folds by match</span><span class="pl away"><b>0.2438</b>StatsBomb to beat</span></div>`,
     tasks: [
       { id: "base", t: "Train a baseline with <b>distance + angle</b> only" },
       { id: "head", t: "Add <b>Header</b> and beat your baseline" },
@@ -377,13 +377,14 @@
       const stage = K.mount(a, (W, H) => {
         const m = { l: 48, r: 16, t: 34, b: 38 };
         if (view === "curve" || train) {
+          m.t = 58;
           const curves = train ? train.curves.concat(train.full ? [] : [train.fit.curve]) : cur ? cur.curves : [];
           const xs = K.scale(0, 150, m.l, W - m.r), ys = K.scale(0.24, 0.32, H - m.b, m.t);
           let g = K.axes(W, H, m, xs, ys, { xl: "gradient-descent iteration", yl: "training log loss", yt: [0.24, 0.26, 0.28, 0.3, 0.32], yf: (v) => v.toFixed(2) });
           g += `<line x1="${m.l}" x2="${W - m.r}" y1="${ys(S.sb.ll)}" y2="${ys(S.sb.ll)}" stroke="${CORAL}" stroke-dasharray="6 5"/><text x="${W - m.r}" y="${ys(S.sb.ll) + 15}" text-anchor="end" fill="${CORAL}" font-size="12">StatsBomb ${S.sb.ll.toFixed(4)} (out of sample)</text>`;
           curves.forEach((c, k) => { let p = ""; c.forEach((v, i) => { p += (p ? "L" : "M") + xs(i) + " " + ys(Math.max(0.24, Math.min(0.32, v))); }); g += `<path d="${p}" fill="none" stroke="${k === curves.length - 1 && train ? LIME : "rgba(200,255,46,.45)"}" stroke-width="2.5"/>`; });
           const head = train ? (train.full ? "final fit on all shots for the coefficients" : `fold ${train.k + 1} of 5 · iteration ${train.fit.it}`) : cur ? `run ${cur.k} · 5 folds trained` : "press Train to fit your first model";
-          g += `<text x="${m.l}" y="${m.t - 12}" style="font:900 ${W < 520 ? 15 : 22}px 'Big Shoulders Display'" fill="${LIME}">${esc(head.toUpperCase())}</text>`;
+          g += `<text x="${m.l}" y="22" style="font:900 ${W < 520 ? 15 : 22}px var(--disp)" fill="${LIME}">${esc(head.toUpperCase())}</text>`;
           return `<svg width="${W}" height="${H}">${g}</svg>`;
         }
         if (!cur) return "";
@@ -408,7 +409,7 @@
         if (view === "coef") {
           const items = cur.feats.map((f, j) => ({ n: f.n, w: cur.model.w[j] })).sort((x, y) => Math.abs(y.w) - Math.abs(x.w));
           const mx = Math.max(...items.map((i) => Math.abs(i.w)), 0.1), cx = W / 2 + 60, bw = (W / 2 - 80), rh = Math.min(34, (H - 60) / items.length);
-          let g = `<text x="12" y="22" style="font:900 ${W < 520 ? 16 : 22}px 'Big Shoulders Display'" fill="${LIME}">STANDARDISED COEFFICIENTS · RUN ${cur.k}</text><text x="12" y="40" fill="#a2b8a8" font-size="12">effect on log-odds of a goal per 1 standard deviation · lime raises xG, coral lowers it</text><line x1="${cx}" x2="${cx}" y1="50" y2="${56 + items.length * rh}" stroke="rgba(238,244,234,.3)"/>`;
+          let g = `<text x="12" y="22" style="font:900 ${W < 520 ? 16 : 22}px var(--disp)" fill="${LIME}">STANDARDISED COEFFICIENTS · RUN ${cur.k}</text><text x="12" y="40" fill="#a2b8a8" font-size="12">effect on log-odds of a goal per 1 standard deviation · lime raises xG, coral lowers it</text><line x1="${cx}" x2="${cx}" y1="50" y2="${56 + items.length * rh}" stroke="rgba(238,244,234,.3)"/>`;
           items.forEach((it, i) => { const y = 56 + i * rh, w = (Math.abs(it.w) / mx) * bw; g += `<text x="${cx - 10 - (it.w < 0 ? w : 0)}" y="${y + rh / 2 + 4}" text-anchor="end" fill="${CHALK}" font-size="13">${esc(it.n)}</text><rect x="${it.w < 0 ? cx - w : cx}" y="${y + 4}" width="${w}" height="${rh - 8}" rx="3" fill="${it.w >= 0 ? LIME : CORAL}"/><text x="${it.w < 0 ? cx + 6 : cx + w + 6}" y="${y + rh / 2 + 4}" fill="#a2b8a8" font-size="12" font-family="JetBrains Mono">${it.w >= 0 ? "+" : ""}${it.w.toFixed(2)}</text>`; });
           return `<svg width="${W}" height="${H}">${g}</svg>`;
         }

@@ -14,8 +14,8 @@
   };
 
   L4.steps.push({
-    id: "dist", title: "Distance is (almost) everything", flow: 0,
-    brief: `<p>Before any model, look at the data: the share of shots that became goals, by distance, across <b>16,596 non-penalty shots</b> from 664 matches.</p><p>A model is a smooth version of this curve plus context. The lime line is a logistic regression on distance and angle for a central, right-footed shot.</p>`,
+    id: "dist", title: "Where goals come from", flow: 0,
+    brief: `<p>Goal rate by distance across <mark>16,596 shots</mark>. A model is a smooth version of this curve.</p><div class="bpills"><span class="pl"><b>16.6k</b>shots</span><span class="pl"><b>664</b>matches</span></div>`,
     tasks: [{ id: "curve", t: "Toggle the model curve on" }, { id: "far", t: "Hover a bar beyond 20 yards: how rare are goals there?" }],
     code: `X = xg.build_features(shots)\nbins = pd.cut(X["distance"], np.arange(0, 42, 2))\nshots.groupby(bins)["goal"].agg(["mean", "size"])`,
     render(api) {
@@ -57,8 +57,8 @@
   });
 
   L4.steps.push({
-    id: "sim", title: "The shot simulator", flow: 2,
-    brief: `<p>Drag the ball anywhere in the attacking half. The xG comes from a <b>logistic regression</b> fitted on 16.6k real shots: <code>σ(β₀ + β₁·distance + β₂·angle + β₃·log(distance) + β₄·header)</code>.</p><p>The lime triangle is the <b>shooting cone</b>: the goal's opening as seen from the ball. Wider cone, higher xG.</p>`,
+    id: "sim", title: "Take the shot", flow: 2,
+    brief: `<p>Drag the ball. <mark>Wider shooting cone, higher xG.</mark></p><div class="bpills"><span class="pl"><b>σ(βx)</b>logistic</span><span class="pl"><b>16.6k</b>shots fitted</span></div>`,
     tasks: [{ id: "40", t: "Find a spot worth at least <b>0.40 xG</b>" }, { id: "head", t: "Make it a header: how much does xG drop?" }, { id: "surf", t: "Show the full xG surface" }],
     code: `m = xg.XGModel(kind="logit").fit(shots)\nm.model.coef_      # distance -0.119, angle 1.532, header -1.143, log_dist 0.503\n\nxg_value = m.predict(shot_row)`,
     render(api) {
@@ -84,7 +84,7 @@
           let g = `<polygon points="${bx},${by} ${l1},${l2} ${r1},${r2}" fill="rgba(200,255,46,.22)" stroke="${LIME}" stroke-width="1.5"/>`;
           g += `<circle cx="${bx}" cy="${by}" r="11" fill="#eef4ea" stroke="#06110b" stroke-width="2.5" class="grab"/><circle cx="${bx}" cy="${by}" r="4" fill="#06110b"/>`;
           const v = M.xgGeo(d.geo, ball.x, ball.y, head);
-          g += `<text x="${bx + 16}" y="${by - 10}" class="lbl" font-size="22" style="font-family:'Big Shoulders Display';font-weight:900" fill="${LIME}">${v.toFixed(2)} xG</text>`;
+          g += `<text x="${bx + 16}" y="${by - 10}" class="lbl" font-size="22" style="font-family:var(--disp);font-weight:900" fill="${LIME}">${v.toFixed(2)} xG</text>`;
           return g;
         },
       });
@@ -101,8 +101,8 @@
   });
 
   L4.steps.push({
-    id: "ff", title: "Add defenders and a keeper", flow: 1,
-    brief: `<p>Location alone misses the defence. StatsBomb's <b>freeze frame</b> gives every player's position at the moment of each shot, so we can add features: <b>defenders in the cone</b>, <b>keeper in the cone</b>, <b>keeper off the shot line</b>, <b>nearest defender</b>.</p><p>Drag the ball, the keeper (gold ring) and the defenders. Or load a real shot from the final to see its exact frame. This simplified logistic model scores 0.263 log loss; the full gradient-boosted model gets 0.257.</p>`,
+    id: "ff", title: "Bodies in the way", flow: 1,
+    brief: `<p>Freeze frames add <mark>the defence and the keeper</mark>. Drag them, or load a real shot.</p><div class="bpills"><span class="pl"><b>0.263</b>log loss, this model</span><span class="pl"><b>0.257</b>full GBM</span></div>`,
     tasks: [{ id: "cone", t: "Drag a defender into the shooting cone" }, { id: "gk", t: "Pull the keeper 3+ yards off the shot line" }, { id: "mbappe", t: "Load Mbappé's volley from the final" }],
     code: `ff = json.loads(shot["shot_freeze_frame"])\nopps = [p for p in ff if not p["teammate"]]\nn_def_cone = sum(point_in_triangle(p["x"], p["y"], sx, sy, 120, 36, 120, 44)\n                 for p in opps if not p["keeper"])\n\nmodel = xg.XGModel(kind="gbm")      # + 9 freeze-frame features\nmodel.fit(shots)`,
     render(api) {
@@ -154,8 +154,8 @@
   });
 
   L4.steps.push({
-    id: "val", title: "Validate like a pro", flow: 3,
-    brief: `<p>Shots from one match share a keeper, weather and game state. A <b>random split</b> puts some of a match's shots in training and some in testing, so the model "recognises" the match and looks better than it is. <b>Group the folds by match.</b></p><p>Then judge with proper scoring rules (<b>log loss</b>, Brier) and <b>calibration</b>: a 0.30 chance must go in about 30% of the time.</p>`,
+    id: "val", title: "Is the model any good?", flow: 3,
+    brief: `<p><mark>Split by match</mark>, not by shot, or the model cheats. Then check: 0.30 chances should go in 30% of the time.</p><div class="bpills"><span class="pl"><b>5</b>folds</span><span class="pl"><b>log loss</b>lower is better</span></div>`,
     tasks: [{ id: "rand", t: "Switch to a random split and spot the leak" }, { id: "fold", t: "Step through the five folds" }, { id: "cal", t: "Hide StatsBomb's line on the calibration chart, then compare" }],
     code: `from sklearn.model_selection import GroupKFold\n\noof = np.zeros(len(shots))\nfor train, test in GroupKFold(5).split(shots, groups=shots["match_id"]):\n    m = make_model().fit(shots.iloc[train])\n    oof[test] = m.predict(shots.iloc[test])\n\nxg.evaluate(shots["goal"], oof)        # log loss, brier, auc, ece`,
     render(api) {
@@ -200,7 +200,7 @@
           const pts = d.calibration[k].map((r) => [xs(Math.min(0.5, r.predicted)), ys(Math.min(0.5, r.observed))]);
           g += `<polyline points="${pts.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${col}" stroke-width="2.5"/>` + pts.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${col}"/>`).join("");
         }
-        g += `<text x="${m.l + 8}" y="${m.t + 4}" fill="${LIME}" font-size="12">footlab GBM</text>` + (showSB ? `<text x="${m.l + 8}" y="${m.t + 20}" fill="${CORAL}" font-size="12">StatsBomb</text>` : "");
+        g += `<text x="${W - m.r - 6}" y="${H - m.b - (showSB ? 26 : 10)}" text-anchor="end" fill="${LIME}" font-size="12">footlab GBM</text>` + (showSB ? `<text x="${W - m.r - 6}" y="${H - m.b - 10}" text-anchor="end" fill="${CORAL}" font-size="12">StatsBomb</text>` : "");
         return `<svg width="${W}" height="${H}">${g}</svg>`;
       });
       api.ctx({ comparison: d.comparison.map((r) => ({ model: r.model, log_loss: r.log_loss, auc: r.roc_auc })) });
@@ -208,8 +208,8 @@
   });
 
   L4.steps.push({
-    id: "shap", title: "Explain a single shot", flow: 4,
-    brief: `<p>A model you can't explain won't be trusted in a dressing room. <b>SHAP</b> splits each prediction into feature contributions (in log-odds): blue pushes xG up, coral pushes it down.</p><p>Pick a shot from the final. Two good models can disagree on one shot. xG is meant to be summed over many.</p>`,
+    id: "shap", title: "Why that xG?", flow: 4,
+    brief: `<p><mark>SHAP</mark> splits one shot's xG into what pushed it up and what dragged it down.</p><div class="bpills"><span class="pl home"><b>up</b>raises xG</span><span class="pl away"><b>down</b>lowers xG</span></div>`,
     tasks: [{ id: "two", t: "Open two different shots" }, { id: "volley", t: "Find which feature sank Mbappé's volley" }],
     code: `model = xg.XGModel(kind="gbm").fit(shots[shots.match_id != FINAL])\ncontrib = model.shap_values(shot_row)       # LightGBM TreeSHAP (pred_contrib=True)\ncontrib.drop(columns="base_value").T.sort_values(0)`,
     render(api) {
@@ -257,8 +257,8 @@
   });
 
   L4.steps.push({
-    id: "fin", title: "Skill or luck?", flow: 5,
-    brief: `<p>"8 goals from 3.2 xG, elite finisher!" Is it? Model goals as Poisson(θ × xG) with a prior on the finishing multiplier θ, and you get a <b>posterior</b> that shrinks small samples towards average.</p><p>In our data, a player's over-performance in one random half of his shots predicts the other half with correlation <b>≈ 0.01</b>: mostly noise. Play with sample size and prior to feel it.</p>`,
+    id: "fin", title: "Clinical or lucky?", flow: 5,
+    brief: `<p>8 goals from 3.2 xG: elite finisher? <mark>Shrink small samples</mark> towards average and see.</p><div class="bpills"><span class="pl"><b>0.01</b>split-half reliability</span><span class="pl"><b>1.17×</b>Rashford, shrunk</span></div>`,
     tasks: [{ id: "rash", t: "Load Marcus Rashford from the list" }, { id: "prior", t: "Loosen the prior to sd ≥ 0.30: what changes?" }, { id: "big", t: "Keep the ratio but grow the sample to 20+ xG" }],
     code: `# goals ~ Poisson(theta * xG),  theta ~ Gamma(a, b)\npost_mean = (a + goals) / (b + xG)\n\nfinishing.shrink(players, prior_sd=0.15)\nfinishing.split_half_reliability(shots)     # 0.01 in this data`,
     render(api) {
@@ -294,9 +294,9 @@
         area += `L${xs(post.hi)} ${ys(0)}Z`;
         g += `<path d="${area}" fill="rgba(200,255,46,.14)"/><path d="${pr}" fill="none" stroke="rgba(238,244,234,.35)" stroke-dasharray="5 4"/><path d="${p}" fill="none" stroke="${LIME}" stroke-width="3"/>`;
         const raw = s.g / s.x;
-        g += `<line x1="${xs(Math.min(3, raw))}" x2="${xs(Math.min(3, raw))}" y1="${m.t}" y2="${H - m.b}" stroke="${CORAL}" stroke-width="2"/><text x="${xs(Math.min(3, raw)) - 6}" y="${m.t + 12}" text-anchor="end" class="lbl" fill="${CORAL}">raw ${raw.toFixed(2)}×</text>`;
+        g += `<line x1="${xs(Math.min(3, raw))}" x2="${xs(Math.min(3, raw))}" y1="${m.t}" y2="${H - m.b}" stroke="${CORAL}" stroke-width="2"/><text x="${xs(Math.min(3, raw)) - 6}" y="${m.t + 32}" text-anchor="end" class="lbl" fill="${CORAL}">raw ${raw.toFixed(2)}×</text>`;
         g += `<line x1="${xs(d.league_mean)}" x2="${xs(d.league_mean)}" y1="${m.t}" y2="${H - m.b}" stroke="rgba(238,244,234,.4)"/><text x="${xs(d.league_mean) + 4}" y="${H - m.b - 6}" class="lbl">average</text>`;
-        g += `<text x="${W - m.r}" y="${m.t + 12}" text-anchor="end" fill="#a2b8a8" font-size="11.5">dashed = prior · lime = posterior · band = 90%</text>`;
+        g += `<text x="${W - m.r}" y="${m.t + 10}" text-anchor="end" fill="#a2b8a8" font-size="11.5">${W < 520 ? "-- prior · — posterior" : "dashed = prior · lime = posterior · band = 90%"}</text>`;
         return `<svg width="${W}" height="${H}">${g}</svg>`;
       });
       function upd() {
@@ -322,7 +322,7 @@
 
   // ================================================================== LEVEL 5 · xT and VAEP
   const L5 = {
-    id: "l5", name: "Valuing actions: xT & VAEP", short: "Value", tag: "1.36M actions", data: ["l5"],
+    id: "l5", name: "Valuing every action", short: "Value", tag: "1.36M actions", data: ["l5"],
     flow: ["Moves", "Zones", "Transitions", "Iterate", "xT", "Actions", "VAEP"],
     steps: [],
   };
@@ -341,8 +341,8 @@
   const xtColor = (v) => limeRamp(Math.sqrt(v / 0.26));
 
   L5.steps.push({
-    id: "zones", title: "Where do moves go?", flow: 2,
-    brief: `<p>Expected Threat cuts the pitch into a <b>16 × 12 grid</b>. From ~1M open-play actions we learn, for every zone: how often teams <b>shoot</b> there (s), how often those shots score (g), how often they <b>move</b> the ball (m), and <b>where successful moves go</b> (T).</p><p>Click a zone to see its moves. Arrow width = probability.</p>`,
+    id: "zones", title: "Where the ball goes next", flow: 2,
+    brief: `<p>The pitch as a <mark>16 × 12 grid</mark>. For each zone: how often teams shoot, score and move it on.</p><div class="bpills"><span class="pl"><b>192</b>zones</span><span class="pl"><b>~1M</b>actions</span></div>`,
     tasks: [{ id: "box", t: "Click a zone inside the penalty box" }, { id: "own", t: "Click a zone in your own half" }],
     code: `xt = ExpectedThreat(nx=16, ny=12).fit(events)\nxt.shot_prob     # s(z)\nxt.goal_prob     # g(z)\nxt.move_prob     # m(z)\nxt.transition    # T[z, z'] = successful moves z->z' / all moves from z`,
     render(api) {
@@ -388,8 +388,8 @@
   });
 
   L5.steps.push({
-    id: "iter", title: "Value iteration", flow: 3,
-    brief: `<p>Now solve <code>xT(z) = s·g + m·Σ T(z→z′)·xT(z′)</code> by starting from zero and substituting repeatedly. Each iteration lets threat flow <b>one more pass</b> back from where shots happen.</p><p>This runs live in your browser on the real matrices: watch the edge of the box light up, then midfield.</p>`,
+    id: "iter", title: "Threat flows back from goal", flow: 3,
+    brief: `<p>Start at zero, repeat the sum. Each round <mark>threat travels one pass further back</mark>.</p><div class="bpills"><span class="pl"><b>46</b>rounds to settle</span></div>`,
     tasks: [{ id: "one", t: "Set iteration 1: only shooting counts" }, { id: "conv", t: "Play until it converges" }],
     code: `xt = np.zeros(n_zones)\nfor it in range(100):\n    new = s * g + m * (T @ xt)\n    if np.abs(new - xt).max() < 1e-6:\n        break\n    xt = new        # converges in ~46 iterations`,
     render(api) {
@@ -415,8 +415,8 @@
   });
 
   L5.steps.push({
-    id: "rate", title: "Rate a pass with xT", flow: 4,
-    brief: `<p>A successful pass or carry earns <b>xT(end) − xT(start)</b>: how much more dangerous possession became. Drag the pass. Sideways passes in midfield are worth almost nothing; a ball into the six-yard box is worth a lot; a back-pass costs value.</p><p>Below the pitch: Argentina's real counter for Di María's goal, rated the same way.</p>`,
+    id: "rate", title: "Rate a pass", flow: 4,
+    brief: `<p>A pass is worth <mark>xT(end) − xT(start)</mark>. Into the six-yard box: big. Sideways in midfield: nothing.</p><div class="bpills"><span class="pl"><b>0.26</b>six-yard box</span><span class="pl"><b>≈0</b>sideways</span></div>`,
     tasks: [{ id: "big", t: "Make a pass worth more than <b>+0.10</b> xT" }, { id: "neg", t: "Make a pass that <b>loses</b> threat" }],
     code: `ev["xt_added"] = xt.value(ev.end_x, ev.end_y) - xt.value(ev.x, ev.y)\nplayer_xt90 = ev.groupby("player_id")["xt_added"].sum() / minutes * 90`,
     render(api) {
@@ -448,8 +448,8 @@
   });
 
   L5.steps.push({
-    id: "vaep", title: "VAEP: a goal, action by action", flow: 6,
-    brief: `<p><b>VAEP</b> values every on-ball action by how it changes two probabilities, estimated by gradient-boosted models trained on 1.36M actions: <b>P(score)</b> and <b>P(concede)</b> in the next 10 actions.</p><p>Step through Argentina's 36th-minute counter. Watch P(score) climb from 0.5% to 25% at Mac Allister's final ball, then the shot.</p>`,
+    id: "vaep", title: "One goal, every touch valued", flow: 6,
+    brief: `<p><mark>P(score) − P(concede)</mark> before and after every action. Watch it climb on the final ball.</p><div class="bpills"><span class="pl"><b>0.5%</b>start</span><span class="pl"><b>25%</b>final ball</span><span class="pl"><b>97%</b>after the shot</span></div>`,
     tasks: [{ id: "all", t: "Step through every action to the goal" }, { id: "best", t: "Click the action that added the most value" }],
     code: `actions = vaep.to_actions(events)            # SPADL-style actions\nX, y = vaep.features(actions), vaep.labels(actions)\nprobs = vaep.fit_predict(X, y, groups=actions.match_id)\nvalues = vaep.value(actions, probs)          # offensive + defensive`,
     render(api) {
@@ -514,8 +514,8 @@
   });
 
   L5.steps.push({
-    id: "board", title: "Leaderboards & blind spots", flow: 6,
-    brief: `<p>Sum VAEP per player per 90 and you get a ranking of on-ball contribution. Premier League 2015/16: <b>Payet, Mahrez, Agüero, De Bruyne, Tadić</b>. Sensible.</p><p>Now the pro skill: <b>read it critically</b>. Why is a goalkeeper 8th? Click him. Then switch to tournaments and ask what 400 minutes can tell you.</p>`,
+    id: "board", title: "Who tops the table, and why", flow: 6,
+    brief: `<p>Payet, Mahrez, Agüero lead 2015/16. <mark>So why is a keeper 8th?</mark> Click him.</p><div class="bpills"><span class="pl"><b>1.36M</b>actions</span><span class="pl"><b>per 90</b>ranking</span></div>`,
     tasks: [{ id: "kasper", t: "Click Kasper Schmeichel and read why he ranks so high" }, { id: "tour", t: "Switch to the tournament leaderboard" }],
     code: `ratings = actions.groupby("player_id")[["offensive_value", "defensive_value",\n                                        "vaep_value"]].sum()\nratings = ratings.join(minutes).query("minutes >= 1800")\nratings["vaep90"] = ratings.vaep_value / ratings.minutes * 90`,
     render(api) {
@@ -595,19 +595,21 @@
         if (pts.length > 1) g += `<polyline points="${pts.join(" ")}" fill="none" stroke="${p.home ? BLUE : CORAL}" stroke-opacity=".45" stroke-width="2"/>`;
       }
     }
+    const fits = K.labeler();
+    if (opt.labels) for (const p of fr.pl) { const [x, y] = P.map(p.x, p.y); fits(x, y + 6, "xxx", 11); }
     for (const p of fr.pl) {
       const [x, y] = P.map(p.x, p.y);
       if (opt.vel && p.vx != null) { const [x2, y2] = P.map(p.x + p.vx, p.y + p.vy); g += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${p.home ? "#7cc0f5" : "#ff8e66"}" stroke-width="2.2" marker-end="url(#ah)"/>`; }
       g += `<circle cx="${x}" cy="${y}" r="${opt.sel === p.id ? 10 : 7.5}" fill="${p.home ? BLUE : CORAL}" stroke="${opt.sel === p.id ? LIME : p.gk ? "#ffd23f" : "#06110b"}" stroke-width="${opt.sel === p.id || p.gk ? 3 : 1.5}" class="${opt.grab ? "grab" : ""}"/>`;
-      if (opt.labels) g += `<text x="${x}" y="${y - 11}" text-anchor="middle" font-size="10" class="lbl">${esc(p.id.split("_")[1])}</text>`;
+      if (opt.labels && (opt.sel === p.id || fits(x, y - 11, p.id.split("_")[1], 10))) g += `<text x="${x}" y="${y - 11}" text-anchor="middle" font-size="10" class="lbl">${esc(p.id.split("_")[1])}</text>`;
     }
     if (fr.ball.x != null) { const [bx, by] = P.map(fr.ball.x, fr.ball.y); g += `<circle cx="${bx}" cy="${by}" r="5" fill="#eef4ea" stroke="#06110b" stroke-width="2"/>`; }
     return g;
   };
 
   L6.steps.push({
-    id: "watch", title: "Watch the data move", flow: 0,
-    brief: `<p>Event data sees ~3,500 moments a match. <b>Tracking data</b> sees every player and the ball <b>25 times a second</b>: about 140,000 frames. This clip is the 15 seconds before the home side's first goal in Metrica's sample game 2.</p><p>footlab already did the boring-but-critical part: metres on a 106 × 68 pitch, and the <b>home team always attacking right</b> (teams swap ends at half-time).</p>`,
+    id: "watch", title: "22 players, 25 times a second", flow: 0,
+    brief: `<p>Tracking sees <mark>everyone, all the time</mark>: the 15 seconds before a goal.</p><div class="bpills"><span class="pl"><b>25</b>fps</span><span class="pl"><b>106×68</b>metres</span><span class="pl"><b>140k</b>frames a match</span></div>`,
     tasks: [{ id: "play", t: "Play the clip" }, { id: "vel", t: "Turn on velocity arrows (1 second ahead)" }, { id: "trail", t: "Turn on trails to see the runs" }],
     code: `tr = metrica.tracking(2)          # 141,156 frames x 56 columns\ntr.loc[12180, ["Home_10_x", "Home_10_y", "ball_x", "ball_y"]]\n\n# home always attacks towards x = 106 (footlab flips the halves)`,
     render(api) {
@@ -637,8 +639,8 @@
   });
 
   L6.steps.push({
-    id: "speed", title: "Speed, sprints, distance", flow: 3,
-    brief: `<p>Velocity = change in position ÷ time, smoothed with a <b>Savitzky–Golay</b> filter so tracking noise doesn't become fake sprints. From speed come the physical metrics coaches and sports scientists use: <b>distance</b>, <b>high-speed running</b> (&gt;5.5 m/s), <b>sprints</b> (&gt;7 m/s for 1 s+).</p><p>Click a player on the pitch to see their speed through the clip, and their full-match numbers.</p>`,
+    id: "speed", title: "Who's running hardest?", flow: 3,
+    brief: `<p>Smooth the positions, get speed. Then <mark>high-speed running and sprints</mark>.</p><div class="bpills"><span class="pl"><b>5.5 m/s</b>HSR</span><span class="pl"><b>7 m/s</b>sprint</span></div>`,
     tasks: [{ id: "pick", t: "Click a player on the pitch" }, { id: "fast", t: "Find the player who hits sprint speed in this clip" }],
     code: `tv = kinematics.add_velocities(tr)        # Savitzky-Golay, window 7\nphys = kinematics.physical_summary(tv)\n# distance_km, hsr_m (>5.5 m/s), sprint_m (>7 m/s), sprints, top_speed_kmh`,
     render(api) {
@@ -691,7 +693,7 @@
   };
   L6.steps.push({
     id: "pc", title: "Who owns the space?", flow: 4,
-    brief: `<p>Three models of space, each smarter than the last:</p><p><b>Voronoi</b>: the nearest player owns each spot. <b>Time-to-intercept</b>: whoever can <i>arrive</i> first, given a reaction time and their current velocity. <b>Pitch control</b> (Spearman 2018): arrival is uncertain and control builds over time, giving a <b>probability</b>.</p><p>Drag any player. Everything recomputes live, ~1,500 locations at once.</p>`,
+    brief: `<p>Nearest player, first to arrive, then <mark>pitch control</mark>: a probability for every spot. Drag anyone.</p><div class="bpills"><span class="pl"><b>1,500</b>spots, live</span><span class="pl"><b>0.7 s</b>reaction</span></div>`,
     tasks: [{ id: "pcmode", t: "Switch to pitch control" }, { id: "drag", t: "Drag a defender and watch the space change" }, { id: "react", t: "Change the reaction time" }],
     code: `def pitch_control(frame, attacking, params):\n    tti = reaction_time + dist(target, pos + vel * reaction_time) / max_speed\n    # integrate: dP/dt = (1 - P_att - P_def) * P(arrived by t) * lambda\n    ...\n\nP, xs, ys = pitch_control.pitch_control(frame, "Home")`,
     render(api) {
@@ -735,8 +737,8 @@
   });
 
   L6.steps.push({
-    id: "space", title: "Value the space", flow: 5,
-    brief: `<p>Not all space is equal: owning your own corner flag is worthless; owning the six-yard box is gold. Multiply <b>pitch control</b> by your Level 5 <b>xT surface</b> and you get the expected threat of the space the attackers own: an EPV-style idea built from your own models.</p><p>The timeline is computed frame by frame across the clip. Scrub it and find where the value peaks.</p>`,
+    id: "space", title: "Space that matters", flow: 5,
+    brief: `<p>Pitch control × xT = <mark>dangerous space you own</mark>. Find where it peaks.</p><div class="bpills"><span class="pl"><b>PC × xT</b>EPV-style</span></div>`,
     tasks: [{ id: "assist", t: "Scrub to the assist (the cross)" }, { id: "peak", t: "Find the frame where valuable space peaks" }],
     code: `value = xt.resample(nx, ny, flip_y=True)      # xT on the tracking grid\nP, xs, ys = pitch_control.pitch_control(frame, "Home")\nspace_value = (P * value).sum() / P.size`,
     render(api) {
@@ -821,13 +823,13 @@
 
   // ================================================================== LEVEL 7 · frontier
   const L7 = {
-    id: "l7", name: "Frontier & product", short: "Frontier", tag: "AI + scale", data: ["l7", "l3"],
+    id: "l7", name: "The cutting edge", short: "Frontier", tag: "AI + scale", data: ["l7", "l3"],
     flow: ["Style features", "Cluster", "Brief", "Claude", "Verify", "Scale"],
     steps: [],
   };
   L7.steps.push({
-    id: "styles", title: "A team-style taxonomy", flow: 1,
-    brief: `<p>Ten style features per team per tournament (possession, PPDA, field tilt, defensive height, directness, pass length, crossing, counters, set-piece reliance, high turnovers) → <b>z-scores</b> → <b>k-means</b> → a 2-D <b>PCA</b> map. All computed live.</p><p>Choose <i>k</i> honestly: silhouette scores are low (≈0.2) because styles blend. Present clusters as <b>archetypes</b>, not boxes.</p>`,
+    id: "styles", title: "Sort teams by style", flow: 1,
+    brief: `<p>10 style features → <mark>k-means</mark> → a 2-D map. Styles blend, so call them archetypes, not boxes.</p><div class="bpills"><span class="pl"><b>120</b>teams</span><span class="pl"><b>10</b>features</span><span class="pl"><b>≈0.2</b>silhouette</span></div>`,
     tasks: [{ id: "k", t: "Try three different values of k" }, { id: "cl", t: "Select a cluster and read its members" }],
     code: `Z = StandardScaler().fit_transform(style[features])\nkm = KMeans(n_clusters=k, n_init=20).fit(Z)\nsilhouette_score(Z, km.labels_)        # 0.21 (k=2), 0.20 (k=3), 0.16 (k=4)\nxy = PCA(n_components=2).fit_transform(Z)`,
     render(api) {
@@ -889,8 +891,8 @@
   });
 
   L7.steps.push({
-    id: "llm", title: "Grounded AI scouting reports", flow: 3, liveCode: true,
-    brief: `<p>Where AI genuinely helps an analyst: turning numbers into a first draft a coach will read. Where it doesn't: inventing facts. So the pattern is <b>grounded generation</b>:</p><p>verified numbers → a strict JSON <b>brief</b> → Claude drafts → an automatic <b>number check</b> → the analyst signs off.</p><p>This uses your own Claude account, from inside the page.</p>`,
+    id: "llm", title: "AI scouting reports, fact-checked", flow: 3, liveCode: true,
+    brief: `<p>Claude writes from <mark>verified numbers only</mark>, then a check flags any number it made up.</p><div class="bpills"><span class="pl"><b>JSON</b>brief in</span><span class="pl"><b>✓</b>number check</span></div>`,
     tasks: [{ id: "brief", t: "Load a player and read their brief" }, { id: "gen", t: "Generate a report with Claude" }, { id: "check", t: "Read the number check: are all cited numbers in the brief?" }],
     code: "",
     render(api) {
@@ -966,8 +968,8 @@
     ["AI-native", "An analyst copilot over the warehouse with evals; grounded reports; video tagging.", "Scale of video and text outgrows people.", "Your day job, applied to football"],
   ];
   L7.steps.push({
-    id: "scale", title: "Scale it: seven stages", flow: 5,
-    brief: `<p>The rule: <b>only scale what gets used</b>. Each stage has a trigger, the pain that tells you it's time. Stages 0–2 are already built in this lab.</p><p>Click through the stages. The last two are where your AI programme background is an unfair advantage: evals, governance, cost control.</p>`,
+    id: "scale", title: "From hobby to club setup", flow: 5,
+    brief: `<p><mark>Only scale what gets used.</mark> Each stage has a trigger.</p><div class="bpills"><span class="pl"><b>7</b>stages</span><span class="pl"><b>0–2</b>done here</span></div>`,
     tasks: [{ id: "three", t: "Open three stages" }, { id: "ai", t: "Open the AI-native stage" }],
     code: `raw (JSON, CSV, video)\n  └─ staging        flatten_events, frames_360, lineups        [stg_*]\n      └─ intermediate  actions (SPADL), possessions, minutes   [int_*]\n          └─ marts      team_match, player_season, shots_xg     [fct_*, dim_*]\n              └─ consumers  notebooks, Streamlit, Tableau, LLM copilot`,
     codeTitle: "Stage 3 layout · dbt-style",
@@ -1008,8 +1010,8 @@
     ["Corners with 360 data", "Delivery zones, runs and first-contact probability from freeze frames, inspired by TacticAI.", "Levels 4 + 6 · 4 weekends"],
   ];
   L7.steps.push({
-    id: "cap", title: "Pick your capstone", flow: 5,
-    brief: `<p>The real level-up check: someone who has never met you reads your public write-up and asks to talk.</p><p>Pick one project. Each is portfolio-grade, builds on levels you've done, and is sized for a few weekends. Publish it with code, one chart, one claim and one caveat.</p>`,
+    id: "cap", title: "Pick your final project", flow: 5,
+    brief: `<p>The test: <mark>a stranger reads it and wants to talk</mark>. One chart, one claim, one caveat.</p><div class="bpills"><span class="pl"><b>1</b>chart</span><span class="pl"><b>1</b>claim</span><span class="pl"><b>1</b>caveat</span></div>`,
     tasks: [{ id: "pick", t: "Pick a capstone project" }],
     code: `# the publishing checklist\n# 1. one question, stated in the title\n# 2. one chart that answers it\n# 3. one caveat (sample size, definitions, provider)\n# 4. code + data credit: "Data: StatsBomb Open Data"`,
     render(api) {

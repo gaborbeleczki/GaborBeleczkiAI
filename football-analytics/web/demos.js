@@ -11,6 +11,8 @@
   const label = (P, x, y, t, ex = "") => { const [a, b] = P.map(x, y); return `<text x="${a}" y="${b}" class="lbl" ${ex}>${esc(t)}</text>`; };
   const DEFS = `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>`;
   const pitchSvg = (W, H, kind, view, body, under = () => "", pad = 8) => { const P = K.projector(W, H, kind, view, pad); return svg(W, H, DEFS + K.pitchMarkup(P) + under(P) + body(P)); };
+  /** Same pitch with a caption band underneath, so captions never sit on the drawing. */
+  const pitchC = (W, H, kind, view, body, under = () => "", band = 62) => { const P = K.projector(W, H - band, kind, view, 8); return svg(W, H, DEFS + K.pitchMarkup(P) + under(P) + body(P)); };
 
   // ---------------------------------------------------------------- shared data helpers
   const ev1 = (D) => {
@@ -61,15 +63,15 @@
 
   // ================================================================ 1 · the final replayed
   DEMOS.push({
-    id: "final", kicker: "Event data · World Cup 2022", title: "The final, replayed in data", train: "l1-5", data: ["l1"],
-    blurb: "4,407 events become a match you can watch: every pass, every shot, the xG race and the scoreboard, minute by minute.",
+    id: "final", kicker: "World Cup final 2022", title: "The final, in data", train: "l1-5", data: ["l1"],
+    blurb: "==4,407 events== played back as a match: passes, shots and the xG race.",
     scenes: [
-      { t: "Kick-off: every touch is an event", d: "Each arrow is one completed or failed pass, drawn from the passer's position to the target. France are mirrored so both teams attack their real goal.", dur: 7000, c: [0, 22] },
-      { t: "23' · Messi's penalty: 0.78 xG", d: "Penalties carry about 0.78 expected goals each. Watch Argentina's blue line jump.", dur: 4000, c: [22, 24] },
-      { t: "36' · Di María finishes a counter", d: "A 0.30 xG chance from a five-pass counter-attack. Argentina lead 2–0 and have created far more.", dur: 5000, c: [24, 37] },
-      { t: "80' · Mbappé: two goals in 97 seconds", d: "A penalty (0.78) and a volley (0.10). France's line was flat for 70 minutes, then it jumps twice.", dur: 7000, c: [37, 82] },
-      { t: "108'–118' · Messi, then Mbappé's hat-trick", d: "Extra time: 3–3. Final xG Argentina 2.76, France 2.27, but non-penalty xG 1.97 vs 0.71.", dur: 8000, c: [82, 124.2] },
-      { t: "The shape behind it: Argentina's pass network", d: "Average positions and pass links until the first substitution, built pass by pass. Enzo Fernández is the hub; De Paul and Messi own the right side.", dur: 7000, c: [0, 63.85], net: true },
+      { t: "Kick-off", d: "Every arrow is a pass. France flipped so ==both attack their real goal==.", dur: 7000, c: [0, 22] },
+      { t: "23' · Messi's penalty", d: "A penalty is worth ==0.78 xG==. Argentina's line jumps.", dur: 4000, c: [22, 24] },
+      { t: "36' · Di María on the counter", d: "A ==0.30 xG== chance. 2–0, and Argentina are well on top.", dur: 5000, c: [24, 37] },
+      { t: "80' · Mbappé, twice in 97 seconds", d: "Penalty (0.78) and volley (0.10). ==France's line finally moves.==", dur: 7000, c: [37, 82] },
+      { t: "Extra time · 3–3", d: "xG 2.76 v 2.27, but non-penalty ==1.97 v 0.71==.", dur: 8000, c: [82, 124.2] },
+      { t: "Argentina's passing shape", d: "Up to the first sub. ==Enzo Fernández== is the hub.", dur: 7000, c: [0, 63.85], net: true },
     ],
     built: { pipeline: ["fetch_json events/3869685.json", "flatten_events → 4,407 × 110", "France mirrored: x → 120 − x", "cumsum of shot xG per team", "pass_network until first sub"], code: `ev = sb.events(3869685)\nshots = ev[(ev.type == "Shot") & (ev.period <= 4)]\nrace = shots.groupby("team")["shot_statsbomb_xg"].cumsum()\nnodes, edges = metrics.pass_network(ev, "Argentina")` },
     results: [["Final score", "3–3 (4–2 pens)"], ["Argentina xG", "2.76 (1.97 np)"], ["France xG", "2.27 (0.71 np)"], ["Shots", "20 vs 10"], ["Pass completion", "81% vs 76%"]],
@@ -117,7 +119,7 @@
           const [x, y] = s.team ? [120 - s.x, 80 - s.y] : [s.x, s.y];
           const fresh = clock - s.min < 1.5;
           g += dot(P, x, y, 4 + Math.sqrt(s.xg) * 13, s.team ? CORAL : BLUE, `fill-opacity="${s.out === "Goal" ? 0.95 : 0.5}" stroke="${s.out === "Goal" ? GOLD : "#06110b"}" stroke-width="2.5"`);
-          if (fresh) g += dot(P, x, y, 18, "none", `stroke="${LIME}" stroke-width="2"`) + label(P, x - 3, y - 4.5, `${D.l1.players[s.p]?.n || ""} · ${s.xg.toFixed(2)} xG`, `fill="${LIME}"`);
+          if (fresh) g += dot(P, x, y, 18, "none", `stroke="${LIME}" stroke-width="2"`) + label(P, x > 96 ? x + 3 : x - 3, y - 4.5, `${D.l1.players[s.p]?.n || ""} · ${s.xg.toFixed(2)} xG`, `fill="${LIME}"${x > 96 ? ' text-anchor="end"' : ""}`);
         }
         return g;
       }));
@@ -125,11 +127,13 @@
         const m = { l: 34, r: 40, t: 18, b: 26 }, END = 124.2;
         const xs = K.scale(0, END, m.l, W - m.r), ys = K.scale(0, 3, H - m.b, m.t);
         let g = K.axes(W, H, m, xs, ys, { xt: [0, 45, 90, 120], xf: (v) => v + "'", yl: "cumulative xG" });
+        const ends = [0, 1].map((tm) => ys(shots.filter((s) => s.team === tm && s.min <= clock).reduce((a, s) => a + s.xg, 0)));
+        if (Math.abs(ends[0] - ends[1]) < 14) { const mid = (ends[0] + ends[1]) / 2, up = ends[0] <= ends[1] ? 0 : 1; ends[up] = mid - 7; ends[1 - up] = mid + 7; }
         for (const tm of [0, 1]) {
           let cum = 0, d = `M${xs(0)} ${ys(0)}`;
           for (const s of shots.filter((s) => s.team === tm && s.min <= clock)) { d += ` H${xs(s.min)} V${ys(cum + s.xg)}`; cum += s.xg; }
           d += ` H${xs(Math.min(clock, END))}`;
-          g += `<path d="${d}" fill="none" stroke="${tm ? CORAL : BLUE}" stroke-width="3"/><text x="${xs(Math.min(clock, END)) + 5}" y="${ys(cum) + 4}" class="lbl">${cum.toFixed(2)}</text>`;
+          g += `<path d="${d}" fill="none" stroke="${tm ? CORAL : BLUE}" stroke-width="3"/><text x="${xs(Math.min(clock, END)) + 5}" y="${ends[tm] + 4}" class="lbl" fill="${tm ? "#ff8e66" : "#7cc0f5"}">${cum.toFixed(2)}</text>`;
         }
         return svg(W, H, g);
       });
@@ -149,14 +153,14 @@
 
   // ================================================================ 2 · expected goals
   DEMOS.push({
-    id: "xg", kicker: "Modelling · 16.6k shots", title: "Expected goals, from scratch", train: "l4-2", data: ["shots", "l4"],
-    blurb: "From a cloud of 8,000 real shots to a calibrated model that reads the defence, benchmarked against StatsBomb's commercial xG.",
+    id: "xg", kicker: "16.6k shots", title: "Expected goals, from scratch", train: "l4-2", data: ["shots", "l4"],
+    blurb: "From ==8,061 real shots== to a model that sees the defence, checked against StatsBomb.",
     scenes: [
-      { t: "8,061 real shots, one dot each", d: "A match-complete sample from 320 matches. Lime dots are goals (9.4%). Notice how few goals come from outside the box.", dur: 6500 },
-      { t: "Model 1 · distance and angle", d: "A logistic regression turns location into probability. The surface is the model's xG for a right-footed open-play shot.", dur: 6000 },
-      { t: "The defence changes everything", d: "Mbappé's volley: location alone says 0.11. With the freeze frame, defenders in the cone and the keeper's position, our model says 0.04; StatsBomb says 0.10.", dur: 7000 },
-      { t: "Is it any good? Out-of-fold, grouped by match", d: "Log loss for each model (lower is better) and calibration: when the model says 0.2, about 20% go in.", dur: 7500 },
-      { t: "What the model learned", d: "Mean absolute SHAP contribution. Keeper and defender positions (lime) are features event-only models can't see.", dur: 6500 },
+      { t: "8,061 shots", d: "Lime = goal (==9.4%==). Hardly any from outside the box.", dur: 6500 },
+      { t: "Model 1 · distance and angle", d: "Location becomes ==a probability==.", dur: 6000 },
+      { t: "Add the defence", d: "Mbappé's volley: 0.11 on location, ==0.04 with the freeze frame==. StatsBomb: 0.10.", dur: 7000 },
+      { t: "Is it any good?", d: "Lower log loss wins. ==0.2 chances should score 20%== of the time.", dur: 7500 },
+      { t: "What the model learned", d: "==Keeper and defender positions== (lime) matter most.", dur: 6500 },
     ],
     built: { pipeline: ["shot_table: 16,779 shots + key passes", "build_features: geometry, context, freeze frame", "logistic → LightGBM", "GroupKFold(5) by match", "calibration + TreeSHAP"], code: `X = xg.build_features(shots)           # 40 features incl. freeze frame\noof = xg.cross_val_predict(shots, lambda: xg.XGModel(kind="gbm"))\nxg.evaluate(shots.goal, oof)            # log loss 0.2567, AUC 0.789` },
     results: [["Distance + angle", "0.2730 log loss"], ["+ context (GBM)", "0.2631"], ["+ freeze frame (GBM)", "0.2567"], ["StatsBomb xG", "0.2525"], ["Calibration (ECE)", "0.007"]],
@@ -173,7 +177,7 @@
       const m = K.mount(box, (W, H) => {
         if (sc <= 1) {
           const n = sc === 0 ? Math.floor(S.length * ease(p)) : S.length;
-          return pitchSvg(W, H, "sb", "vhalf", (P) => {
+          return pitchC(W, H, "sb", "vhalf", (P) => {
             let g = "";
             for (let i = 0; i < n; i++) {
               const s = S[i];
@@ -181,7 +185,7 @@
               const col = sc === 1 ? limeA(M.xgGeo(d4.geo, s.x, s.y, s.head) * 2.2) : s.goal ? LIME : "rgba(238,244,234,.3)";
               g += dot(P, s.x, s.y, s.goal ? 2.6 : 1.7, col);
             }
-            g += `<text x="${W - 14}" y="${H - 16}" text-anchor="end" style="font:900 40px 'Big Shoulders Display'" fill="${CHALK}">${n.toLocaleString()} shots</text>`;
+            g += `<text x="${W - 14}" y="${H - 14}" text-anchor="end" style="font:400 42px var(--board)" fill="${CHALK}">${n.toLocaleString()} shots</text>`;
             return g;
           }, (P) => {
             if (sc !== 1) return "";
@@ -200,12 +204,12 @@
           const ffV = M.xgFF(d4.ff, vol.x, vol.y, false, M.ffFeatures(vol.x, vol.y, opps));
           const shown = p < 0.5 ? geoV : p < 0.75 ? ffV : vol.gbm_xg;
           const lab = p < 0.5 ? "location only" : p < 0.75 ? "+ defenders & keeper (logistic)" : "full GBM (StatsBomb: 0.10)";
-          return pitchSvg(W, H, "sb", "vhalf", (P) => {
+          return pitchC(W, H, "sb", "vhalf", (P) => {
             const [bx, by] = P.map(vol.x, vol.y), [l1, l2] = P.map(120, 36), [r1, r2] = P.map(120, 44);
             let g = `<polygon points="${bx},${by} ${l1},${l2} ${r1},${r2}" fill="rgba(200,255,46,.18)" stroke="${LIME}"/>`;
             vol.frame.slice(0, show).forEach((f) => { g += dot(P, f.x, f.y, 9, f.tm ? "rgba(124,192,245,.65)" : f.gk ? GOLD : CORAL, 'stroke="#06110b" stroke-width="1.5"'); });
             g += `<circle cx="${bx}" cy="${by}" r="10" fill="${CHALK}" stroke="#06110b" stroke-width="2.5"/>`;
-            g += `<text x="18" y="${H - 54}" style="font:900 64px 'Big Shoulders Display'" fill="${LIME}">${shown.toFixed(2)} xG</text><text x="20" y="${H - 26}" fill="#a2b8a8" font-size="14">${esc(lab)}</text>`;
+            g += `<text x="16" y="${H - 14}" style="font:400 46px var(--board)" fill="${LIME}">${shown.toFixed(2)} xG</text><text x="${Math.min(200, W * 0.42)}" y="${H - 22}" fill="#a2b8a8" font-size="14">${esc(lab)}</text>`;
             return g;
           });
         }
@@ -213,13 +217,13 @@
           const comp = d4.comparison;
           const hw = W * 0.48, m2 = { l: 44, r: 16, t: 30, b: 34 };
           let g = `<text x="0" y="16" fill="#a2b8a8" font-size="12" font-family="JetBrains Mono">OUT-OF-FOLD LOG LOSS (lower is better)</text>`;
-          const bh = Math.min(46, (H - 60) / comp.length - 10);
+          const bh = Math.min(30, (H - 60) / comp.length - 30);
           comp.forEach((r, i) => {
-            const w = (hw - 150) * ((0.29 - r.log_loss) / 0.045) * ease(Math.min(1, p * 1.5));
-            const y = 34 + i * (bh + 12);
-            g += `<text x="0" y="${y + bh / 2 + 4}" fill="${i === 2 ? LIME : CHALK}" font-size="12.5">${esc(r.model.replace(/^\d /, "").slice(0, 26))}</text>`;
-            g += `<rect x="150" y="${y}" width="${Math.max(2, w)}" height="${bh}" rx="5" fill="${i === 2 ? LIME : i === 3 ? CORAL : "rgba(238,244,234,.35)"}"/>`;
-            g += `<text x="${158 + Math.max(2, w)}" y="${y + bh / 2 + 5}" class="lbl">${r.log_loss.toFixed(4)}</text>`;
+            const w = (hw - 70) * ((0.29 - r.log_loss) / 0.045) * ease(Math.min(1, p * 1.5));
+            const y = 50 + i * (bh + 30);
+            g += `<text x="0" y="${y - 7}" fill="${i === 2 ? LIME : CHALK}" font-size="12.5">${esc(r.model.replace(/^\d /, ""))}</text>`;
+            g += `<rect x="0" y="${y}" width="${Math.max(2, w)}" height="${bh}" rx="5" fill="${i === 2 ? LIME : i === 3 ? CORAL : "rgba(238,244,234,.35)"}"/>`;
+            g += `<text x="${8 + Math.max(2, w)}" y="${y + bh / 2 + 5}" class="lbl">${r.log_loss.toFixed(4)}</text>`;
           });
           const ox = W * 0.54, cw = W - ox - 10;
           const xs = K.scale(0, 0.5, ox + m2.l, ox + cw - m2.r), ys = K.scale(0, 0.5, H - m2.b, m2.t);
@@ -256,13 +260,13 @@
 
   // ================================================================ 3 · expected threat
   DEMOS.push({
-    id: "xt", kicker: "Possession value · ~1M actions", title: "Expected Threat, solved live", train: "l5-2", data: ["l5"],
-    blurb: "Watch a Markov chain learn how dangerous every zone of the pitch is, then use it to rate Argentina's counter-attack pass by pass.",
+    id: "xt", kicker: "~1M actions", title: "Expected Threat, solved live", train: "l5-2", data: ["l5"],
+    blurb: "How ==dangerous every zone== is, then Argentina's counter rated pass by pass.",
     scenes: [
-      { t: "192 zones: where do teams shoot?", d: "The grid shows s(z), the share of actions in each zone that are shots. Shooting only really happens near goal.", dur: 5000 },
-      { t: "Value iteration: threat flows backwards", d: "xT = s·g + m·Σ T·xT, solved by substitution. Each iteration lets value flow one more pass back from where goals happen. 46 iterations to converge.", dur: 10000 },
-      { t: "Where moves from midfield go", d: "The transition matrix T: successful moves from one central zone, arrow width = probability.", dur: 6000 },
-      { t: "Rating a real counter-attack", d: "Each successful pass or carry earns xT(end) − xT(start). Mac Allister's final ball into the box is worth the most.", dur: 8000 },
+      { t: "Where teams shoot", d: "Shots only really happen ==near goal==.", dur: 5000 },
+      { t: "Threat flows back", d: "Each round, value moves ==one pass further back==. 46 rounds.", dur: 10000 },
+      { t: "Where midfield moves go", d: "Arrow width = ==probability==.", dur: 6000 },
+      { t: "Rating the counter", d: "xT(end) − xT(start). ==Mac Allister's ball== is worth the most.", dur: 8000 },
     ],
     built: { pipeline: ["model_actions: open-play passes, carries, shots", "zone counts on a 16 × 12 grid", "s, g, m and T (192 × 192)", "value iteration to 1e-6", "xT added per action"], code: `xt = ExpectedThreat(nx=16, ny=12).fit(events)\nfor it in range(100):\n    new = s * g + m * (T @ xt)\nev["xt_added"] = xt.rate(ev)` },
     results: [["Iterations", "46"], ["Max xT (six-yard box)", "0.255"], ["Own box", "0.004"], ["Top xT/90, PL 15/16", "Payet 0.51"]],
@@ -273,9 +277,9 @@
       const box = h("div", { style: { position: "absolute", inset: "10px" } });
       stage.append(box);
       const seq = d.sequence.filter((a) => a.xt != null);
-      const m = K.mount(box, (W, H) => pitchSvg(W, H, "sb", "full", (P) => {
+      const m = K.mount(box, (W, H) => pitchC(W, H, "sb", "full", (P) => {
         let g = "";
-        if (sc === 1) g += `<text x="16" y="${H - 18}" style="font:900 48px 'Big Shoulders Display'" fill="${LIME}">iteration ${it}</text>`;
+        if (sc === 1) g += `<text x="16" y="${H - 14}" style="font:400 42px var(--board)" fill="${LIME}">iteration ${it}</text>`;
         if (sc === 2) {
           const from = X.zone(66, 33), cw = 120 / d.nx, ch = 80 / d.ny;
           const sx = (from % d.nx) * cw + cw / 2, sy = Math.floor(from / d.nx) * ch + ch / 2;
@@ -320,13 +324,13 @@
 
   // ================================================================ 4 · VAEP
   DEMOS.push({
-    id: "vaep", kicker: "Action values · 1.36M actions", title: "VAEP: valuing every action", train: "l5-4", data: ["l5"],
-    blurb: "Two gradient-boosted models estimate P(score) and P(concede) after every action. Watch them value a goal, then a whole Premier League season.",
+    id: "vaep", kicker: "1.36M actions", title: "VAEP: every touch valued", train: "l5-4", data: ["l5"],
+    blurb: "P(score) and P(concede) after ==every action==: one goal, then a whole season.",
     scenes: [
-      { t: "Argentina's 36th-minute counter", d: "Eight actions from Molina's pass to Di María's finish. The bars show P(score within 10 actions) after each one: 0.5% → 25% → goal.", dur: 9000 },
-      { t: "Each action's value", d: "VAEP = ΔP(score) − ΔP(concede). Álvarez's pass and Mac Allister's ball into the box carry the move.", dur: 5500 },
-      { t: "Scaled up: Premier League 2015/16", d: "Summed per player per 90 (min. 1,800'). Payet, Mahrez, Agüero, De Bruyne, Tadić lead. Blue = offensive, coral = defensive.", dur: 6500 },
-      { t: "Read it critically", d: "Schmeichel 8th? Goal kicks after missed shots look like 'danger removed', so VAEP credits the keeper. A blind spot of the method, not a scouting tip.", dur: 6500 },
+      { t: "The 36th-minute counter", d: "P(score): ==0.5% → 25% → goal==.", dur: 9000 },
+      { t: "Each action's value", d: "==Álvarez and Mac Allister== carry the move.", dur: 5500 },
+      { t: "Premier League 2015/16", d: "==Payet, Mahrez, Agüero== lead. Blue attack, coral defence.", dur: 6500 },
+      { t: "Why is the keeper 8th?", d: "Goal kicks look like 'danger removed'. ==A blind spot==, not a scouting tip.", dur: 6500 },
     ],
     built: { pipeline: ["to_actions: SPADL-style", "labels: scores/concedes in next 10", "features: last 3 actions, mirrored", "LightGBM × 2, GroupKFold(3)", "value = ΔP(score) − ΔP(concede)"], code: `a = vaep.to_actions(events)\nX, y = vaep.features(a), vaep.labels(a)\nprobs = vaep.fit_predict(X, y, a.match_id)\nvalues = vaep.value(a, probs)` },
     results: [["Actions", "1,360,540"], ["P(score) AUC", "0.815"], ["Predicted vs actual", "14,262 vs 14,302"], ["Top VAEP/90", "Payet 0.42"]],
@@ -375,13 +379,13 @@
 
   // ================================================================ 5 · pitch control in motion
   DEMOS.push({
-    id: "pc", kicker: "Tracking · 25 fps", title: "Pitch control in motion", train: "l6-3", data: ["l6"],
-    blurb: "Fifteen seconds before a goal, with space ownership recomputed on every frame: Voronoi, then Spearman's physics-based model, then valued with xT.",
+    id: "pc", kicker: "Tracking · 25 fps", title: "Space, frame by frame", train: "l6-3", data: ["l6"],
+    blurb: "15 seconds before a goal, with ==space ownership== recalculated every frame.",
     scenes: [
-      { t: "Voronoi: the nearest player owns the space", d: "Simple and fast, but it ignores momentum: a player sprinting away still 'owns' the space behind him.", dur: 6000, a: 0, b: 0.4 },
-      { t: "Spearman pitch control", d: "Arrival times from position, velocity, a 0.7 s reaction and 5 m/s top speed, with uncertainty. Blue = home control probability, coral = away.", dur: 7000, a: 0.4, b: 0.78 },
-      { t: "Value the space: control × xT", d: "Weighting owned space by how dangerous it is. The line shows the attackers' valuable space over time: it spikes as the cross is played.", dur: 8000, a: 0, b: 1, val: true },
-      { t: "The assist, in slow motion", d: "Two seconds around the cross. Watch the lime pocket open in the box as the run arrives.", dur: 7000, slow: true, val: true },
+      { t: "Voronoi", d: "Nearest player owns it. ==Ignores momentum.==", dur: 6000, a: 0, b: 0.4 },
+      { t: "Pitch control", d: "Arrival times with ==reaction and top speed==. Blue home, coral away.", dur: 7000, a: 0.4, b: 0.78 },
+      { t: "Space × threat", d: "Valuable space ==spikes on the cross==.", dur: 8000, a: 0, b: 1, val: true },
+      { t: "The assist, slowed down", d: "Watch the ==pocket open== in the box.", dur: 7000, slow: true, val: true },
     ],
     built: { pipeline: ["tracking(2): metres, home attacks →", "Savitzky–Golay velocities", "time-to-intercept per player", "integrate control rates (per cell)", "× xT resampled to the grid"], code: `tv = kinematics.add_velocities(metrica.tracking(2))\nP, xs, ys = pitch_control.pitch_control(frame, "Home")\nvalue = xt.resample(len(xs), len(ys), flip_y=True)\npitch_control.space_value(P, value)` },
     results: [["Frames in clip", "182 (12.5 fps)"], ["Compute per frame", "~5–10 ms"], ["Reaction time", "0.7 s"], ["Max speed", "5 m/s"]],
@@ -429,13 +433,13 @@
 
   // ================================================================ 6 · physical
   DEMOS.push({
-    id: "physical", kicker: "Tracking · sports science", title: "Physical output, measured", train: "l6-2", data: ["l6"],
-    blurb: "Speeds from smoothed tracking data: live trails coloured by speed, who's sprinting right now, and the full-match distance and sprint tables.",
+    id: "physical", kicker: "Tracking · sports science", title: "Who ran the most?", train: "l6-2", data: ["l6"],
+    blurb: "Speed from tracking: ==trails, sprints and full-match distance==.",
     scenes: [
-      { t: "Trails coloured by speed", d: "The last 1.2 seconds of every player's path. Brighter lime = faster. Above 7 m/s (25 km/h) is a sprint.", dur: 8000 },
-      { t: "Who's moving fastest, right now", d: "Live speed of the ten quickest players in each frame, from Savitzky–Golay-smoothed velocities.", dur: 7000 },
-      { t: "Full match: distance covered", d: "Outfield players 9–12 km, keepers ~3.5 km. Blue = home, coral = away.", dur: 6000 },
-      { t: "Sprints", d: "Runs above 7 m/s lasting at least a second. The wide players and forwards dominate.", dur: 5000 },
+      { t: "Trails by speed", d: "Brighter = faster. ==7 m/s and up is a sprint==.", dur: 8000 },
+      { t: "Fastest right now", d: "Top ten speeds, ==frame by frame==.", dur: 7000 },
+      { t: "Full-match distance", d: "Outfielders ==9–12 km==, keepers about 3.5 km.", dur: 6000 },
+      { t: "Sprints", d: "==Wide players and forwards== dominate.", dur: 5000 },
     ],
     built: { pipeline: ["positions (25 fps, metres)", "differences / dt", "Savitzky–Golay, cap 12 m/s", "speed zones: HSR > 5.5, sprint > 7 m/s", "per-player summary"], code: `tv = kinematics.add_velocities(tr, window=7, polyorder=1)\nphys = kinematics.physical_summary(tv)\nphys.sort_values("distance_km", ascending=False)` },
     results: [["Top distance", "~11.9 km"], ["HSR threshold", "5.5 m/s"], ["Sprint threshold", "7 m/s ≥ 1 s"], ["Keeper distance", "~3.6 km"]],
@@ -493,12 +497,12 @@
 
   // ================================================================ 7 · scouting engine
   DEMOS.push({
-    id: "scout", kicker: "Recruitment · 5 tournaments", title: "The scouting engine", train: "l3-5", data: ["l3"],
-    blurb: "Percentile radars and cosine similarity across 788 players: from Lamine Yamal's profile to a shortlist of stylistic matches in seconds.",
+    id: "scout", kicker: "788 players · 5 tournaments", title: "Find the next Yamal", train: "l3-5", data: ["l3"],
+    blurb: "A percentile radar, then ==players who play like him==.",
     scenes: [
-      { t: "Lamine Yamal: percentile profile", d: "Eight winger metrics, each ranked against the 100 wingers with 270+ minutes. 98th percentile for expected assists, 99th for key passes.", dur: 5500 },
-      { t: "Search: who plays like him?", d: "Z-score every metric within the position group, then compare profile vectors by cosine similarity.", dur: 9500 },
-      { t: "The shortlist", d: "Similar style is not equal quality. The shortlist is where the video work starts, not where it ends.", dur: 5000 },
+      { t: "Lamine Yamal", d: "==98th percentile== for xA, 99th for key passes, among 100 wingers.", dur: 5500 },
+      { t: "Who plays like him?", d: "Z-scores, then ==cosine similarity==.", dur: 9500 },
+      { t: "The shortlist", d: "Similar style isn't the same level. ==Now watch the video.==", dur: 5000 },
     ],
     built: { pipeline: ["player_table: per 90, min 270'", "percentiles within position", "StandardScaler z-scores", "PCA (90% variance)", "cosine similarity ranking"], code: `pct = table.groupby("position_group")[metrics].rank(pct=True) * 100\nsims = scouting.similar_players(table, yamal_id, n=8)` },
     results: [["Players", "788"], ["Wingers (270'+)", "100"], ["Closest to Yamal", "Grealish 0.98"], ["Method", "z-score → cosine"]],
@@ -528,11 +532,11 @@
     const d = D.l3, mets = d.role_metrics[A.pos] || d.role_metrics.CM, pool = l3players(D).filter((x) => x.pos === A.pos);
     const pct = (p) => mets.map((m) => M.pctRank(pool.map((x) => x[m]), p[m]));
     const va = pct(A), vb = B ? pct(B) : null;
-    const cx = W / 2, cy = H / 2 + (mini ? 0 : 10), R = Math.min(W, H) / 2 - (mini ? 14 : 64), n = mets.length;
+    const cx = W / 2, cy = H / 2 + (mini ? 0 : 8), R = mini ? Math.min(W, H) / 2 - 14 : Math.max(30, Math.min(W / 2 - 100, (H / 2 - 34) / 1.12)), n = mets.length;
     const pt = (i, v) => { const a = -Math.PI / 2 + (i / n) * 2 * Math.PI; return [cx + Math.cos(a) * R * v / 100, cy + Math.sin(a) * R * v / 100]; };
     let g = "";
     for (const r of [25, 50, 75, 100]) g += `<polygon points="${mets.map((_, i) => pt(i, r).join(",")).join(" ")}" fill="none" stroke="rgba(238,244,234,${r === 100 ? 0.25 : 0.09})"/>`;
-    if (!mini) mets.forEach((m, i) => { const [lx, ly] = pt(i, 122); g += `<text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="#a2b8a8" font-size="12">${esc(d.metric_labels[m] || m)}</text>`; });
+    if (!mini) mets.forEach((m, i) => { const [lx, ly] = pt(i, 112); const anc = lx < cx - 8 ? "end" : lx > cx + 8 ? "start" : "middle"; const dy = ly < cy - R * 0.9 ? -2 : ly > cy + R * 0.9 ? 13 : 4; g += `<text x="${lx}" y="${ly + dy}" text-anchor="${anc}" fill="#a2b8a8" font-size="12">${esc(d.metric_labels[m] || m)}</text>`; });
     g += `<polygon points="${va.map((v, i) => pt(i, v * (B ? 1 : t)).join(",")).join(" ")}" fill="${LIME}" fill-opacity=".16" stroke="${LIME}" stroke-width="2.5"/>`;
     if (vb) g += `<polygon points="${vb.map((v, i) => pt(i, v * t).join(",")).join(" ")}" fill="${CORAL}" fill-opacity=".14" stroke="${CORAL}" stroke-width="2.5"/>`;
     if (!mini) g += `<text x="10" y="22" fill="${LIME}" font-size="14" font-weight="700">${esc(A.name)}</text>` + (caption ? `<text x="10" y="42" fill="${CORAL}" font-size="14" font-weight="700">${esc(caption)}</text>` : "");
@@ -541,13 +545,13 @@
 
   // ================================================================ 8 · team styles
   DEMOS.push({
-    id: "styles", kicker: "Unsupervised learning · 120 teams", title: "Team styles, discovered", train: "l7-1", data: ["l7"],
-    blurb: "Ten style features per team per tournament, projected with PCA and clustered with k-means: watch the archetypes emerge iteration by iteration.",
+    id: "styles", kicker: "120 teams", title: "How teams play", train: "l7-1", data: ["l7"],
+    blurb: "Ten style features, ==k-means==, and the archetypes appear.",
     scenes: [
-      { t: "120 teams, 10 style features each", d: "Possession, PPDA, field tilt, defensive height, directness, pass length, crossing, counters, set pieces, high turnovers. Each dot is one team at one tournament.", dur: 4500 },
-      { t: "PCA: squash 10 features into 2 axes", d: "The first two principal components keep the most variance. Similar teams land close together.", dur: 5000 },
-      { t: "k-means finds 3 archetypes", d: "Centroids (rings) start at random teams; every iteration reassigns teams and moves the centroids, until nothing changes.", dur: 8000 },
-      { t: "Meet the archetypes", d: "Possession and territory; deep block and passive press; direct and cross-heavy. Low silhouette (≈0.2): styles blend, so treat these as archetypes, not boxes.", dur: 7500 },
+      { t: "120 teams", d: "Each dot is ==one team at one tournament==.", dur: 4500 },
+      { t: "Squash to 2-D", d: "PCA keeps ==the most variation==.", dur: 5000 },
+      { t: "k-means at work", d: "Rings move until ==nothing changes==.", dur: 8000 },
+      { t: "Three archetypes", d: "==Possession, deep block, direct.== Styles blend (silhouette ≈ 0.2).", dur: 7500 },
     ],
     built: { pipeline: ["team_style_table: 10 features", "StandardScaler", "PCA → 2 components", "k-means (k=3, k-means++)", "describe centroids"], code: `Z = StandardScaler().fit_transform(style[features])\nkm = KMeans(n_clusters=3, n_init=20).fit(Z)\nxy = PCA(n_components=2).fit_transform(Z)` },
     results: [["Teams", "120"], ["Silhouette k=2", "0.210"], ["Silhouette k=3", "0.202"], ["Silhouette k=4", "0.164"]],
@@ -573,8 +577,8 @@
           if (sc === 3 && lab === Math.min(2, Math.floor(p * 3)) && ["Spain", "Germany", "Argentina", "France", "Morocco", "England", "Japan", "Portugal", "Uruguay", "Italy"].includes(r.team)) g += `<text x="${px + 8}" y="${py + 4}" class="lbl">${esc(r.team)} ${esc(S.tag[r.comp])}</text>`;
         });
         if (sc === 2) hist[step].centers.forEach((c, k) => { const [x, y] = S.proj(c); g += `<circle cx="${sx(x)}" cy="${sy(y)}" r="16" fill="none" stroke="${[BLUE, CORAL, AQUA][k]}" stroke-width="3"/><circle cx="${sx(x)}" cy="${sy(y)}" r="3" fill="${CHALK}"/>`; });
-        if (sc === 2) g += `<text x="12" y="${H - 14}" style="font:900 40px 'Big Shoulders Display'" fill="${LIME}">iteration ${step + 1}</text>`;
-        if (sc === 3) { const k = Math.min(2, Math.floor(p * 3)); g += `<text x="12" y="${H - 14}" style="font:900 34px 'Big Shoulders Display'" fill="${[BLUE, CORAL, AQUA][k]}">${esc(S.describe(k))}</text>`; }
+        if (sc === 2) g += `<text x="12" y="${H - 14}" style="font:900 40px var(--disp)" fill="${LIME}">iteration ${step + 1}</text>`;
+        if (sc === 3) { const k = Math.min(2, Math.floor(p * 3)); g += `<text x="12" y="${H - 14}" style="font:900 34px var(--disp)" fill="${[BLUE, CORAL, AQUA][k]}">${esc(S.describe(k))}</text>`; }
         return svg(W, H, g);
       });
       return { scene(i) { sc = i; p = 0; m.redraw(); }, tick(dt, s, pp) { p = pp; m.redraw(); }, state: () => ({ scene: sc }), destroy() { m.ro.disconnect(); } };
@@ -619,13 +623,13 @@
 
   // ================================================================ 9 · finishing
   DEMOS.push({
-    id: "finishing", kicker: "Statistics · Bayesian shrinkage", title: "Skill or luck? Finishing", train: "l4-6", data: ["l4"],
-    blurb: "The 12 'best finishers' by goals ÷ xG, then the same players after Bayesian shrinkage, and why more shots means more certainty.",
+    id: "finishing", kicker: "Bayesian shrinkage", title: "Clinical or lucky?", train: "l4-6", data: ["l4"],
+    blurb: "The 12 'best finishers', then the same names ==after shrinkage==.",
     scenes: [
-      { t: "The 12 'best finishers' (raw goals ÷ xG)", d: "Rashford 2.5×, Grimaldo 1.9×, Shaqiri 1.9×… Most from fewer than 80 shots.", dur: 5000 },
-      { t: "Shrink towards the average", d: "Goals ~ Poisson(θ × xG), θ ~ Gamma (sd 0.15). The posterior pulls small samples hard towards the league average; the bars are 90% intervals.", dur: 6500 },
-      { t: "Rashford's posterior, shot by shot", d: "Start from the prior (dashed) and add his 8 goals from 3.2 xG: the curve moves right, but only a little.", dur: 6500 },
-      { t: "Same ratio, ten times the shots", d: "Keep 2.5× but grow the sample to 30 xG: the posterior tightens and moves much closer to the raw ratio. Sample size is everything.", dur: 6500 },
+      { t: "Best finishers, raw", d: "Rashford ==2.5×==, Grimaldo 1.9×. Most from under 80 shots.", dur: 5000 },
+      { t: "Shrink to the average", d: "Small samples get ==pulled hard== towards the mean.", dur: 6500 },
+      { t: "Rashford, shot by shot", d: "8 from 3.2 xG moves the curve ==only a little==.", dur: 6500 },
+      { t: "Same ratio, 10× the shots", d: "Now the posterior ==believes it==. Sample size is everything.", dur: 6500 },
     ],
     built: { pipeline: ["goals and xG per player", "Gamma prior (mean, sd)", "posterior Gamma(a + G, b + xG)", "90% credible interval", "split-half reliability"], code: `shr = finishing.shrink(players, prior_sd=0.15)\nfinishing.split_half_reliability(shots)    # 0.01` },
     results: [["League goals/xG", "1.08"], ["Split-half reliability", "0.01"], ["Rashford raw → shrunk", "2.51× → 1.17×"], ["Prior sd", "0.15"]],
@@ -658,7 +662,7 @@
         for (let x = 0.02; x <= 3; x += 0.01) { pp += (pp ? "L" : "M") + xs(x) + " " + ys(Math.min(ymax, M.gammaPdf(x, post.a, post.b))); pr += (pr ? "L" : "M") + xs(x) + " " + ys(Math.min(ymax, M.gammaPdf(x, post.a0, post.b0))); }
         g += `<path d="${pr}" fill="none" stroke="rgba(238,244,234,.35)" stroke-dasharray="5 4"/><path d="${pp}" fill="none" stroke="${LIME}" stroke-width="3"/>`;
         g += `<line x1="${xs(2.5)}" x2="${xs(2.5)}" y1="${mm.t}" y2="${H - mm.b}" stroke="${CORAL}" stroke-width="2"/><text x="${xs(2.5) + 5}" y="${mm.t + 12}" fill="${CORAL}" font-size="12">raw 2.5×</text>`;
-        g += `<text x="${W - 16}" y="${mm.t + 14}" text-anchor="end" style="font:900 30px 'Big Shoulders Display'" fill="${LIME}">${G.toFixed(0)} goals / ${X.toFixed(1)} xG → ${post.mean.toFixed(2)}×</text><text x="${W - 16}" y="${mm.t + 36}" text-anchor="end" fill="#a2b8a8" font-size="13">90% interval ${post.lo.toFixed(2)}–${post.hi.toFixed(2)}</text>`;
+        g += `<text x="${W - 16}" y="${mm.t + 14}" text-anchor="end" style="font:900 30px var(--disp)" fill="${LIME}">${G.toFixed(0)} goals / ${X.toFixed(1)} xG → ${post.mean.toFixed(2)}×</text><text x="${W - 16}" y="${mm.t + 36}" text-anchor="end" fill="#a2b8a8" font-size="13">90% interval ${post.lo.toFixed(2)}–${post.hi.toFixed(2)}</text>`;
         return svg(W, H, g);
       });
       return { scene(i) { sc = i; p = 0; m.redraw(); }, tick(dt, s, pp) { p = pp; m.redraw(); }, state: () => ({ scene: sc }), destroy() { m.ro.disconnect(); } };
@@ -668,6 +672,8 @@
   // ---------------------------------------------------------------- mode: gallery + player
   window.DEMO_LIST = DEMOS;
   window.DH = { ev1, clip, shotsRows, l3players, styleModel, pitchSvg, trackMarks, surfRects, pcCol, xtOnTrack, grid, radarSvg, svg, dot, arrow, label, DEFS, ease, lerp, limeA };
+  const mk = (s) => esc(s).replace(/==(.+?)==/g, "<mark>$1</mark>");
+  const plain = (s) => String(s).replace(/==/g, "");
   window.DEMO = {
     mount(el, APP, sub) {
       let player = null;
@@ -680,16 +686,16 @@
       };
       const gallery = async () => {
         el.innerHTML = "";
-        const head = h("div", { class: "subhead" }, h("h1", {}, "Demo"), h("span", { class: "hint" }, "Nine finished solutions, narrated and animated on real data. Pick one; each takes about 25 seconds."));
+        const head = h("div", { class: "subhead" }, h("h1", {}, "Highlights"), h("span", { class: "pl" }, h("b", {}, "9"), "finished models"), h("span", { class: "pl" }, h("b", {}, "~25 s"), "each"));
         const g = h("div", { class: "gallery" });
         el.append(head, g);
-        APP.setCoach(() => ({ where: "the Demo gallery", about: "A gallery of animated demos: " + DEMOS.map((d) => d.title).join("; "), state: {} }));
+        APP.setCoach(() => ({ where: "the Highlights gallery", about: "A gallery of animated finished models: " + DEMOS.map((d) => d.title).join("; "), state: {} }));
         const need = [...new Set(DEMOS.flatMap((d) => d.data))];
         await Promise.all(need.map(APP.load));
         for (const d of DEMOS) {
           const vis = h("div", { class: "dv" });
           const seen = APP.isMarked("demo_" + d.id);
-          const card = h("button", { type: "button", class: "dcard" }, vis, h("div", { class: "db" }, h("div", { class: "dk" }, d.kicker), h("h3", {}, d.title), h("p", {}, d.blurb), h("div", { class: "seen" + (seen ? " ok" : "") }, seen ? "✓ watched" : `▶ ${d.scenes.length} scenes`)));
+          const card = h("button", { type: "button", class: "dcard" }, vis, h("div", { class: "db" }, h("div", { class: "dkr" }, h("span", { class: "tag" }, d.kicker), h("span", { class: "seen" + (seen ? " ok" : "") }, seen ? "✓ watched" : `▶ ${d.scenes.length}`)), h("h3", {}, d.title), h("p", { html: mk(d.blurb) })));
           card.onclick = () => APP.nav("demo-" + d.id);
           g.append(card);
           const mm = K.mount(vis, (W, H) => { try { return d.thumb(W, H, APP.DATA); } catch (e) { return ""; } });
@@ -703,7 +709,7 @@
 
   async function play(el, APP, d) {
     const wrap = h("div", { class: "player" });
-    const head = h("div", { class: "subhead" }, K.btn("← All demos", () => APP.nav("demo")), h("h1", {}, d.title), h("span", { class: "hint" }, d.kicker));
+    const head = h("div", { class: "subhead" }, K.btn("← Highlights", () => APP.nav("demo")), h("h1", {}, d.title), h("span", { class: "tag" }, d.kicker));
     el.append(head, wrap);
     const capS = h("span", { class: "sc" }), capT = h("span", { class: "ct" }), capD = h("span", { class: "cs" });
     const pv = h("div", { class: "pv" });
@@ -721,7 +727,7 @@
     const playBtn = K.btn(playing ? "❚❚" : "▶", () => { playing = !playing; playBtn.textContent = playing ? "❚❚" : "▶"; if (playing && si === d.scenes.length - 1 && t >= d.scenes[si].dur) { enter(0); } });
     const restart = K.btn("↺", () => { enter(0); playing = true; playBtn.textContent = "❚❚"; });
     const spd = K.btn("1×", () => { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; spd.textContent = speed + "×"; });
-    const chips = d.scenes.map((s, i) => { const b = h("button", { type: "button", class: "scn", title: s.t }, h("i"), h("span", {}, `${i + 1} · ${s.t}`)); b.onclick = () => { enter(i); }; return b; });
+    const chips = d.scenes.map((s, i) => { const b = h("button", { type: "button", class: "scn", title: s.t, "aria-label": `Scene ${i + 1}: ${s.t}` }, h("i"), h("span", {}, String(i + 1))); b.onclick = () => { enter(i); }; return b; });
     pc.append(playBtn, restart, spd, ...chips);
     // side panel
     let tab = "see";
@@ -729,31 +735,27 @@
     side.append(tabs, body);
     const paintSide = () => {
       tabs.innerHTML = "";
-      for (const [k, tt] of [["see", "What you see"], ["built", "How it's built"], ["res", "Results"]]) {
+      for (const [k, tt] of [["see", "The reel"], ["built", "Under the hood"]]) {
         const b = h("button", { type: "button", class: tab === k ? "on" : "" }, tt);
         b.onclick = () => { tab = k; paintSide(); };
         tabs.append(b);
       }
       body.innerHTML = "";
       if (tab === "see") {
-        body.append(h("div", { class: "kick" }, d.kicker.toUpperCase()), h("h2", {}, d.title), h("p", { class: "brief" }, d.blurb));
+        body.append(h("p", { class: "def", html: mk(d.blurb) }), h("div", { class: "stats" }, ...d.results.map(([l, v]) => { const m = String(v).match(/^(.*?)\s*\((.*)\)$/); const main = m ? m[1] : String(v), extra = m ? " · " + m[2] : ""; return h("div", { class: "stat" }, h("b", { class: main.length > 11 ? "xs" : main.length > 7 ? "sm" : "" }, main), h("span", {}, l + extra)); })));
         const mv = h("div", { class: "moves" }, h("h3", {}, "Scenes"));
-        d.scenes.forEach((s, i) => { const r = h("div", { class: "mv" + (i < si ? " ok" : i === si ? " next" : ""), style: { cursor: "pointer" } }, h("span", { class: "ck" }, i < si ? "✓" : String(i + 1)), h("span", {}, h("b", {}, s.t), h("br"), h("span", { class: "hint" }, s.d))); r.onclick = () => enter(i); mv.append(r); });
+        d.scenes.forEach((s, i) => { const r = h("div", { class: "mv" + (i < si ? " ok" : i === si ? " next" : ""), style: { cursor: "pointer" } }, h("span", { class: "ck" }, i < si ? "✓" : String(i + 1)), h("span", {}, s.t)); r.onclick = () => enter(i); mv.append(r); });
         body.append(mv);
       } else if (tab === "built") {
         const mv = h("div", { class: "moves", style: { marginTop: 0, borderTop: 0, paddingTop: 0 } }, h("h3", {}, "Pipeline"));
         d.built.pipeline.forEach((s, i) => mv.append(h("div", { class: "mv" }, h("span", { class: "ck", style: { background: "transparent", color: "#c8ff2e", borderColor: "#c8ff2e" } }, String(i + 1)), h("span", {}, s))));
         body.append(mv, h("h3", { style: { font: "800 16px var(--disp)", textTransform: "uppercase", color: "#a2b8a8", margin: "14px 0 8px" } }, "Key code"), h("pre", { class: "code", html: K.code(d.built.code) }));
-      } else {
-        const t2 = h("div");
-        body.append(h("h3", { style: { font: "800 16px var(--disp)", textTransform: "uppercase", color: "#a2b8a8", margin: "0 0 8px" } }, "Real numbers"), t2);
-        K.table(t2, [{ k: 0, t: "Metric" }, { k: 1, t: "Value", num: true }], d.results);
       }
-      body.append(h("div", { style: { marginTop: "16px" } }, K.btn("Try it yourself in Training →", () => APP.nav(d.train), "go")));
+      body.append(h("div", { style: { marginTop: "16px" } }, K.btn("Try the drill →", () => APP.nav(d.train), "go")));
     };
     const paintCap = () => {
       const s = d.scenes[si];
-      capS.textContent = `${si + 1}/${d.scenes.length}`; capT.textContent = s.t; capD.textContent = s.d;
+      capS.textContent = `${si + 1}/${d.scenes.length}`; capT.textContent = s.t; capD.innerHTML = mk(s.d);
       chips.forEach((c, i) => { c.classList.toggle("on", i === si); c.firstChild.style.width = (i < si ? 100 : i === si ? Math.min(100, (t / s.dur) * 100) : 0) + "%"; });
     };
     function enter(i) {
@@ -761,7 +763,7 @@
       demo.scene(i, d.scenes[i]);
       paintCap(); if (tab === "see") paintSide();
     }
-    APP.setCoach(() => ({ where: `Demo "${d.title}", scene ${si + 1}: ${d.scenes[si].t}`, about: d.blurb + " " + d.scenes[si].d, state: demo.state ? demo.state() : {} }));
+    APP.setCoach(() => ({ where: `Highlights "${d.title}", scene ${si + 1}: ${d.scenes[si].t}`, about: plain(d.blurb) + " " + plain(d.scenes[si].d) + " Results: " + d.results.map((r) => r.join(" ")).join("; "), state: demo.state ? demo.state() : {} }));
     const loop = (ts) => {
       if (!alive) return;
       const dt = Math.min(100, ts - (last || ts));
@@ -772,7 +774,7 @@
         demo.tick(dt * speed, s, Math.min(1, t / s.dur));
         if (t >= s.dur) {
           if (si < d.scenes.length - 1) enter(si + 1);
-          else { t = s.dur; playing = false; playBtn.textContent = "▶"; if (APP.mark("demo_" + d.id)) APP.toast("Demo watched ✓"); }
+          else { t = s.dur; playing = false; playBtn.textContent = "▶"; if (APP.mark("demo_" + d.id)) APP.toast("Full time ✓"); }
         }
         paintCap();
       }

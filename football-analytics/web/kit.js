@@ -219,15 +219,29 @@
   };
 
   // ------------------------------------------------------------------ charts
+  /** Greedy label placement: returns fits(x, y, text, size, anchor) that refuses a label overlapping an earlier one. */
+  K.labeler = () => {
+    const boxes = [];
+    return (x, y, text, size = 11, anchor = "middle") => {
+      const w = String(text).length * size * 0.58, x0 = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x;
+      const b = [x0 - 2, y - size, x0 + w + 2, y + 3];
+      if (boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return false;
+      boxes.push(b);
+      return true;
+    };
+  };
   K.axes = (W, H, m, xs, ys, { xl = "", yl = "", xt, yt, xf = (v) => v, yf = (v) => v } = {}) => {
     let g = `<g class="ax">`;
     for (const v of yt || K.niceTicks(ys.lo, ys.hi, 4)) {
       const y = ys(v);
       g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}" class="grid"/><text x="${m.l - 6}" y="${y + 4}" text-anchor="end">${K.esc(yf(v))}</text>`;
     }
+    // with a tight bottom margin the centred axis title shares a row with the ticks: drop ticks under it
+    const tight = xl && m.b < 34, half = (String(xl).length * 6.8) / 2 + 6, mid = (m.l + W - m.r) / 2;
     for (const v of xt || K.niceTicks(xs.lo, xs.hi, Math.max(2, Math.floor((W - m.l - m.r) / 70)))) {
-      const x = xs(v);
-      g += `<text x="${x}" y="${H - m.b + 16}" text-anchor="middle">${K.esc(xf(v))}</text>`;
+      const x = xs(v), lab = String(xf(v)), hw = (lab.length * 6.8) / 2;
+      if (tight && x + hw > mid - half && x - hw < mid + half) continue;
+      g += `<text x="${x}" y="${H - m.b + 16}" text-anchor="middle">${K.esc(lab)}</text>`;
     }
     g += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" class="base"/>`;
     if (xl) g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle" class="al">${K.esc(xl)}</text>`;

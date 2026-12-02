@@ -103,7 +103,7 @@
   });
 
   // ------------------------------------------------------------------ modes
-  const MODES = [["home", "Home", "⌂"], ["train", "Training", "1"], ["demo", "Demo", "▶"], ["learn", "Learn", "A"]];
+  const MODES = [["home", "Home", "⌂"], ["train", "Training", "⚑"], ["demo", "Highlights", "▶"], ["learn", "Playbook", "✎"]];
   function paintModes() {
     const n = $("modes");
     n.innerHTML = "";
@@ -178,7 +178,7 @@
     tabs.innerHTML = "";
     const tasks = S.tasks || [];
     const open = tasks.filter((t) => !st.done[tid(st.li, st.si, t.id)]).length;
-    for (const [k, t] of [["learn", "Brief & moves"], ["code", "Live code"], ["coach", "Coach"]]) {
+    for (const [k, t] of [["learn", "Drill"], ["code", "Code"], ["coach", "Coach"]]) {
       const b = h("button", { type: "button", role: "tab", class: st.tab === k ? "on" : "", "aria-selected": String(st.tab === k) }, t,
         k === "learn" && open ? h("span", { class: "dot", title: open + " moves to do" }) : null);
       b.onclick = () => { st.tab = k; paintPanel(); };
@@ -188,7 +188,7 @@
     body.innerHTML = "";
     $("askbar").hidden = st.tab !== "coach";
     if (st.tab === "learn") {
-      body.append(h("div", { class: "kick" }, `LEVEL ${st.li + 1} · STEP ${st.si + 1} OF ${L.steps.length}`, S.workshop ? h("span", { class: "badge" }, "WORKSHOP") : null));
+      body.append(h("div", { class: "tkick" }, h("span", { class: "tag" }, `Level ${st.li + 1}`), h("span", { class: "cnt" }, `${st.si + 1} / ${L.steps.length}`), S.workshop ? h("span", { class: "tag gold" }, "Build it") : null));
       body.append(h("h2", {}, S.title));
       body.append(h("div", { class: "brief", html: S.brief }));
       if (tasks.length) {
@@ -206,9 +206,9 @@
     } else if (st.tab === "code") {
       body.append(h("div", { class: "codehead" }, h("span", {}, S.codeTitle || "Python · footlab"), h("span", { class: "live" }, S.liveCode ? "● updates as you play" : "")));
       body.append(h("pre", { class: "code", html: K.code(codeSrc || S.code || "") }));
-      body.append(h("p", { class: "note", style: { marginTop: "10px" } }, "This is the code that produces what you see on the stage. In the repo it lives in src/footlab and lessons/."));
+      body.append(h("p", { class: "note", style: { marginTop: "10px" } }, "The code behind the stage. In the repo: src/footlab and lessons/."));
     } else {
-      chatInto(body, $("askbar"), `t${st.li}-${st.si}`, trainCtx, `I'm your coach for "${S.title}". Ask me anything about what's on the stage: the data, the method, or how clubs use it.`);
+      chatInto(body, $("askbar"), `t${st.li}-${st.si}`, trainCtx, `Coach here. Ask me anything about "${S.title}": the data, the method, or how clubs use it.`);
     }
   }
   function trainCtx() {
@@ -235,7 +235,7 @@
     chat.append(h("div", { class: "msg ai" }, greeting));
     for (const t of turns) chat.append(h("div", { class: "msg " + (t.role === "user" ? "me" : "ai") }, t.content));
     const chips = h("div", { class: "chips" });
-    for (const q of ["Explain this like I'm new", "Why do clubs care about this?", "Give me a harder challenge", "What could go wrong with this method?"]) {
+    for (const q of ["Explain it simply", "Why do clubs use this?", "Give me a harder drill", "What could go wrong?"]) {
       chips.append(h("button", { class: "chip", type: "button", onclick: () => ask(q) }, q));
     }
     body.append(chat, h("div", { style: { height: "10px" } }), chips);
@@ -290,7 +290,7 @@ ${c.reads ? "Readouts on screen: " + c.reads + "\n" : ""}Answer in plain text (n
   function openDrawer() {
     const c = coachCtxFn();
     $("drawer").hidden = false;
-    chatInto($("dbody"), $("dask"), "d:" + c.where, coachCtxFn, `I'm your coach. You're in ${c.where}. Ask me about anything on screen, or about building a career in football analytics.`);
+    chatInto($("dbody"), $("dask"), "d:" + c.where, coachCtxFn, `Coach here. Ask me about anything on screen, or about getting into football analytics.`);
     setTimeout(() => $("dask")._inp && $("dask")._inp.focus(), 50);
   }
   function closeDrawer() { $("drawer").hidden = true; if (coachCtl) { coachCtl.abort(); coachCtl = null; } }
