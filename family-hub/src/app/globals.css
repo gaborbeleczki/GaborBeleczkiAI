@@ -633,3 +633,73 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* ── Real weather in the sky scene ───────────────────────────────────────────── */
+@keyframes sky-rain {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-14px, 290px);
+  }
+}
+@keyframes sky-snow {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(10px, 135px);
+  }
+  100% {
+    transform: translate(-4px, 275px);
+  }
+}
+@keyframes sky-fog {
+  0%,
+  100% {
+    transform: translateX(-24px);
+  }
+  50% {
+    transform: translateX(28px);
+  }
+}
+@keyframes sky-flash {
+  0%,
+  86%,
+  91%,
+  100% {
+    opacity: 0;
+  }
+  87% {
+    opacity: 0.55;
+  }
+  89% {
+    opacity: 0.2;
+  }
+  90% {
+    opacity: 0.45;
+  }
+}
+.sky-rain {
+  animation: sky-rain 0.9s linear infinite;
+}
+.sky-snow {
+  animation: sky-snow 6s linear infinite;
+}
+.sky-fog {
+  animation: sky-fog 16s ease-in-out infinite;
+}
+.sky-flash {
+  opacity: 0;
+  animation: sky-flash 8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-rain,
+  .sky-snow,
+  .sky-fog {
+    animation: none;
+  }
+  .sky-flash {
+    display: none;
+  }
+}

@@ -16,6 +16,9 @@ import { adultAgenda, eventWhen, readCalendarEvent } from "@/lib/events/agenda";
 import { canonicalEmail, ownerTags, parentShort } from "@/lib/events/classify";
 import { mailParticipants } from "@/lib/queries";
 import { AdultAgenda } from "@/components/home/AdultAgenda";
+import { getForecast } from "@/lib/weather/forecast";
+import { getTraining } from "@/lib/training/store";
+import { TrainingToday } from "@/components/training/TrainingToday";
 import { addDaysISO, formatHuf, huDate, huGreeting, huRelative, localToDate, mondayOf, todayISO, toLocal, weekdayISO } from "@/lib/time";
 import { KID_STYLES, cx } from "@/lib/ui";
 
@@ -54,7 +57,7 @@ export default async function TodayPage() {
   const family = ctx.family;
   const selfEmail = google.account;
   const AGENDA_DAYS = 7;
-  const [allOpen, sync, digestToday, digestLatest, doneToday, week] = await Promise.all([
+  const [allOpen, sync, digestToday, digestLatest, doneToday, week, forecast, training] = await Promise.all([
     listItems({ statuses: ["open", "waiting"], types: ["task", "event", "reminder", "assessment", "payment", "bill"] }),
     lastSyncInfo(),
     getDigest(today),
@@ -65,6 +68,8 @@ export default async function TodayPage() {
           .then((ids) => weekEvents(ids, today, AGENDA_DAYS))
           .catch(() => [] as GEvent[])
       : ([] as GEvent[]),
+    getForecast(),
+    getTraining(),
   ]);
   const events = todaysEvents(week, today);
   const readCtx = { family, selfEmail };
@@ -191,6 +196,12 @@ export default async function TodayPage() {
         stats={{ events: agenda.length, exams: exams7, unpaidTotal, unpaidCount: unpaid.length, toDecide: cards.length }}
         bagLabel={bagDay === tomorrow ? "Holnapra a táskába" : "Hétfőre a táskába"}
         kids={kids}
+        forecast={forecast}
+        training={
+          training.plan ? (
+            <TrainingToday plan={training.plan} activities={training.activities} done={training.done} today={today} nowHH={`${toLocal().time.slice(0, 2)}:00`} forecast={forecast} />
+          ) : null
+        }
       />
 
       <AdultAgenda events={adult} parents={parentTags} today={today} days={AGENDA_DAYS} hint={agendaHint} />

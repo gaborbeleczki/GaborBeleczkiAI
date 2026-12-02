@@ -385,6 +385,84 @@ export const Icons = {
       </Svg>
     );
   },
+  cloud: (p: P) => {
+    const c = h("slate");
+    return (
+      <Svg {...p}>
+        <path d="M7 18.5a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 9.2a4.2 4.2 0 0 1 .6 9.3z" fill={c.f} stroke={c.s} />
+        <path d="M8.6 12.2a3.4 3.4 0 0 1 3-2" stroke="#fff" strokeWidth={1.8} />
+      </Svg>
+    );
+  },
+  cloudSun: (p: P) => {
+    const s = h("butter");
+    const c = h("slate");
+    return (
+      <Svg {...p}>
+        <circle cx="9" cy="8.5" r="3.6" fill={s.f} stroke={s.s} />
+        <path d="M9 2.4v1.4M3 8.5h1.4M4.8 4.3l1 1M13.2 4.3l-1 1" stroke={s.s} />
+        <path d="M9 20.5a3.6 3.6 0 0 1-.5-7.16A4.9 4.9 0 0 1 17.9 12a3.8 3.8 0 0 1 .5 8.5z" fill="#fff" stroke={c.s} />
+      </Svg>
+    );
+  },
+  cloudMoon: (p: P) => {
+    const m = h("indigo");
+    const c = h("slate");
+    return (
+      <Svg {...p}>
+        <path d="M13.6 9.6A5 5 0 1 1 8.4 3.2a4 4 0 0 0 5.2 6.4z" fill={m.f} stroke={m.s} />
+        <path d="M9 20.5a3.6 3.6 0 0 1-.5-7.16A4.9 4.9 0 0 1 17.9 12a3.8 3.8 0 0 1 .5 8.5z" fill="#fff" stroke={c.s} />
+      </Svg>
+    );
+  },
+  rain: (p: P) => {
+    const c = h("sky");
+    return (
+      <Svg {...p}>
+        <path d="M7 14.5a3.8 3.8 0 0 1-.6-7.56A5.2 5.2 0 0 1 16.4 5.8a4 4 0 0 1 .6 8.7z" fill={c.f} stroke={c.s} />
+        <path d="M8 17l-1 2.6M12 17l-1 2.6M16 17l-1 2.6" stroke={c.s} strokeWidth={1.9} />
+      </Svg>
+    );
+  },
+  snow: (p: P) => {
+    const c = h("indigo");
+    return (
+      <Svg {...p}>
+        <path d="M7 14.5a3.8 3.8 0 0 1-.6-7.56A5.2 5.2 0 0 1 16.4 5.8a4 4 0 0 1 .6 8.7z" fill={c.f} stroke={c.s} />
+        <circle cx="8" cy="18" r="1.1" fill={c.s} />
+        <circle cx="12" cy="19.5" r="1.1" fill={c.s} />
+        <circle cx="16" cy="18" r="1.1" fill={c.s} />
+      </Svg>
+    );
+  },
+  storm: (p: P) => {
+    const c = h("violet");
+    const b = h("butter");
+    return (
+      <Svg {...p}>
+        <path d="M7 14.5a3.8 3.8 0 0 1-.6-7.56A5.2 5.2 0 0 1 16.4 5.8a4 4 0 0 1 .6 8.7z" fill={c.f} stroke={c.s} />
+        <path d="M12.6 13.5l-2.4 4h3l-1.8 4" fill="none" stroke={b.s} strokeWidth={1.9} />
+      </Svg>
+    );
+  },
+  fog: (p: P) => {
+    const c = h("slate");
+    return (
+      <Svg {...p}>
+        <path d="M7 12.5a3.6 3.6 0 0 1-.5-7.16A4.9 4.9 0 0 1 16 4.2a3.8 3.8 0 0 1 .8 8.3z" fill={c.f} stroke={c.s} />
+        <path d="M4 15.5h16M6 18.5h12M8 21h8" stroke={c.s} />
+      </Svg>
+    );
+  },
+  runner: (p: P) => {
+    const c = h("peach");
+    return (
+      <Svg {...p}>
+        <circle cx="14.5" cy="4.6" r="2" fill={c.f} stroke={c.s} />
+        <path d="M9.5 9.6l3-1.6 2.6 2.2 2.6.6M12.5 8l-1.4 5 3.2 2.4-1 4.8M11.1 13l-2.6 3.4-3.4-.6" stroke={c.s} strokeWidth={1.9} />
+      </Svg>
+    );
+  },
   books: (p: P) => {
     const c = h("teal");
     return (

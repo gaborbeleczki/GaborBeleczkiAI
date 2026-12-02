@@ -1,4 +1,5 @@
 import type { Kid, KidColor } from "@/lib/family/types";
+import type { SkyKind } from "@/lib/weather/codes";
 
 /**
  * The day as a living little world: the sun (or the moon) travels the sky with the clock, today's
@@ -40,6 +41,26 @@ const STARS = (() => {
 })();
 
 const RAYS = Array.from({ length: 12 }, (_, i) => i * 30);
+
+// deterministic precipitation particles
+const DROPS = (() => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  return Array.from({ length: 46 }, () => ({ x: Math.round(rnd() * 620) - 10, d: (rnd() * 1.6).toFixed(2), dur: (0.7 + rnd() * 0.5).toFixed(2), len: 8 + Math.round(rnd() * 8) }));
+})();
+
+/** How the real weather changes the scene. */
+const WEATHER_FX: Record<SkyKind, { veil: number; clouds: "few" | "some" | "many"; rain: number; snow: number; fog: boolean; flash: boolean; sunOpacity: number }> = {
+  clear: { veil: 0, clouds: "few", rain: 0, snow: 0, fog: false, flash: false, sunOpacity: 1 },
+  partly: { veil: 0, clouds: "some", rain: 0, snow: 0, fog: false, flash: false, sunOpacity: 1 },
+  cloudy: { veil: 0.22, clouds: "many", rain: 0, snow: 0, fog: false, flash: false, sunOpacity: 0.55 },
+  fog: { veil: 0.18, clouds: "some", rain: 0, snow: 0, fog: true, flash: false, sunOpacity: 0.45 },
+  drizzle: { veil: 0.26, clouds: "many", rain: 18, snow: 0, fog: false, flash: false, sunOpacity: 0.4 },
+  rain: { veil: 0.32, clouds: "many", rain: 40, snow: 0, fog: false, flash: false, sunOpacity: 0.35 },
+  sleet: { veil: 0.3, clouds: "many", rain: 16, snow: 18, fog: false, flash: false, sunOpacity: 0.35 },
+  snow: { veil: 0.2, clouds: "many", rain: 0, snow: 40, fog: false, flash: false, sunOpacity: 0.45 },
+  storm: { veil: 0.45, clouds: "many", rain: 46, snow: 0, fog: false, flash: true, sunOpacity: 0.2 },
+};
 
 function Cloud({ y, scale, dur, delay, fill, opacity }: { y: number; scale: number; dur: number; delay: number; fill: string; opacity: number }) {
   return (
@@ -91,8 +112,11 @@ function Face({ mood }: { mood: SkyMood }) {
   );
 }
 
-export function DaySky({ now, mood, entries, kids }: { now: string; mood: SkyMood; entries: SkyEntry[]; kids: Kid[] }) {
+export function DaySky({ now, mood, entries, kids, weather }: { now: string; mood: SkyMood; entries: SkyEntry[]; kids: Kid[]; weather?: SkyKind | null }) {
   const c = PALETTE[mood];
+  const fx = WEATHER_FX[weather ?? "partly"];
+  const grey = mood === "éjszaka" ? "#1a1838" : weather === "storm" ? "#5b5876" : "#8f95a8";
+  const cloudFill = fx.clouds === "many" ? (mood === "éjszaka" ? "#6f6aa8" : weather === "storm" ? "#c9c6db" : "#eef0f6") : c.cloud;
   const night = mood === "éjszaka";
   const dusk = mood === "este";
   const body = arcPoint(now, 0.02);
@@ -133,6 +157,9 @@ export function DaySky({ now, mood, entries, kids }: { now: string; mood: SkyMoo
       </defs>
 
       <rect width="600" height="260" fill={`url(#ds-sky-${mood})`} />
+      {/* real weather: overcast veil + lightning */}
+      {fx.veil > 0 && <rect width="600" height="260" fill={grey} opacity={fx.veil} />}
+      {fx.flash && <rect width="600" height="260" fill="white" className="sky-flash" />}
 
       {/* stars + shooting star */}
       {(night || dusk) && (
@@ -156,10 +183,10 @@ export function DaySky({ now, mood, entries, kids }: { now: string; mood: SkyMoo
       {trail && <path d={trail} fill="none" stroke={`url(#ds-trail-${mood})`} strokeWidth="5" strokeLinecap="round" className="draw-arc" opacity={night ? 0.6 : 0.9} style={{ ["--arc-len" as string]: 900 }} />}
 
       {/* clouds behind the sun */}
-      <Cloud y={52} scale={0.9} dur={58} delay={8} fill={c.cloud} opacity={night ? 0.35 : 0.9} />
+      {fx.clouds !== "few" && <Cloud y={52} scale={0.9} dur={58} delay={8} fill={cloudFill} opacity={night ? 0.35 : 0.9} />}
 
       {/* sun or moon */}
-      <g transform={`translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`}>
+      <g transform={`translate(${pos.x.toFixed(1)} ${pos.y.toFixed(1)})`} opacity={fx.sunOpacity}>
         {night ? (
           <g className="sky-bob-slow">
             <circle r="27" fill={`url(#ds-body-${mood})`} stroke="white" strokeOpacity="0.6" strokeWidth="2" />
@@ -219,9 +246,40 @@ export function DaySky({ now, mood, entries, kids }: { now: string; mood: SkyMoo
         </g>
       )}
 
-      {/* clouds in front */}
-      <Cloud y={118} scale={0.7} dur={44} delay={30} fill={c.cloud} opacity={night ? 0.3 : 0.85} />
-      <Cloud y={30} scale={0.55} dur={70} delay={50} fill={c.cloud} opacity={night ? 0.25 : 0.75} />
+      {/* clouds in front – more and heavier when it is overcast */}
+      <Cloud y={118} scale={0.7} dur={44} delay={30} fill={cloudFill} opacity={night ? 0.3 : 0.85} />
+      {fx.clouds !== "few" && <Cloud y={30} scale={0.55} dur={70} delay={50} fill={cloudFill} opacity={night ? 0.25 : 0.75} />}
+      {fx.clouds === "many" && (
+        <>
+          <Cloud y={40} scale={1.25} dur={64} delay={20} fill={cloudFill} opacity={night ? 0.45 : 0.95} />
+          <Cloud y={78} scale={1.05} dur={52} delay={4} fill={cloudFill} opacity={night ? 0.4 : 0.9} />
+          <Cloud y={20} scale={1.1} dur={80} delay={60} fill={cloudFill} opacity={night ? 0.4 : 0.9} />
+        </>
+      )}
+      {/* rain / snow */}
+      {fx.rain > 0 && (
+        <g stroke={night ? "#b9c6ff" : "#7aa7e6"} strokeWidth="1.6" strokeLinecap="round" opacity="0.75">
+          {DROPS.slice(0, fx.rain).map((d, i) => (
+            <line key={i} x1={d.x} y1={-20} x2={d.x - 3} y2={-20 + d.len} className="sky-rain" style={{ animationDelay: `-${d.d}s`, animationDuration: `${weather === "drizzle" ? Number(d.dur) * 1.5 : d.dur}s` }} />
+          ))}
+        </g>
+      )}
+      {fx.snow > 0 && (
+        <g fill="white" opacity="0.95">
+          {DROPS.slice(0, fx.snow).map((d, i) => (
+            <circle key={i} cx={d.x} cy={-10} r={1.6 + (i % 3) * 0.7} className="sky-snow" style={{ animationDelay: `-${Number(d.d) * 3}s`, animationDuration: `${(Number(d.dur) * 6).toFixed(1)}s` }} />
+          ))}
+        </g>
+      )}
+
+      {/* fog banks drift over the hills */}
+      {fx.fog && (
+        <g fill="white" opacity="0.55">
+          <rect x="-60" y="150" width="420" height="26" rx="13" className="sky-fog" />
+          <rect x="260" y="176" width="420" height="22" rx="11" className="sky-fog" style={{ animationDelay: "-6s" }} />
+          <rect x="-40" y="204" width="380" height="20" rx="10" className="sky-fog" style={{ animationDelay: "-11s" }} />
+        </g>
+      )}
 
       {/* hills */}
       <path d="M0 190 C 90 150, 170 160, 260 182 S 450 150, 600 172 L600 260 L0 260 Z" fill={c.hills[0]} />

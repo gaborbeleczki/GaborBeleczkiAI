@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   History,
   CalendarDays,
+  Footprints,
   GraduationCap,
   Inbox,
   ListChecks,
@@ -28,6 +29,7 @@ export const NAV = [
   { href: "/szamonkeresek", label: "Számonkérések", icon: NotebookPen },
   { href: "/teendok", label: "Teendők", icon: ListChecks },
   { href: "/naptar", label: "Naptár", icon: CalendarDays },
+  { href: "/edzes", label: "Edzésterv", icon: Footprints },
   { href: "/befizetesek", label: "Befizetések", icon: PiggyBank },
   { href: "/szamlak", label: "Számlák", icon: Receipt },
   { href: "/atnezendo", label: "Átnézendő", icon: Inbox, badgeKey: "review" as const },

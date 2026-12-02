@@ -19,6 +19,7 @@ import type { Preferences } from "./family/types";
 import type { TriageAction } from "./attention";
 import { calendarLines, describeItem, fail, hrefFor, type Outcome } from "./outcome";
 import { getActivity, logActivity, markUndone, restoreBefore, snapshot, type Before } from "./activity";
+import { setWorkoutDone } from "./training/store";
 
 function refreshAll() {
   revalidatePath("/", "layout");
@@ -457,4 +458,15 @@ export async function undoActivity(activityId: string): Promise<Outcome> {
     // logging is best effort
   }
   return outcome;
+}
+
+/** Tick (or un-tick) a planned training session. */
+export async function toggleWorkoutDone(date: string, done: boolean): Promise<Outcome> {
+  await requireUser();
+  if (!isISODate(date)) return fail("Érvénytelen dátum.");
+  await setWorkoutDone(date, done);
+  revalidatePath("/", "layout");
+  return done
+    ? { ok: true, tone: "ok", title: "Edzés kipipálva", lines: ["Szép munka! Bekerült az edzésnaplóba."], href: `/edzes/${date}` }
+    : { ok: true, tone: "info", title: "Edzés visszanyitva", lines: ["Újra teendőként szerepel."], href: `/edzes/${date}` };
 }
