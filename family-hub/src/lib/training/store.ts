@@ -14,8 +14,14 @@ export const getTraining = cache(async () => {
     kvGet<Activity[]>("training_activities"),
     kvGet<Record<string, boolean>>("training_done"),
   ]);
-  return { plan, activities: activities ?? [], done: done ?? {} };
+  return { plan: plan ? normalizePlan(plan) : null, activities: activities ?? [], done: done ?? {} };
 });
+
+/** Plans stored before sessions had ids and types (runs only, one per day). */
+function normalizePlan(plan: TrainingPlan): TrainingPlan {
+  if (plan.workouts.every((w) => w.id && w.type)) return plan;
+  return { ...plan, workouts: plan.workouts.map((w) => ({ ...w, id: w.id ?? w.date, type: w.type ?? "run" })) };
+}
 
 /** Ticks are keyed by session id (the date, or "<date>-pm" for an evening double). */
 export async function setWorkoutDone(id: string, done: boolean): Promise<void> {
