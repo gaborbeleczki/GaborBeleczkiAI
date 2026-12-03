@@ -474,6 +474,28 @@ export const Icons = {
       </Svg>
     );
   },
+  dumbbell: (p: P) => {
+    const c = h("lilac");
+    return (
+      <Svg {...p}>
+        <rect x="2.6" y="8.6" width="3.4" height="6.8" rx="1.3" fill={c.f} stroke={c.s} />
+        <rect x="5.4" y="6.8" width="3.2" height="10.4" rx="1.3" fill={c.f} stroke={c.s} />
+        <rect x="15.4" y="6.8" width="3.2" height="10.4" rx="1.3" fill={c.f} stroke={c.s} />
+        <rect x="18" y="8.6" width="3.4" height="6.8" rx="1.3" fill={c.f} stroke={c.s} />
+        <path d="M8.6 12h6.8" stroke={c.s} strokeWidth={2.2} />
+      </Svg>
+    );
+  },
+  bike: (p: P) => {
+    const c = h("teal");
+    return (
+      <Svg {...p}>
+        <circle cx="6" cy="15.5" r="3.8" fill={c.f} stroke={c.s} />
+        <circle cx="18" cy="15.5" r="3.8" fill={c.f} stroke={c.s} />
+        <path d="M6 15.5l3.6-6.3h6.2L18 15.5M9.6 9.2l3 6.3 3.2-6.3M8.4 6.6h3M15.8 9.2l-.9-2.8h2.3" stroke={c.s} />
+      </Svg>
+    );
+  },
 } as const;
 
 /** The app mark (same art as the home-screen icon). */

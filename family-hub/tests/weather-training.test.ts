@@ -4,7 +4,7 @@ import { describeWeather, weatherIconName } from "@/lib/weather/codes";
 import { bestRunWindow } from "@/lib/weather/run-window";
 import { parseOpenMeteo } from "@/lib/weather/forecast";
 import type { WeatherDay } from "@/lib/weather/types";
-import { actualKmByWeek, formatPace, nextWorkout, paceSec, plannedKmByWeek, weekOf, workoutOn, workoutStatus } from "@/lib/training/plan";
+import { actualKmByWeek, formatPace, isWorkoutId, nextWorkout, paceSec, plannedKmByWeek, sessionsOn, weekOf, workoutOn, workoutStatus } from "@/lib/training/plan";
 import type { Activity, TrainingPlan, Workout } from "@/lib/training/types";
 
 describe("weather codes", () => {
@@ -82,11 +82,13 @@ describe("best run window", () => {
   });
 });
 
-// fictional two-week plan
-const wo = (date: string, week: number, km: number, day: Workout["day"] = "tue"): Workout => ({
+// fictional two-week plan: Tue key run + evening double, Wed strength, Fri run, Sun long run
+const wo = (date: string, week: number, km: number, day: Workout["day"] = "tue", extra: Partial<Workout> = {}): Workout => ({
+  id: date + (day.endsWith("-pm") ? "-pm" : ""),
   date,
   week,
   day,
+  type: "run",
   kind: "easy",
   title: `${km} km`,
   km,
@@ -94,6 +96,7 @@ const wo = (date: string, week: number, km: number, day: Workout["day"] = "tue")
   pace: "5:00/km",
   rest: "",
   original: "",
+  ...extra,
 });
 const plan: TrainingPlan = {
   name: "Teszt",
@@ -103,32 +106,68 @@ const plan: TrainingPlan = {
   weeks: 2,
   phases: [{ n: 1, name: "Alap", from: 1, to: 2, focus: "" }],
   zones: [],
-  workouts: [wo("2026-12-01", 1, 10), wo("2026-12-06", 1, 20, "sun"), wo("2026-12-08", 2, 12)],
+  workouts: [
+    wo("2026-12-01", 1, 14),
+    wo("2026-12-01", 1, 6, "tue-pm", { optional: true }),
+    wo("2026-12-02", 1, 0, "wed", { type: "strength", kind: "strength", segments: [], min: 50 }),
+    wo("2026-12-03", 1, 0, "thu", { type: "xt", kind: "xt", segments: [], min: 60 }),
+    wo("2026-12-04", 1, 12, "fri"),
+    wo("2026-12-06", 1, 20, "sun"),
+    wo("2026-12-08", 2, 12),
+  ],
   fueling: [],
   strength: [],
   raceStrategy: [],
   importedAt: "",
 };
-const run = (date: string, km: number): Activity => ({ id: date, date, time: "08:00", name: "Run", sport: "Run", km, movingSec: km * 300, paceSec: 300, effort: 50 });
+const run = (date: string, km: number, time = "08:00", id = `${date}-${time}`): Activity => ({ id, date, time, name: "Run", sport: "Run", km, movingSec: km * 300, paceSec: 300, effort: 50 });
+const gym = (date: string): Activity => ({ id: `g${date}`, date, time: "08:40", name: "Workout", sport: "Workout", km: 0, movingSec: 2700, paceSec: null, effort: 10 });
+const [tue, tuePm, wed, thu, fri, sun, nextTue] = plan.workouts;
+const today = "2026-12-07";
 
 describe("training plan helpers", () => {
   it("finds weeks and sessions", () => {
     expect(weekOf(plan, "2026-12-02")).toBe(1);
     expect(weekOf(plan, "2026-12-07")).toBe(2);
-    expect(workoutOn(plan, "2026-12-06")?.km).toBe(20);
-    expect(nextWorkout(plan, "2026-12-02")?.date).toBe("2026-12-06");
-    expect(plannedKmByWeek(plan)).toEqual([30, 12]);
-    expect(actualKmByWeek(plan, [run("2026-12-01", 11), run("2026-12-05", 18)])).toEqual([29, 0]);
+    expect(workoutOn(plan, "2026-12-01")?.id).toBe("2026-12-01");
+    expect(sessionsOn(plan, "2026-12-01").map((w) => w.id)).toEqual(["2026-12-01", "2026-12-01-pm"]);
+    expect(nextWorkout(plan, "2026-12-05")?.date).toBe("2026-12-06");
+    expect(nextWorkout(plan, "2026-12-02", true)?.date).toBe("2026-12-04");
+    expect(plannedKmByWeek(plan)).toEqual([52, 12]);
+    expect(actualKmByWeek(plan, [run("2026-12-01", 11), run("2026-12-05", 18), gym("2026-12-02")])).toEqual([29, 0]);
+    expect(isWorkoutId("2026-12-01-pm")).toBe(true);
+    expect(isWorkoutId("2026-12-01-x")).toBe(false);
   });
 
-  it("works out done / partial / missed / upcoming", () => {
-    const today = "2026-12-07";
-    expect(workoutStatus(plan.workouts[0], [run("2026-12-01", 10.5)], {}, today).status).toBe("done");
-    expect(workoutStatus(plan.workouts[1], [run("2026-12-05", 18)], {}, today).status).toBe("done"); // a day early still counts
-    expect(workoutStatus(plan.workouts[1], [run("2026-12-06", 8)], {}, today).status).toBe("partial");
-    expect(workoutStatus(plan.workouts[1], [], {}, today).status).toBe("missed");
-    expect(workoutStatus(plan.workouts[1], [], { "2026-12-06": true }, today).status).toBe("done");
-    expect(workoutStatus(plan.workouts[2], [], {}, today).status).toBe("upcoming");
+  it("splits a Tuesday double between the key run and the evening run", () => {
+    const two = [run("2026-12-01", 14.2, "08:30"), run("2026-12-01", 6.1, "21:50")];
+    expect(workoutStatus(plan, tue, two, {}, today)).toMatchObject({ status: "done", km: 14.2 });
+    expect(workoutStatus(plan, tuePm, two, {}, today)).toMatchObject({ status: "done", km: 6.1 });
+    // key session run in the evening, no morning run: still the key session's
+    const lateOnly = [run("2026-12-01", 14.9, "22:40")];
+    expect(workoutStatus(plan, tue, lateOnly, {}, today).status).toBe("done");
+    expect(workoutStatus(plan, tuePm, lateOnly, {}, today).status).toBe("skipped"); // optional, nothing left
+    // warm-up, test and cool-down logged separately + the double: the first three stay together
+    const split = [run("2026-12-01", 3, "08:00"), run("2026-12-01", 10, "08:20"), run("2026-12-01", 1.5, "09:05"), run("2026-12-01", 6, "21:00")];
+    expect(workoutStatus(plan, tue, split, {}, today).km).toBe(14.5);
+    expect(workoutStatus(plan, tuePm, split, {}, today).km).toBe(6);
+  });
+
+  it("counts Friday and moved long runs, and short runs as partial", () => {
+    expect(workoutStatus(plan, fri, [run("2026-12-04", 12.7, "21:36")], {}, today).status).toBe("done");
+    expect(workoutStatus(plan, sun, [run("2026-12-05", 18)], {}, today).status).toBe("done"); // a day early still counts
+    expect(workoutStatus(plan, sun, [run("2026-12-06", 8)], {}, today).status).toBe("partial");
+    expect(workoutStatus(plan, sun, [], {}, today).status).toBe("missed");
+    expect(workoutStatus(plan, sun, [], { "2026-12-06": true }, today).status).toBe("done");
+    // a Friday run is not borrowed by Thursday's bike session or Sunday's long run
+    expect(workoutStatus(plan, sun, [run("2026-12-04", 20)], {}, today).status).toBe("missed");
+    expect(workoutStatus(plan, nextTue, [], {}, today).status).toBe("upcoming");
+  });
+
+  it("matches strength and cross-training by sport", () => {
+    expect(workoutStatus(plan, wed, [gym("2026-12-02")], {}, today).status).toBe("done");
+    expect(workoutStatus(plan, wed, [], {}, today).status).toBe("unlogged");
+    expect(workoutStatus(plan, thu, [run("2026-12-03", 8)], {}, today).status).toBe("unlogged");
   });
 
   it("parses and formats paces", () => {

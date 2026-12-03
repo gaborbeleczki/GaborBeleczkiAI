@@ -17,9 +17,10 @@ export const getTraining = cache(async () => {
   return { plan, activities: activities ?? [], done: done ?? {} };
 });
 
-export async function setWorkoutDone(date: string, done: boolean): Promise<void> {
+/** Ticks are keyed by session id (the date, or "<date>-pm" for an evening double). */
+export async function setWorkoutDone(id: string, done: boolean): Promise<void> {
   const cur = (await kvGet<Record<string, boolean>>("training_done")) ?? {};
-  if (done) cur[date] = true;
-  else delete cur[date];
+  if (done) cur[id] = true;
+  else delete cur[id];
   await kvSet("training_done", cur);
 }

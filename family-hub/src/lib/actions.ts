@@ -20,6 +20,7 @@ import type { TriageAction } from "./attention";
 import { calendarLines, describeItem, fail, hrefFor, type Outcome } from "./outcome";
 import { getActivity, logActivity, markUndone, restoreBefore, snapshot, type Before } from "./activity";
 import { setWorkoutDone } from "./training/store";
+import { isWorkoutId } from "./training/plan";
 
 function refreshAll() {
   revalidatePath("/", "layout");
@@ -461,12 +462,12 @@ export async function undoActivity(activityId: string): Promise<Outcome> {
 }
 
 /** Tick (or un-tick) a planned training session. */
-export async function toggleWorkoutDone(date: string, done: boolean): Promise<Outcome> {
+export async function toggleWorkoutDone(id: string, done: boolean): Promise<Outcome> {
   await requireUser();
-  if (!isISODate(date)) return fail("Érvénytelen dátum.");
-  await setWorkoutDone(date, done);
+  if (!isWorkoutId(id)) return fail("Érvénytelen edzés.");
+  await setWorkoutDone(id, done);
   revalidatePath("/", "layout");
   return done
-    ? { ok: true, tone: "ok", title: "Edzés kipipálva", lines: ["Szép munka! Bekerült az edzésnaplóba."], href: `/edzes/${date}` }
-    : { ok: true, tone: "info", title: "Edzés visszanyitva", lines: ["Újra teendőként szerepel."], href: `/edzes/${date}` };
+    ? { ok: true, tone: "ok", title: "Edzés kipipálva", lines: ["Szép munka! Bekerült az edzésnaplóba."], href: `/edzes/${id}` }
+    : { ok: true, tone: "info", title: "Edzés visszanyitva", lines: ["Újra teendőként szerepel."], href: `/edzes/${id}` };
 }

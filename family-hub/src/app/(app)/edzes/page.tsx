@@ -2,17 +2,17 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { EmptyState } from "@/components/ui/primitives";
 import { Icon } from "@/components/icons/pastel";
-import { StructureBar, IntensityLegend } from "@/components/training/Structure";
+import { IntensityLegend } from "@/components/training/Structure";
 import { LongRunChart, VolumeChart } from "@/components/training/charts";
-import { WorkoutDoneButton } from "@/components/training/client";
+import { SessionRow } from "@/components/training/Session";
 import { pageContext } from "@/lib/page-context";
 import { getTraining } from "@/lib/training/store";
-import { INTENSITY, KIND, type Workout } from "@/lib/training/types";
+import { INTENSITY } from "@/lib/training/types";
 import {
   actualKmByWeek,
+  blockOf,
   clampWeek,
   daysUntil,
-  formatPace,
   isRun,
   phaseOf,
   plannedKmByWeek,
@@ -20,14 +20,11 @@ import {
   weekStart,
   workoutStatus,
   workoutsInWeek,
-  STATUS,
 } from "@/lib/training/plan";
 import { addDaysISO, huDate, huWeekday, todayISO } from "@/lib/time";
 import { cx } from "@/lib/ui";
 
 export const metadata = { title: "Edzésterv" };
-
-const DAY: Record<Workout["day"], string> = { tue: "Kedd", thu: "Csütörtök", sun: "Vasárnap" };
 
 export default async function TrainingPage({ searchParams }: { searchParams: Promise<{ het?: string }> }) {
   const sp = await searchParams;
@@ -53,18 +50,21 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
   const toRace = daysUntil(plan.race.date, today);
   const runs = activities.filter(isRun);
   const totalKm = Math.round(runs.filter((a) => a.date >= plan.start).reduce((s, a) => s + a.km, 0));
-  const past = plan.workouts.filter((w) => w.date < today);
-  const doneCount = past.filter((w) => workoutStatus(w, activities, done, today).status === "done").length;
+  const pastRuns = plan.workouts.filter((w) => w.date < today && w.type === "run" && !w.optional);
+  const doneCount = pastRuns.filter((w) => workoutStatus(plan, w, activities, done, today).status === "done").length;
   const longest = Math.round(runs.reduce((m, a) => Math.max(m, a.km), 0) * 10) / 10;
   const weekRuns = runs.filter((a) => a.date >= from && a.date <= to);
-  const matched = new Set(ws.map((w) => workoutStatus(w, activities, done, today).run?.id).filter(Boolean));
+  const statuses = new Map(ws.map((w) => [w.id, workoutStatus(plan, w, activities, done, today)]));
+  const matched = new Set([...statuses.values()].flatMap((st) => st.acts.map((a) => a.id)));
   const extras = weekRuns.filter((a) => !matched.has(a.id));
   const longRuns = plan.workouts
-    .filter((w) => w.day === "sun")
+    .filter((w) => w.day === "sun" && w.type === "run" && w.km >= 16)
     .map((w) => {
-      const r = runs.filter((a) => a.date === w.date || a.date === addDaysISO(w.date, -1)).sort((a, b) => b.km - a.km)[0];
-      return { week: w.week, planned: w.km, actual: r && w.date <= today ? Math.round(r.km * 10) / 10 : null, date: w.date };
+      const st = workoutStatus(plan, w, activities, done, today);
+      return { week: w.week, planned: w.km, actual: st.acts.length && w.date <= today ? st.km : null, date: w.date };
     });
+  const days = Array.from({ length: 7 }, (_, i) => addDaysISO(from, i));
+  const block = blockOf(plan, curWeek);
   const progress = Math.min(1, (curWeek - 1 + (daysUntil(weekStart(plan, curWeek), today) + 1) / 7) / plan.weeks);
 
   return (
@@ -81,7 +81,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
             </p>
             <div className="mt-4 grid grid-cols-3 gap-2 sm:max-w-md">
               <Mini label="lefutva a terv óta" value={`${totalKm.toLocaleString("hu-HU")} km`} />
-              <Mini label="teljesített edzés" value={`${doneCount}/${past.length}`} />
+              <Mini label="futóedzés kész" value={`${doneCount}/${pastRuns.length}`} />
               <Mini label="leghosszabb" value={`${longest.toLocaleString("hu-HU")} km`} />
             </div>
           </div>
@@ -113,7 +113,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
             </p>
             <p className="text-xs text-stone-500">
               {huDate(from)} – {huDate(to)} · {phase.name}
-              {ws[0]?.recoveryWeek ? " · regeneráló hét" : ""} · {planned[week - 1]} km terv · {actual[week - 1]} km futva
+              {ws[0]?.recoveryWeek ? " · könnyített hét" : ""} · {planned[week - 1]} km terv · {actual[week - 1]} km futva
             </p>
           </div>
           <Link href={`/edzes?het=${week + 1}`} aria-disabled={week >= plan.weeks} className={cx("grid h-11 w-11 place-items-center rounded-full glass-strong", week >= plan.weeks && "pointer-events-none opacity-30")} aria-label="Következő hét">
@@ -143,47 +143,31 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
           })}
         </div>
 
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          {ws.map((w) => {
-            const st = workoutStatus(w, activities, done, today);
-            const k = KIND[w.kind];
+        <ol className="mt-4 space-y-2">
+          {days.map((d) => {
+            const list = ws.filter((w) => w.date === d);
+            const isToday = d === today;
             return (
-              <article key={w.date} className={cx("stagger flex flex-col rounded-2xl glass-strong p-3.5", w.date === today && "ring-2 ring-orange-300")}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-500">
-                    {DAY[w.day]} · {huDate(w.date)}
-                  </p>
-                  <span className={cx("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", STATUS[st.status].cls)}>{STATUS[st.status].label}</span>
+              <li key={d} className={cx("grid grid-cols-[3.25rem_minmax(0,1fr)] gap-2 rounded-2xl p-1.5 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:gap-3", isToday && "bg-orange-50/70 ring-2 ring-orange-200")}>
+                <div className="pt-2 text-center">
+                  <p className={cx("text-[11px] font-bold uppercase tracking-[0.1em]", isToday ? "text-orange-600" : "text-stone-500")}>{huWeekday(d).slice(0, 3)}</p>
+                  <p className="font-display text-lg font-semibold leading-tight tabular-nums text-stone-800">{Number(d.slice(8))}.</p>
+                  {isToday && <p className="text-[10px] font-bold uppercase text-orange-600">ma</p>}
                 </div>
-                <Link href={`/edzes/${w.date}`} className="mt-2 flex items-center gap-2.5">
-                  <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", k.tint)}>
-                    <Icon name={k.icon} className="h-7 w-7" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate font-display text-base font-semibold leading-tight text-stone-900">{w.title}</span>
-                    <span className="text-xs text-stone-500">
-                      {k.label} · {w.km.toLocaleString("hu-HU")} km
-                    </span>
-                  </span>
-                </Link>
-                <StructureBar segments={w.segments} className="mt-3" />
-                <p className="mt-2 text-[11px] leading-snug text-stone-600">{w.pace}</p>
-                {w.extra && <p className="mt-1 text-[11px] text-stone-500">+ {w.extra}</p>}
-                {st.run && (
-                  <p className="mt-2 text-[11px] font-medium text-emerald-700">
-                    Strava {huDate(st.run.date)}: {st.run.km.toLocaleString("hu-HU")} km · {formatPace(st.run.paceSec)}/km
-                  </p>
+                {list.length ? (
+                  <div className="min-w-0 space-y-1.5">
+                    {list.map((w) => {
+                      const st = statuses.get(w.id)!;
+                      return <SessionRow key={w.id} w={w} status={st.status} acts={st.acts} km={st.km} today={today} className="stagger" />;
+                    })}
+                  </div>
+                ) : (
+                  <p className="self-center rounded-2xl border border-dashed border-stone-300/70 px-3 py-2.5 text-sm text-stone-400">Pihenőnap</p>
                 )}
-                <div className="mt-auto flex items-center gap-2 pt-3">
-                  {w.date <= today && <WorkoutDoneButton date={w.date} done={st.status === "done"} compact />}
-                  <Link href={`/edzes/${w.date}`} className="ml-auto inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold text-stone-600 hover:bg-white">
-                    Részletek <ChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </article>
+              </li>
             );
           })}
-        </div>
+        </ol>
         {extras.length > 0 && (
           <p className="mt-3 text-xs text-stone-500">
             Extra futás ezen a héten:{" "}
@@ -211,14 +195,33 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
 
       {/* explore */}
       <section className="glass rounded-[28px] p-4 sm:p-5">
-        <h2 className="font-display text-lg font-semibold">Tempózónák</h2>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold">Tempózónák</h2>
+          {plan.blocks && (
+            <p className="text-xs text-stone-500">
+              most: {block}. blokk · VDOT {plan.blocks.find((b) => b.n === block)?.vdot} · a tempók minden felmérő után lépnek
+            </p>
+          )}
+        </div>
+        {plan.blocks && (
+          <div className="mt-2 flex gap-[2px]" role="img" aria-label="Tempóblokkok a terv hetei mentén">
+            {plan.blocks.map((b) => (
+              <div key={b.n} className="min-w-0" style={{ width: `${((b.to - b.from + 1) / plan.weeks) * 100}%` }}>
+                <div className={cx("h-2 rounded-full", b.n === block ? "bg-sky-600" : b.n < block ? "bg-sky-200" : "bg-white/70")} />
+                <p className="mt-0.5 truncate text-[10px] font-semibold text-stone-500">
+                  {b.from}–{b.to}. hét · VDOT {b.vdot}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {plan.zones.map((z) => (
-            <div key={z.intensity} className="rounded-2xl glass-strong p-3">
+            <div key={z.name} className="rounded-2xl glass-strong p-3">
               <span className="block h-2 w-10 rounded-full" style={{ background: INTENSITY[z.intensity].color }} />
               <p className="mt-2 text-sm font-semibold leading-tight text-stone-800">{z.name}</p>
-              <p className="mt-1 font-display text-xl font-semibold tabular-nums">{z.pace}</p>
-              <p className="text-[11px] text-stone-500">{z.hr} HRmax</p>
+              <p className="mt-1 font-display text-xl font-semibold tabular-nums">{z.paces?.[block - 1] ?? z.pace}</p>
+              {z.hr && <p className="text-[11px] text-stone-500">pulzus {z.hr}</p>}
               <p className="mt-1 text-[11px] leading-snug text-stone-600">{z.purpose}</p>
             </div>
           ))}
@@ -227,30 +230,46 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
 
       <section className="grid gap-6 lg:grid-cols-2">
         <div className="glass rounded-[28px] p-4 sm:p-5">
-          <h2 className="font-display text-lg font-semibold">Frissítés edzésen</h2>
-          <ul className="mt-3 space-y-2">
+          <h2 className="font-display text-lg font-semibold">Frissítés és táplálkozás</h2>
+          <p className="mt-0.5 text-xs text-stone-500">Szénhidrát óránként a hosszú futásokon – a bélrendszer is edzhető.</p>
+          <ol className="mt-3 space-y-2">
             {plan.fueling.map((f, i) => {
-              const cur = i + 1 === phaseOf(plan, curWeek).n;
+              const nextFrom = plan.fueling[i + 1]?.from;
+              const cur = (!f.from || f.from <= today) && (!nextFrom || nextFrom > today);
               return (
                 <li key={f.phase} className={cx("grid grid-cols-[1fr_auto] items-center gap-2 rounded-2xl px-3 py-2", cur ? "bg-orange-50 ring-1 ring-orange-200" : "glass-strong")}>
                   <span className="text-sm font-medium text-stone-700">
                     {f.phase}
                     {cur && <span className="ml-1 text-[10px] font-bold uppercase text-orange-600">most</span>}
-                    <span className="block text-[11px] font-normal text-stone-500">
-                      {f.fluid} · nátrium {f.sodium}
-                    </span>
+                    <span className="block text-[11px] font-normal text-stone-500">{f.note ?? [f.fluid, f.sodium && `nátrium ${f.sodium}`].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className="font-display text-lg font-semibold tabular-nums">{f.carbs}</span>
                 </li>
               );
             })}
-          </ul>
+          </ol>
+          {plan.nutrition && plan.nutrition.length > 0 && (
+            <>
+              <h3 className="mt-4 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Napi szénhidrát</h3>
+              <ul className="mt-2 divide-y divide-white/70">
+                {plan.nutrition.map((n) => (
+                  <li key={n.days} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+                    <span className="min-w-0">
+                      <span className="font-medium text-stone-700">{n.days}</span>
+                      <span className="block text-[11px] text-stone-500">{n.what}</span>
+                    </span>
+                    <span className="shrink-0 font-display font-semibold tabular-nums text-stone-800">{n.carbs}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
         <div className="glass rounded-[28px] p-4 sm:p-5">
           <h2 className="font-display text-lg font-semibold">Verseny-stratégia</h2>
           <div className="mt-3 flex h-7 w-full gap-[2px]" role="img" aria-label="A verseny három szakasza">
             {plan.raceStrategy.map((r, i) => (
-              <div key={r.title} className="flex items-center overflow-hidden rounded-[4px] px-1.5" style={{ width: `${((r.to - r.from) / 42.195) * 100}%`, background: INTENSITY[(i === 1 ? 3 : i === 0 ? 2 : 4) as 2 | 3 | 4].color }}>
+              <div key={r.title} className="flex items-center overflow-hidden rounded-[4px] px-1.5" style={{ width: `${((r.to - r.from) / 42.195) * 100}%`, background: INTENSITY[([2, 3, 3, 4][i] ?? 4) as 2 | 3 | 4].color }}>
                 {(r.to - r.from) / 42.195 > 0.12 && <span className="truncate text-[11px] font-semibold text-white">{r.from}–{Math.round(r.to)} km</span>}
               </div>
             ))}
@@ -265,11 +284,38 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
               </li>
             ))}
           </ol>
+          {plan.tiers && plan.tiers.length > 0 && (
+            <>
+              <h3 className="mt-4 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Célszint – a félmaraton dönti el</h3>
+              <div className="mt-2 overflow-hidden rounded-2xl ring-1 ring-white">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-white/70 text-[11px] uppercase tracking-wide text-stone-500">
+                    <tr>
+                      <th className="px-3 py-1.5 font-semibold">Szint</th>
+                      <th className="px-3 py-1.5 font-semibold">Félmaraton</th>
+                      <th className="px-3 py-1.5 font-semibold">Maraton</th>
+                      <th className="px-3 py-1.5 text-right font-semibold">Tempó</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/70 bg-white/40 tabular-nums">
+                    {plan.tiers.map((t) => (
+                      <tr key={t.tier}>
+                        <td className="px-3 py-1.5 font-display font-semibold">{t.tier}</td>
+                        <td className="px-3 py-1.5">{t.half}</td>
+                        <td className="px-3 py-1.5">{t.goal}</td>
+                        <td className="px-3 py-1.5 text-right font-mono text-xs">{t.pace}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       </section>
 
       <section className="glass rounded-[28px] p-4 sm:p-5">
-        <h2 className="font-display text-lg font-semibold">Erősítés (csütörtök délután)</h2>
+        <h2 className="font-display text-lg font-semibold">Erősítés (hétfő és szerda)</h2>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {plan.strength.map((s) => (
             <div key={s.name} className="rounded-2xl glass-strong p-3">
@@ -282,6 +328,19 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
             </div>
           ))}
         </div>
+        {plan.rules && plan.rules.length > 0 && (
+          <>
+            <h3 className="mt-5 text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Piros vonalak</h3>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+              {plan.rules.map((r) => (
+                <li key={r.title} className="rounded-2xl bg-rose-50/70 px-3 py-2 text-[13px] text-stone-700 ring-1 ring-white">
+                  <b className="font-semibold text-rose-700">{r.title}.</b> {r.text}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {plan.source && <p className="mt-4 text-xs text-stone-400">Forrás: {plan.source}</p>}
         {plan.docUrl && (
           <a href={plan.docUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-stone-600 hover:text-stone-900">
             <ExternalLink className="h-4 w-4" /> A teljes terv dokumentuma

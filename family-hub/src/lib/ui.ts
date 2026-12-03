@@ -1,6 +1,9 @@
 import type { KidColor } from "./family/types";
 
 /** Static class strings so Tailwind can see them. */
+/** Kid colours as plain hex, for SVG and inline styles. */
+export const KID_HEX: Record<KidColor, string> = { sky: "#7cc8f8", rose: "#f9a1b4", violet: "#b9a6fb", amber: "#fbcf6a", emerald: "#7fdcb0", teal: "#6ed6cf" };
+
 export const KID_STYLES: Record<KidColor, { dot: string; chip: string; band: string; soft: string; text: string; ring: string; bar: string; stroke: string }> = {
   sky: {
     dot: "bg-sky-500",

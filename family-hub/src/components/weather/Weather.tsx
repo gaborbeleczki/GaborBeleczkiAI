@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Droplets, Sunrise, Sunset, Wind, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Droplets, Sunrise, Sunset, Wind, X } from "lucide-react";
 import { Icon } from "@/components/icons/pastel";
 import { describeWeather, weatherIconName } from "@/lib/weather/codes";
 import { bestRunWindow } from "@/lib/weather/run-window";
@@ -22,113 +22,142 @@ function dayName(date: string, today: string, short = false) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** Current conditions, sitting on the sky scene. */
-export function WeatherBadge({ forecast }: { forecast: Forecast }) {
+/**
+ * Current conditions, sitting on the sky scene. It's the way into the forecast: tapping it opens
+ * the week (a day picker) with the chosen day's hour-by-hour detail.
+ */
+export function WeatherBadge({ forecast, today, nowHH }: { forecast: Forecast; today: string; nowHH: string }) {
+  const [open, setOpen] = useState<number | null>(null);
   const n = forecast.now;
   const d = describeWeather(n.code);
-  const today = forecast.days[0];
-  return (
-    <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-2xl bg-white/70 py-1 pl-1.5 pr-2.5 shadow-[0_8px_24px_-12px_rgba(40,30,80,0.45)] ring-1 ring-white/80 backdrop-blur-md sm:left-4 sm:top-4 sm:gap-2.5 sm:py-1.5 sm:pl-2 sm:pr-3.5">
-      <Icon name={weatherIconName(d.kind, n.isDay)} className="h-8 w-8 sm:h-12 sm:w-12" />
-      <div className="leading-tight">
-        <p className="font-display text-xl font-semibold tabular-nums text-stone-900 sm:text-4xl">
-          {deg(n.temp)} <span className="font-sans text-[11px] font-medium text-stone-600 sm:hidden">{d.label}</span>
-        </p>
-        <p className="hidden text-[11px] font-medium text-stone-600 sm:block">
-          {d.label} · érzésre {deg(n.feels)}
-        </p>
-        {today && (
-          <p className="hidden text-[11px] tabular-nums text-stone-500 sm:block">
-            ↑{deg(today.max)} ↓{deg(today.min)} · {forecast.place}
-            {forecast.demo && " · minta"}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Scrollable week: one card per day; tap a day for the hour-by-hour detail. */
-export function WeatherStrip({ forecast, today, nowHH }: { forecast: Forecast; today: string; nowHH: string }) {
-  const [open, setOpen] = useState<number | null>(null);
-  const lo = Math.min(...forecast.days.map((d) => d.min));
-  const hi = Math.max(...forecast.days.map((d) => d.max));
-  const span = Math.max(1, hi - lo);
+  const day0 = forecast.days[0];
+  const canOpen = forecast.days.length > 0;
   return (
     <>
-      <div className="-mx-1 mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="list" aria-label="Időjárás a héten">
-        {forecast.days.map((d, i) => {
-          const w = describeWeather(d.code);
-          return (
-            <button
-              key={d.date}
-              type="button"
-              role="listitem"
-              onClick={() => setOpen(i)}
-              className="stagger glass-strong flex w-[92px] shrink-0 snap-start touch-manipulation flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-center transition active:scale-95 sm:w-[104px]"
-              style={{ animationDelay: `${i * 40}ms` }}
-              aria-label={`${dayName(d.date, today)}: ${w.label}, ${deg(d.max)} / ${deg(d.min)}, eső ${d.precipProb}%`}
-            >
-              <span className={cx("text-xs font-bold", i === 0 ? "text-accent" : "text-stone-600")}>{dayName(d.date, today, true)}</span>
-              <Icon name={weatherIconName(w.kind)} className="h-9 w-9" />
-              <span className="font-display text-lg font-semibold leading-none tabular-nums text-stone-800">{deg(d.max)}</span>
-              {/* this day's range on the week's scale */}
-              <span className="relative h-1.5 w-full rounded-full bg-stone-200/70">
-                <span
-                  className="absolute inset-y-0 rounded-full bg-gradient-to-r from-sky-400 to-amber-400"
-                  style={{ left: `${((d.min - lo) / span) * 100}%`, right: `${((hi - d.max) / span) * 100}%` }}
-                />
-              </span>
-              <span className="text-[11px] tabular-nums text-stone-500">{deg(d.min)}</span>
-              <span className={cx("inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums", d.precipProb >= 40 ? "text-sky-700" : "text-stone-400")}>
-                <Droplets className="h-3 w-3" />
-                {d.precipProb}%
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <button
+        type="button"
+        disabled={!canOpen}
+        onClick={() => setOpen(0)}
+        aria-haspopup="dialog"
+        aria-label={`Most ${deg(n.temp)}, ${d.label.toLowerCase()}. Koppints a heti előrejelzésért.`}
+        className="group absolute left-2.5 top-2.5 flex touch-manipulation items-center gap-1.5 rounded-2xl bg-white/70 py-1 pl-1.5 pr-2 text-left shadow-[0_8px_24px_-12px_rgba(40,30,80,0.45)] ring-1 ring-white/80 backdrop-blur-md transition hover:bg-white/85 active:scale-95 sm:left-4 sm:top-4 sm:gap-2.5 sm:py-1.5 sm:pl-2 sm:pr-3"
+      >
+        <Icon name={weatherIconName(d.kind, n.isDay)} className="h-8 w-8 sm:h-12 sm:w-12" />
+        <span className="block leading-tight">
+          <span className="block font-display text-xl font-semibold tabular-nums text-stone-900 sm:text-4xl">
+            {deg(n.temp)} <span className="font-sans text-[11px] font-medium text-stone-600 sm:hidden">{d.label}</span>
+          </span>
+          <span className="hidden text-[11px] font-medium text-stone-600 sm:block">
+            {d.label} · érzésre {deg(n.feels)}
+          </span>
+          {day0 && (
+            <span className="hidden text-[11px] tabular-nums text-stone-500 sm:block">
+              ↑{deg(day0.max)} ↓{deg(day0.min)} · {forecast.place}
+              {forecast.demo && " · minta"}
+            </span>
+          )}
+        </span>
+        {canOpen && (
+          <span className="ml-0.5 inline-flex h-6 items-center gap-0.5 rounded-full bg-white/85 px-1.5 text-[10px] font-bold text-stone-500 ring-1 ring-white transition group-hover:text-stone-800 sm:h-7 sm:px-2 sm:text-[11px]">
+            {forecast.days.length} nap <ChevronDown className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+          </span>
+        )}
+      </button>
       {open !== null &&
-        createPortal(<DaySheet forecast={forecast} index={open} today={today} nowHH={nowHH} onIndex={setOpen} onClose={() => setOpen(null)} />, document.body)}
+        createPortal(<WeatherSheet forecast={forecast} index={open} today={today} nowHH={nowHH} onIndex={setOpen} onClose={() => setOpen(null)} />, document.body)}
     </>
   );
 }
 
-function DaySheet({ forecast, index, today, nowHH: now, onIndex, onClose }: { forecast: Forecast; index: number; today: string; nowHH: string; onIndex: (i: number) => void; onClose: () => void }) {
+/** The week as a day picker (each day's range on the week's scale) + the chosen day in detail. */
+function WeatherSheet({ forecast, index, today, nowHH: now, onIndex, onClose }: { forecast: Forecast; index: number; today: string; nowHH: string; onIndex: (i: number) => void; onClose: () => void }) {
   const d = forecast.days[index];
   const w = describeWeather(d.code);
   const nowHH = d.date === today ? now : undefined;
   const run = bestRunWindow(d, 2, nowHH);
   const hours = d.hours;
+  const lo = Math.min(...forecast.days.map((x) => x.min));
+  const hi = Math.max(...forecast.days.map((x) => x.max));
+  const span = Math.max(1, hi - lo);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight") onIndex(Math.min(forecast.days.length - 1, index + 1));
+      if (e.key === "ArrowLeft") onIndex(Math.max(0, index - 1));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [forecast.days.length, index, onClose, onIndex]);
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center overscroll-contain bg-stone-900/25 backdrop-blur-sm sm:items-center" onClick={onClose} role="presentation">
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Időjárás – ${dayName(d.date, today)}`}
+        aria-label={`Időjárás – ${forecast.place}`}
         onClick={(e) => e.stopPropagation()}
-        className="glass-bar pop-in max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] border p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]"
+        className="glass-bar pop-in max-h-[90dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[28px] border p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px] sm:p-5"
       >
         <div className="flex items-center justify-between gap-2">
-          <button type="button" disabled={index === 0} onClick={() => onIndex(index - 1)} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white disabled:opacity-30" aria-label="Előző nap">
-            <ChevronLeft className="h-5 w-5" />
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-stone-500">
+            Előrejelzés · {forecast.place}
+            {forecast.demo && " · minta"}
+          </p>
+          <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white" aria-label="Bezárás">
+            <X className="h-5 w-5" />
           </button>
-          <div className="text-center">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-stone-400">{dayName(d.date, today)}</p>
-            <p className="text-sm text-stone-500">{huDate(d.date, { long: true })}</p>
+        </div>
+
+        {/* day picker */}
+        <div className="-mx-1 mt-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Napok">
+          {forecast.days.map((x, i) => {
+            const xw = describeWeather(x.code);
+            const on = i === index;
+            return (
+              <button
+                key={x.date}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => onIndex(i)}
+                className={cx(
+                  "flex w-[68px] shrink-0 snap-start touch-manipulation flex-col items-center gap-0.5 rounded-2xl px-1.5 py-2 text-center transition active:scale-95 sm:w-[74px]",
+                  on ? "bg-stone-900 text-white shadow-lg" : "bg-white/70 text-stone-700 ring-1 ring-white hover:bg-white",
+                )}
+                aria-label={`${dayName(x.date, today)}: ${xw.label}, ${deg(x.max)} / ${deg(x.min)}, eső ${x.precipProb}%`}
+              >
+                <span className={cx("text-[11px] font-bold", on ? "text-white" : "text-stone-500")}>{dayName(x.date, today, true)}</span>
+                <Icon name={weatherIconName(xw.kind)} className="h-8 w-8" />
+                <span className="font-display text-base font-semibold leading-none tabular-nums">{deg(x.max)}</span>
+                <span className={cx("relative my-0.5 h-1 w-full rounded-full", on ? "bg-white/25" : "bg-stone-200/80")}>
+                  <span className="absolute inset-y-0 rounded-full bg-gradient-to-r from-sky-400 to-amber-400" style={{ left: `${((x.min - lo) / span) * 100}%`, right: `${((hi - x.max) / span) * 100}%` }} />
+                </span>
+                <span className={cx("text-[10px] tabular-nums", on ? "text-white/70" : "text-stone-500")}>{deg(x.min)}</span>
+                <span className={cx("inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums", on ? "text-sky-200" : x.precipProb >= 40 ? "text-sky-700" : "text-stone-400")}>
+                  <Droplets className="h-2.5 w-2.5" />
+                  {x.precipProb}%
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <div>
+            <p className="font-display text-lg font-semibold text-stone-900">{dayName(d.date, today)}</p>
+            <p className="text-xs text-stone-500">{huDate(d.date, { long: true })}</p>
           </div>
-          <div className="flex items-center">
+          <div className="flex">
+            <button type="button" disabled={index === 0} onClick={() => onIndex(index - 1)} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white disabled:opacity-30" aria-label="Előző nap">
+              <ChevronLeft className="h-5 w-5" />
+            </button>
             <button type="button" disabled={index === forecast.days.length - 1} onClick={() => onIndex(index + 1)} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white disabled:opacity-30" aria-label="Következő nap">
               <ChevronRight className="h-5 w-5" />
-            </button>
-            <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white" aria-label="Bezárás">
-              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        <div className="mt-3 flex items-center gap-4">
-          <Icon name={weatherIconName(w.kind)} className="float-a h-20 w-20" />
+        <div className="mt-1 flex items-center gap-4">
+          <Icon name={weatherIconName(w.kind)} className="float-a h-16 w-16 sm:h-20 sm:w-20" />
           <div>
             <p className="font-display text-5xl font-semibold tabular-nums text-stone-900">{deg(d.max)}</p>
             <p className="text-sm text-stone-600">

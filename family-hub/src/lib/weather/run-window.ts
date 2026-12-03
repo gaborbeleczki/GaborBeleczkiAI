@@ -4,7 +4,9 @@ import type { WeatherDay, WeatherHour } from "./types";
  * Best time to run on a day: a window of `hours` consecutive hours between 06:00 and 21:00 with the
  * lowest rain chance and wind, preferring daylight and mild temperatures. Pure, for the training card.
  */
-export function bestRunWindow(day: WeatherDay, hours = 2, notBefore?: string): { from: string; to: string; temp: number; precipProb: number; wind: number } | null {
+export type RunWindow = { from: string; to: string; temp: number; precipProb: number; wind: number };
+
+export function bestRunWindow(day: WeatherDay, hours = 2, notBefore?: string): RunWindow | null {
   const usable = day.hours.filter((h) => h.time >= "06:00" && h.time <= "21:00" && (!notBefore || h.time >= notBefore));
   if (usable.length < hours) return null;
   let best: { score: number; slice: WeatherHour[] } | null = null;

@@ -3,11 +3,11 @@ import { ArrowRight } from "lucide-react";
 import type { Item } from "@/lib/db/schema";
 import type { Kid, KidColor } from "@/lib/family/types";
 import { formatHuf, huDate, huRelative, huWeekday } from "@/lib/time";
-import { ASSESSMENT_KIND, KID_STYLES, cx } from "@/lib/ui";
+import { ASSESSMENT_KIND, KID_HEX, KID_STYLES, cx } from "@/lib/ui";
 import { CountUp, QuickDone, QuickTomorrow } from "./visual";
 import { Icon, type IconName } from "@/components/icons/pastel";
 import { DaySky } from "./DaySky";
-import { WeatherBadge, WeatherStrip } from "@/components/weather/Weather";
+import { WeatherBadge } from "@/components/weather/Weather";
 import { describeWeather } from "@/lib/weather/codes";
 import type { Forecast } from "@/lib/weather/types";
 import { OwnerAvatars } from "./AdultAgenda";
@@ -49,7 +49,6 @@ function moodFor(hour: number): keyof typeof MOODS {
   return "éjszaka";
 }
 
-const KID_HEX: Record<KidColor, string> = { sky: "#7cc8f8", rose: "#f9a1b4", violet: "#b9a6fb", amber: "#fbcf6a", emerald: "#7fdcb0", teal: "#6ed6cf" };
 
 function typeIcon(a: AgendaEntry): IconName {
   if (a.kind === "calendar") return "calendar";
@@ -135,7 +134,7 @@ export function DayHero({
   bagLabel: string;
   kids: Kid[];
   forecast?: Forecast | null;
-  /** Today's training card (rendered by the page), shown first among today's to-dos. */
+  /** Today's training sessions (rendered by the page), shown at the top of the day. */
   training?: React.ReactNode;
 }) {
   const moodKey = moodFor(Number(now.slice(0, 2)));
@@ -169,11 +168,10 @@ export function DayHero({
           <div className="stagger" style={delay()}>
             <div className="sky-frame relative overflow-hidden rounded-[28px] shadow-[0_24px_50px_-28px_rgba(80,60,140,0.6)] ring-1 ring-white/80">
               <DaySky now={now} mood={moodKey} entries={agenda} kids={kids} weather={forecast ? describeWeather(forecast.now.code).kind : null} />
-              {forecast && <WeatherBadge forecast={forecast} />}
+              {forecast && <WeatherBadge forecast={forecast} today={today} nowHH={`${now.slice(0, 2)}:00`} />}
             </div>
           </div>
         </div>
-        {forecast && forecast.days.length > 0 && <WeatherStrip forecast={forecast} today={today} nowHH={`${now.slice(0, 2)}:00`} />}
 
         {/* tiles */}
         <div className="tile-grid mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -208,6 +206,7 @@ export function DayHero({
               </span>{" "}
               A napod
             </h2>
+            {training}
             {allDay.length > 0 && (
               <div className="mb-3 flex flex-wrap gap-2">
                 {allDay.map((a) => (
@@ -252,6 +251,8 @@ export function DayHero({
                   </li>
                 )}
               </ol>
+            ) : training ? (
+              <p className="px-1 text-sm text-stone-500">Más időponthoz kötött program ma nincs.</p>
             ) : (
               <div className="glass-strong rounded-2xl px-4 py-6 text-center">
                 <Icon name="leaf" className="mx-auto h-10 w-10" />
@@ -268,7 +269,6 @@ export function DayHero({
               </span>{" "}
               Ma a legfontosabb
             </h2>
-            {training}
             {top.length ? (
               <ol className="space-y-2">
                 {top.map(({ item, reason }) => {
