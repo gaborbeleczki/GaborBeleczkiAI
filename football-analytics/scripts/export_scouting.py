@@ -431,9 +431,32 @@ def export(save: int, P: pd.DataFrame, model: dict, meta: dict, D: dict, reveal:
         "comps_cols": ["name", "window", "age", "club", "league", "value", "made_it", "peak4"], "comps": table,
         "cols": cols, "players": rows,
     }
+    write_split(payload, save)
+
+
+PART_KB = 350  # small files: the app viewer on phones struggles with one 2 MB download
+
+
+def write_split(payload: dict, save: int) -> None:
+    """Write scout{save}.json (everything but the players) plus scout{save}-{i}.json player chunks."""
+    dump = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":"), default=lambda v: None)
+    rows = payload["players"]
+    for old in OUT.glob(f"scout{save}-*.json"):
+        old.unlink()
+    parts, cur, size = [], [], 0
+    for r in rows:
+        n = len(dump(r))
+        if cur and size + n > PART_KB * 1024:
+            parts.append(cur); cur, size = [], 0
+        cur.append(r); size += n
+    if cur:
+        parts.append(cur)
+    for i, chunk in enumerate(parts):
+        (OUT / f"scout{save}-{i}.json").write_text(dump(chunk))
+    head = {**payload, "players": [], "parts": len(parts), "n_players": len(rows)}
     f = OUT / f"scout{save}.json"
-    f.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=lambda o: None))
-    print(f"{f.name}: {len(rows)} players, {f.stat().st_size / 1024:.0f} KB")
+    f.write_text(dump(head))
+    print(f"{f.name}: {len(rows)} players in {len(parts)} parts, head {f.stat().st_size / 1024:.0f} KB")
 
 
 def main() -> None:

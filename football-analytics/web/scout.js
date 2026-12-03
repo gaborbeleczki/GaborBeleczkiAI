@@ -189,8 +189,10 @@
         el.append(h("div", { class: "subhead" }, h("h1", {}, "Scout Room")),
           h("div", { class: "sr-err" },
             h("h2", {}, what === "data" ? "The scouting database didn't load" : "This save couldn't be opened"),
-            h("p", {}, what === "data" ? "Check the connection and try again. The database is about 2 MB." : "Something in the saved game didn't match this version. You can try again, or start the save fresh."),
+            h("p", {}, what === "data" ? "Check the connection and try again. It comes in a few small files." : "Something in the saved game didn't match this version. You can try again, or start the save fresh."),
             h("p", { class: "sr-errmsg" }, String((e && e.message) || e)),
+            e && e.stack ? h("p", { class: "sr-errmsg" }, String(e.stack).split("\n").slice(0, 3).map((l) => l.replace(/^.*\//, "")).join(" · ")) : null,
+            h("p", { class: "note" }, "If this keeps happening, a screenshot of this box tells us exactly where it broke."),
             h("div", { class: "tbtns" },
               K.btn("Try again", () => show(sub || ""), "go"),
               what === "data" ? null : K.btn("Start this save fresh", () => { const y = G.cur || "2021"; G.g[y] = freshGame(+y); G.cur = y; persist(); show("hub"); }),
@@ -211,7 +213,7 @@
         if (!g || parts[0] === "saves") return renderSaves();
         el.append(h("div", { class: "subhead" }, h("p", { class: "note" }, "Loading the scouting database…")));
         try { await APP.load("scout" + g.save); if (!APP.DATA["scout" + g.save]) throw new Error("empty response"); }
-        catch (e) { const x = new Error("Loading data/scout" + g.save + ".json failed: " + ((e && e.message) || e)); x.__data = 1; throw x; }
+        catch (e) { const x = new Error("Loading the " + g.save + " database failed: " + ((e && e.message) || e)); x.__data = 1; throw x; }
         prep(APP.DATA["scout" + g.save]);
         el.innerHTML = "";
         tab = parts[0] || "hub";

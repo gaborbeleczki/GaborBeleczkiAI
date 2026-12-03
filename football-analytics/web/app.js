@@ -5,7 +5,30 @@
   const $ = (id) => document.getElementById(id);
   const DATA = (window.DATA = {});
   const loading = {};
-  const load = (name) => (loading[name] ||= fetch(`data/${name}.json`).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => (DATA[name] = d)).catch((e) => { delete loading[name]; throw e; }));
+  // one file, retried: phone viewers sometimes drop a request
+  const getJSON = async (file, tries = 3) => {
+    for (let i = 1; ; i++) {
+      try {
+        const r = await fetch(`data/${file}.json`);
+        if (!r.ok) throw new Error(`${file}.json: HTTP ${r.status}`);
+        return JSON.parse(await r.text());
+      } catch (e) {
+        if (i >= tries) throw e;
+        await new Promise((ok) => setTimeout(ok, 400 * i));
+      }
+    }
+  };
+  // big tables come as a head file plus parts (name-0, name-1, ...) that are stitched back together
+  const loadOne = async (name) => {
+    const d = await getJSON(name);
+    if (d.parts) {
+      const parts = await Promise.all(Array.from({ length: d.parts }, (_, i) => getJSON(`${name}-${i}`)));
+      d.players = [].concat(...parts);
+      if (d.n_players && d.players.length !== d.n_players) throw new Error(`${name}: ${d.players.length} of ${d.n_players} players loaded`);
+    }
+    return (DATA[name] = d);
+  };
+  const load = (name) => (loading[name] ||= loadOne(name).catch((e) => { delete loading[name]; throw e; }));
 
   const st = { mode: "home", li: 0, si: 0, done: {}, skills: null, tab: "learn", chats: {} };
   let cleanups = [], codeSrc = "", ctxObj = {}, readItems = [];
