@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import type { Item } from "@/lib/db/schema";
 import type { Kid, KidColor } from "@/lib/family/types";
 import { formatHuf, huDate, huRelative, huWeekday } from "@/lib/time";
@@ -12,6 +12,9 @@ import { describeWeather } from "@/lib/weather/codes";
 import type { Forecast } from "@/lib/weather/types";
 import { OwnerAvatars } from "./AdultAgenda";
 import type { OwnerTag } from "@/lib/events/classify";
+import type { GEvent } from "@/lib/google/calendar";
+import { DetailSheet } from "@/components/ui/DetailSheet";
+import { EventDetail, ItemDetail } from "./EntryDetail";
 
 export type AgendaEntry = {
   key: string;
@@ -24,6 +27,9 @@ export type AgendaEntry = {
   kidIds: string[];
   /** Whose (parents) – set for grown-up events. */
   owners?: OwnerTag[];
+  /** the source, for the detail sheet */
+  item?: Item;
+  event?: GEvent;
 };
 
 export type KidLane = {
@@ -122,6 +128,8 @@ export function DayHero({
   kids,
   forecast,
   training,
+  account = null,
+  calendarEnabled = false,
 }: {
   today: string;
   now: string;
@@ -136,6 +144,9 @@ export function DayHero({
   forecast?: Forecast | null;
   /** Today's training sessions (rendered by the page), shown at the top of the day. */
   training?: React.ReactNode;
+  /** Gmail account for "open the original email" links */
+  account?: string | null;
+  calendarEnabled?: boolean;
 }) {
   const moodKey = moodFor(Number(now.slice(0, 2)));
   const mood = MOODS[moodKey];
@@ -145,6 +156,13 @@ export function DayHero({
   const nowAt = nowIdx === -1 ? timed.length : nowIdx;
   let step = 0;
   const delay = () => ({ animationDelay: `${(step++) * 55}ms` });
+  const detail = (a: AgendaEntry) =>
+    a.item ? (
+      <ItemDetail item={a.item} icon={typeIcon(a)} owners={a.owners ?? []} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} />
+    ) : a.event ? (
+      <EventDetail event={a.event} owners={a.owners ?? []} kidIds={a.kidIds} kids={kids} today={today} />
+    ) : null;
+  const eyebrow = (a: AgendaEntry) => (a.time ? `${a.time}${a.endTime ? `–${a.endTime}` : ""} · ${huWeekday(today)}` : `Egész nap · ${huWeekday(today)}`);
 
   return (
     <section className={cx("relative mb-8 overflow-hidden glass-pane rounded-[32px] bg-gradient-to-br text-stone-800 sm:rounded-[40px]", mood.bg)}>
@@ -209,13 +227,25 @@ export function DayHero({
             {training}
             {allDay.length > 0 && (
               <div className="mb-3 flex flex-wrap gap-2">
-                {allDay.map((a) => (
-                  <span key={a.key} className="inline-flex max-w-full items-center gap-1.5 glass-strong rounded-full px-3 py-1 text-xs text-stone-700">
-                    <Icon name={typeIcon(a)} className="h-4 w-4" />
-                    <span className="truncate font-medium">{a.title}</span>
-                    {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
-                  </span>
-                ))}
+                {allDay.map((a) => {
+                  const chip = (
+                    <span className="inline-flex max-w-full items-center gap-1.5 glass-strong rounded-full px-3 py-1 text-xs text-stone-700">
+                      <Icon name={typeIcon(a)} className="h-4 w-4" />
+                      <span className="truncate font-medium">{a.title}</span>
+                      {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
+                    </span>
+                  );
+                  const body = detail(a);
+                  return body ? (
+                    <DetailSheet key={a.key} label={a.title} eyebrow={eyebrow(a)} trigger={chip} className="max-w-full rounded-full transition hover:-translate-y-0.5 active:scale-[0.97]">
+                      {body}
+                    </DetailSheet>
+                  ) : (
+                    <span key={a.key} className="max-w-full">
+                      {chip}
+                    </span>
+                  );
+                })}
               </div>
             )}
             {timed.length ? (
@@ -223,25 +253,36 @@ export function DayHero({
                 {timed.map((a, i) => {
                   const past = (a.endTime ?? a.time!) <= now;
                   const kid = kids.find((k) => k.id === a.kidIds[0]);
+                  const body = detail(a);
+                  const row = (
+                    <span className={cx("flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5 transition", past && "opacity-45", body && "group-hover/row:-translate-y-0.5 group-hover/row:shadow-md group-active/row:scale-[0.99]")}>
+                      <span className="w-1.5 self-stretch rounded-full" style={{ background: kid ? KID_HEX[kid.color] : a.kind === "calendar" ? "#bfdbfe" : "#ddd6fe" }} />
+                      <Icon name={typeIcon(a)} className="h-7 w-7 shrink-0" />
+                      <span className="block min-w-0 flex-1">
+                        <span className="block truncate font-medium text-stone-800">{a.title}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 text-xs text-stone-500">
+                          {kidDots(a.kidIds, kids)}
+                          {a.sub && <span className="truncate">{a.sub}</span>}
+                        </span>
+                      </span>
+                      {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
+                      <span className="shrink-0 rounded-full bg-stone-50 px-2.5 py-1 font-mono text-xs text-stone-500 ring-1 ring-stone-100">
+                        {a.time}
+                        {a.endTime ? `–${a.endTime}` : ""}
+                      </span>
+                      {body && <ChevronRight className="-ml-1 h-4 w-4 shrink-0 text-stone-400 transition group-hover/row:translate-x-0.5 group-hover/row:text-stone-600" aria-hidden />}
+                    </span>
+                  );
                   return (
                     <li key={a.key}>
                       {i === nowAt && <NowLine now={now} />}
-                      <div className={cx("flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5 transition", past && "opacity-45")}>
-                        <span className="w-1.5 self-stretch rounded-full" style={{ background: kid ? KID_HEX[kid.color] : a.kind === "calendar" ? "#bfdbfe" : "#ddd6fe" }} />
-                        <Icon name={typeIcon(a)} className="h-7 w-7 shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-stone-800">{a.title}</p>
-                          <p className="flex flex-wrap items-center gap-x-2 text-xs text-stone-500">
-                            {kidDots(a.kidIds, kids)}
-                            {a.sub && <span className="truncate">{a.sub}</span>}
-                          </p>
-                        </div>
-                        {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
-                        <span className="shrink-0 rounded-full bg-stone-50 px-2.5 py-1 font-mono text-xs text-stone-500 ring-1 ring-stone-100">
-                          {a.time}
-                          {a.endTime ? `–${a.endTime}` : ""}
-                        </span>
-                      </div>
+                      {body ? (
+                        <DetailSheet label={a.title} eyebrow={eyebrow(a)} trigger={row} className="group/row w-full rounded-2xl">
+                          {body}
+                        </DetailSheet>
+                      ) : (
+                        row
+                      )}
                     </li>
                   );
                 })}
@@ -275,14 +316,23 @@ export function DayHero({
                   const hot = reason === "lejárt" || reason === "ma";
                   return (
                     <li key={item.id} className="flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium text-stone-800">{item.title}</p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
-                          <span className={cx("rounded-full px-2 py-px text-[10px] font-bold uppercase tracking-wide", hot ? "bg-rose-100 text-rose-600" : "bg-indigo-50 text-indigo-500")}>{reason}</span>
-                          {kidDots(item.kidIds, kids)}
-                          {item.amount != null && <span className="font-semibold text-stone-700">{formatHuf(item.amount, item.currency ?? "HUF")}</span>}
-                        </p>
-                      </div>
+                      <DetailSheet
+                        label={item.title}
+                        eyebrow={reason}
+                        className="group/top min-w-0 flex-1"
+                        trigger={
+                          <>
+                            <span className="block truncate font-medium text-stone-800 group-hover/top:underline group-hover/top:decoration-stone-300 group-hover/top:underline-offset-4">{item.title}</span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
+                              <span className={cx("rounded-full px-2 py-px text-[10px] font-bold uppercase tracking-wide", hot ? "bg-rose-100 text-rose-600" : "bg-indigo-50 text-indigo-500")}>{reason}</span>
+                              {kidDots(item.kidIds, kids)}
+                              {item.amount != null && <span className="font-semibold text-stone-700">{formatHuf(item.amount, item.currency ?? "HUF")}</span>}
+                            </span>
+                          </>
+                        }
+                      >
+                        <ItemDetail item={item} icon={typeIcon({ kind: "item", type: item.type } as AgendaEntry)} owners={[]} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} />
+                      </DetailSheet>
                       {item.type !== "assessment" && <QuickTomorrow id={item.id} label={item.title} />}
                       {item.type !== "assessment" && <QuickDone id={item.id} label={item.title} money={item.type === "payment" || item.type === "bill"} />}
                     </li>

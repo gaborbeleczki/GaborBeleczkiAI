@@ -128,6 +128,7 @@ export default async function TodayPage() {
         kind: "calendar" as const,
         kidIds: r.kidIds,
         owners: r.kidRelated ? [] : ownerTags(r.owners, family.parents),
+        event: e,
       };
     }),
     ...dueToday.map((i) => ({
@@ -140,6 +141,7 @@ export default async function TodayPage() {
       type: i.type,
       kidIds: i.kidIds,
       owners: adultOwners.get(i.id) ?? [],
+      item: i,
     })),
   ].sort((a, b) => (a.time ?? "00:00").localeCompare(b.time ?? "00:00"));
 
@@ -197,6 +199,8 @@ export default async function TodayPage() {
         bagLabel={bagDay === tomorrow ? "Holnapra a táskába" : "Hétfőre a táskába"}
         kids={kids}
         forecast={forecast}
+        account={ctx.account}
+        calendarEnabled={ctx.calendarEnabled}
         training={
           training.plan ? (
             <TrainingToday plan={training.plan} activities={training.activities} done={training.done} today={today} nowHH={`${toLocal().time.slice(0, 2)}:00`} forecast={forecast} />
