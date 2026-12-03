@@ -106,18 +106,43 @@
     inbox: [{ w: 1, t: "board", text: `Five places, ${eur(40)}, eight weeks. The board wants under-22s who become top-five-league starters. No scout report, no signature.` }],
     over: false, revealed: false,
   });
+  const arr = (x) => (Array.isArray(x) ? x : x && typeof x === "object" ? Object.values(x) : []);
+  const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+  /** Fill in anything a saved game is missing (cloud copies can drop empty lists and maps). */
+  function normalize(g) {
+    const save = +g.save === 2026 ? 2026 : 2021, n = freshGame(save);
+    n.week = clamp(+g.week || 1, 1, WEEKS); n.spent = +g.spent || 0;
+    n.signed = arr(g.signed).map(Number).filter(Boolean);
+    n.list = [...new Set(arr(g.list).map(Number).filter(Boolean).concat(n.signed))];
+    for (const [id, v] of Object.entries(obj(g.views))) { const l = arr(v).filter((x) => x && x.by); if (l.length) n.views[id] = l; }
+    n.calls = obj(g.calls);
+    const bk = obj(g.book); for (const k of Object.keys(n.book)) n.book[k] = bk[k] ? +bk[k] : null;
+    const ib = arr(g.inbox).filter((m) => m && m.text); if (ib.length) n.inbox = ib;
+    n.over = !!g.over; n.revealed = !!g.revealed;
+    return n;
+  }
   function migrate(g) {
-    if (!g || g.v === 2) return g;
+    if (!g || typeof g !== "object") return null;
+    if (g.v === 2) return normalize(g);
     const n = freshGame(g.save);
     Object.assign(n, { week: g.week || 1, spent: g.spent || 0, signed: g.signed || [], over: !!g.over, revealed: !!g.revealed });
     n.list = [...new Set([...(g.shortlist || []), ...(g.signed || [])])];
     for (const [id, r] of Object.entries(g.reported || {})) n.views[id] = [{ w: r.w || 1, by: r.by || "s2" }];
-    n.inbox = (g.inbox || []).filter((m) => m.t === "board" || m.t === "sign").concat(n.inbox).slice(0, 40);
-    return n;
+    n.inbox = arr(g.inbox).filter((m) => m && (m.t === "board" || m.t === "sign")).concat(n.inbox).slice(0, 40);
+    return normalize(n);
   }
   let APPR = null;
-  const games = () => (APPR.st.scout ||= { cur: null, g: {} });
-  const game = () => { const G = games(); if (!G.cur || !G.g[G.cur]) return null; G.g[G.cur] = migrate(G.g[G.cur]); return G.g[G.cur]; };
+  const games = () => {
+    let G = APPR.st.scout;
+    if (!G || typeof G !== "object" || Array.isArray(G)) G = APPR.st.scout = { cur: null, g: {} };
+    if (!G.g || typeof G.g !== "object") G.g = {};
+    return G;
+  };
+  const game = () => {
+    const G = games(); if (!G.cur || !G.g[G.cur]) return null;
+    if (!G.g[G.cur].__ok) { const m = migrate(G.g[G.cur]); if (!m) { delete G.g[G.cur]; G.cur = null; return null; } Object.defineProperty(m, "__ok", { value: 1 }); G.g[G.cur] = m; }
+    return G.g[G.cur];
+  };
   const persist = () => APPR.saveScout && APPR.saveScout(games());
 
   const viewsOf = (g, id) => g.views[id] || [];
@@ -157,7 +182,25 @@
       const mountChart = (box, draw) => { const m = K.mount(box, draw); destroyFns.push(() => m.ro.disconnect()); return m; };
       const narrow = () => innerWidth <= 820;
 
+      /** Never leave a blank screen: say what went wrong and offer a way out. */
+      function renderError(e, what) {
+        cleanup(); el.innerHTML = "";
+        const G = games();
+        el.append(h("div", { class: "subhead" }, h("h1", {}, "Scout Room")),
+          h("div", { class: "sr-err" },
+            h("h2", {}, what === "data" ? "The scouting database didn't load" : "This save couldn't be opened"),
+            h("p", {}, what === "data" ? "Check the connection and try again. The database is about 2 MB." : "Something in the saved game didn't match this version. You can try again, or start the save fresh."),
+            h("p", { class: "sr-errmsg" }, String((e && e.message) || e)),
+            h("div", { class: "tbtns" },
+              K.btn("Try again", () => show(sub || ""), "go"),
+              what === "data" ? null : K.btn("Start this save fresh", () => { const y = G.cur || "2021"; G.g[y] = freshGame(+y); G.cur = y; persist(); show("hub"); }),
+              K.btn("All saves", () => go("saves")))));
+      }
       async function show(s) {
+        try { await show1(s); } catch (e) { console.error(e); renderError(e, e && e.__data ? "data" : "save"); }
+      }
+      async function show1(s) {
+        sub = s;
         cleanup();
         const parts = (s || "").split("-");
         el.innerHTML = "";
@@ -167,7 +210,8 @@
         const g = game();
         if (!g || parts[0] === "saves") return renderSaves();
         el.append(h("div", { class: "subhead" }, h("p", { class: "note" }, "Loading the scouting database…")));
-        await APP.load("scout" + g.save);
+        try { await APP.load("scout" + g.save); if (!APP.DATA["scout" + g.save]) throw new Error("empty response"); }
+        catch (e) { const x = new Error("Loading data/scout" + g.save + ".json failed: " + ((e && e.message) || e)); x.__data = 1; throw x; }
         prep(APP.DATA["scout" + g.save]);
         el.innerHTML = "";
         tab = parts[0] || "hub";

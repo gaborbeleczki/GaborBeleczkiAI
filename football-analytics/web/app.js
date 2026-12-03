@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const DATA = (window.DATA = {});
   const loading = {};
-  const load = (name) => (loading[name] ||= fetch(`data/${name}.json`).then((r) => r.json()).then((d) => (DATA[name] = d)));
+  const load = (name) => (loading[name] ||= fetch(`data/${name}.json`).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then((d) => (DATA[name] = d)).catch((e) => { delete loading[name]; throw e; }));
 
   const st = { mode: "home", li: 0, si: 0, done: {}, skills: null, tab: "learn", chats: {} };
   let cleanups = [], codeSrc = "", ctxObj = {}, readItems = [];
@@ -130,8 +130,16 @@
     paintModes();
     if (mode === "train") { currentMode = mode; return; }
     const mod = { home: window.HOME, demo: window.DEMO, learn: window.LEARN, scout: window.SCOUT }[mode];
-    if (currentMode === mode && current && current.update) current.update(sub);
-    else current = mod.mount($({ home: "vHome", demo: "vDemo", learn: "vLearn", scout: "vScout" }[mode]), APP, sub);
+    const box = $({ home: "vHome", demo: "vDemo", learn: "vLearn", scout: "vScout" }[mode]);
+    try {
+      if (!mod) throw new Error("this part of the app didn't load; reload the page");
+      if (currentMode === mode && current && current.update) current.update(sub);
+      else current = mod.mount(box, APP, sub);
+    } catch (e) {
+      console.error(e); current = null;
+      box.innerHTML = "";
+      box.append(K.h("div", { class: "subhead" }, K.h("p", { class: "note" }, "Something went wrong opening this view: " + ((e && e.message) || e))));
+    }
     currentMode = mode;
   }
 
