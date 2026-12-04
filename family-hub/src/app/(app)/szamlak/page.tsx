@@ -4,7 +4,7 @@ import { Card, EmptyState, PageHeader, SectionTitle, StatTile } from "@/componen
 import { MoneyRow } from "@/components/items/MoneyRow";
 import { NewItemButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
-import { listItems } from "@/lib/items/repo";
+import { getItem, listItems, payLinksFor } from "@/lib/items/repo";
 import { addDaysISO, formatHuf, huMonth, todayISO } from "@/lib/time";
 import { CATEGORY_LABEL, cx } from "@/lib/ui";
 import type { Item } from "@/lib/db/schema";
@@ -15,14 +15,23 @@ const sum = (list: Item[]) => list.filter((i) => (i.currency ?? "HUF") === "HUF"
 
 const BAR_COLORS = ["bg-amber-400", "bg-sky-400", "bg-emerald-400", "bg-rose-400", "bg-violet-400", "bg-teal-400", "bg-stone-400"];
 
-export default async function BillsPage({ searchParams }: { searchParams: Promise<{ scope?: string }> }) {
+export default async function BillsPage({ searchParams }: { searchParams: Promise<{ scope?: string; open?: string }> }) {
   const sp = await searchParams;
   const ctx = await pageContext();
   const { kids } = ctx;
   const today = todayISO();
-  const types = sp.scope === "all" ? ["bill", "payment"] : ["bill"];
-  const items = await listItems({ types, statuses: ["open", "waiting", "done"], from: addDaysISO(today, -120), includeUndated: true });
-  const open = items.filter((i) => i.status !== "done").sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  // a link to a school payment shows the payments too, so the item it points at is on the page
+  const target = sp.open ? await getItem(sp.open).catch(() => null) : null;
+  const all = sp.scope === "all" || target?.type === "payment";
+  const types = all ? ["bill", "payment"] : ["bill"];
+  // everything still to pay, however old; paid ones from the last few months
+  const [openItems, doneItems] = await Promise.all([
+    listItems({ types, statuses: ["open", "waiting"] }),
+    listItems({ types, statuses: ["done"], from: addDaysISO(today, -120), includeUndated: true }),
+  ]);
+  const items = [...openItems, ...doneItems];
+  const open = openItems.sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  const pay = await payLinksFor(open);
   const overdue = open.filter((i) => i.date && i.date < today);
   const week = open.filter((i) => i.date && i.date >= today && i.date <= addDaysISO(today, 7));
   const monthStart = `${today.slice(0, 7)}-01`;
@@ -48,10 +57,10 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
         actions={
           <>
             <div className="flex rounded-full bg-surface p-1 ring-1 ring-line ring-inset">
-              <Link href="/szamlak" className={cx("rounded-full px-3 py-1 text-sm", sp.scope !== "all" ? "bg-ink text-surface" : "text-ink-2")}>
+              <Link href="/szamlak" className={cx("rounded-full px-3 py-1 text-sm", !all ? "bg-ink text-surface" : "text-ink-2")}>
                 Csak számlák
               </Link>
-              <Link href="/szamlak?scope=all" className={cx("rounded-full px-3 py-1 text-sm", sp.scope === "all" ? "bg-ink text-surface" : "text-ink-2")}>
+              <Link href="/szamlak?scope=all" className={cx("rounded-full px-3 py-1 text-sm", all ? "bg-ink text-surface" : "text-ink-2")}>
                 + iskolai befizetések
               </Link>
             </div>
@@ -76,7 +85,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             {open.length ? (
               <ul>
                 {open.map((i) => (
-                  <MoneyRow key={i.id} item={i} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} />
+                  <MoneyRow key={i.id} item={i} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} payLink={pay[i.id]} openId={sp.open} />
                 ))}
               </ul>
             ) : (
@@ -92,7 +101,7 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
             {paidRecent.length ? (
               <ul>
                 {paidRecent.map((i) => (
-                  <MoneyRow key={i.id} item={i} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} />
+                  <MoneyRow key={i.id} item={i} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} openId={sp.open} />
                 ))}
               </ul>
             ) : (

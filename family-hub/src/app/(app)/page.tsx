@@ -9,7 +9,7 @@ import { toCard } from "@/components/home/deck-cards";
 import { selectFresh, selectTop } from "@/lib/attention";
 import { NewItemButton, QuickAdd, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
-import { listItems } from "@/lib/items/repo";
+import { listItems, payLinksFor } from "@/lib/items/repo";
 import { getDigest, isStale, lastSyncInfo, latestDigest, runMailSync } from "@/lib/sync/run";
 import { calendarsToRead, listEventsMany, probeCalendar, type GEvent } from "@/lib/google/calendar";
 import { adultAgenda, eventWhen, readCalendarEvent } from "@/lib/events/agenda";
@@ -78,7 +78,12 @@ export default async function TodayPage() {
   const windowFrom = addDaysISO(today, -21);
   const windowTo = addDaysISO(today, 14);
   const open = allOpen.filter((i) => i.date && (i.endDate ?? i.date) >= windowFrom && i.date <= windowTo);
-  const unpaid = allOpen.filter((i) => i.status === "open" && (i.type === "payment" || i.type === "bill"));
+  // the same set the money page lists as still to pay (open or waiting), most urgent first
+  const unpaid = allOpen
+    .filter((i) => i.type === "payment" || i.type === "bill")
+    .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  const payLinks = await payLinksFor(unpaid);
+  const moneyHref = (id?: string) => (id ? `/szamlak?scope=all&open=${id}` : "/szamlak?scope=all");
 
   // Opportunistic background sync when the data is older than 30 minutes.
   if (google.hasGmail && isStale(sync?.at, 30)) {
@@ -195,12 +200,13 @@ export default async function TodayPage() {
         agenda={agenda}
         top={top}
         lanes={lanes}
-        stats={{ events: agenda.length, exams: exams7, unpaidTotal, unpaidCount: unpaid.length, toDecide: cards.length }}
+        stats={{ events: agenda.length, exams: exams7, unpaidTotal, unpaidCount: unpaid.length, toDecide: cards.length, unpaidHref: moneyHref(unpaid[0]?.id) }}
         bagLabel={bagDay === tomorrow ? "Holnapra a táskába" : "Hétfőre a táskába"}
         kids={kids}
         forecast={forecast}
         account={ctx.account}
         calendarEnabled={ctx.calendarEnabled}
+        payLinks={payLinks}
         training={
           training.plan ? (
             <TrainingToday plan={training.plan} activities={training.activities} done={training.done} today={today} nowHH={`${toLocal().time.slice(0, 2)}:00`} forecast={forecast} />
@@ -310,18 +316,20 @@ export default async function TodayPage() {
           </Card>
 
           <Card className="p-5">
-            <SectionTitle icon={<PiggyBank className="h-4 w-4" />} action={<Link href="/befizetesek" className="text-xs font-medium text-muted hover:text-ink">Részletek →</Link>}>
+            <SectionTitle icon={<PiggyBank className="h-4 w-4" />} action={<Link href={moneyHref()} className="text-xs font-medium text-muted hover:text-ink">Részletek →</Link>}>
               Fizetendő
             </SectionTitle>
             {unpaid.length ? (
               <ul className="space-y-2 text-sm">
                 {unpaid.slice(0, 6).map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate">
-                      {p.title}
-                      {p.date && <span className="text-xs text-muted"> · {huRelative(p.date, today)}</span>}
-                    </span>
-                    <span className="shrink-0 font-semibold">{formatHuf(p.amount, p.currency ?? "HUF")}</span>
+                  <li key={p.id}>
+                    <Link href={moneyHref(p.id)} className="-mx-2 flex items-center justify-between gap-2 rounded-xl px-2 py-1 hover:bg-surface-2">
+                      <span className="min-w-0 truncate">
+                        {p.title}
+                        {p.date && <span className="text-xs text-muted"> · {huRelative(p.date, today)}</span>}
+                      </span>
+                      <span className="shrink-0 font-semibold">{formatHuf(p.amount, p.currency ?? "HUF")}</span>
+                    </Link>
                   </li>
                 ))}
               </ul>

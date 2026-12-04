@@ -4,7 +4,7 @@ import { Card, EmptyState, KidChip, PageHeader, SectionTitle, StatTile } from "@
 import { MoneyRow } from "@/components/items/MoneyRow";
 import { NewItemButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
-import { listItems } from "@/lib/items/repo";
+import { listItems, payLinksFor } from "@/lib/items/repo";
 import { addDaysISO, formatHuf, todayISO } from "@/lib/time";
 import { KID_STYLES, cx } from "@/lib/ui";
 import type { Item } from "@/lib/db/schema";
@@ -19,15 +19,23 @@ function schoolYearStart(today: string) {
   return Number(today.slice(5, 7)) >= 9 ? `${y}-09-01` : `${y - 1}-09-01`;
 }
 
-export default async function SchoolMoneyPage() {
+export default async function SchoolMoneyPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
+  const sp = await searchParams;
   const ctx = await pageContext();
   const { kids } = ctx;
   const today = todayISO();
-  const payments = await listItems({ types: ["payment"], statuses: ["open", "waiting", "done"], from: addDaysISO(schoolYearStart(today), -30), includeUndated: true });
-  const open = payments.filter((p) => p.status !== "done");
-  const paid = payments.filter((p) => p.status === "done");
+  // everything still to pay, however old; paid ones from this school year
+  const [open, paid] = await Promise.all([
+    listItems({ types: ["payment"], statuses: ["open", "waiting"] }),
+    listItems({ types: ["payment"], statuses: ["done"], from: addDaysISO(schoolYearStart(today), -30), includeUndated: true }),
+  ]);
+  open.sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  const payments = [...open, ...paid];
+  const pay = await payLinksFor(open);
   const dueWeek = open.filter((p) => p.date && p.date <= addDaysISO(today, 7));
-  const shared = open.filter((p) => !p.kidIds.length);
+  const kidIds = new Set(kids.map((k) => k.id));
+  // not tied to any child we know: shown together, so nothing open falls off the page
+  const shared = open.filter((p) => !p.kidIds.some((id) => kidIds.has(id)));
   const maxKid = Math.max(1, ...kids.map((k) => sum(payments.filter((p) => p.kidIds.includes(k.id)))));
 
   return (
@@ -98,7 +106,7 @@ export default async function SchoolMoneyPage() {
                   {mineOpen.length ? (
                     <ul>
                       {mineOpen.map((p) => (
-                        <MoneyRow key={p.id} item={p} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} showKids={false} />
+                        <MoneyRow key={p.id} item={p} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} showKids={false} payLink={pay[p.id]} openId={sp.open} />
                       ))}
                     </ul>
                   ) : (
@@ -109,7 +117,7 @@ export default async function SchoolMoneyPage() {
                       <summary className="cursor-pointer py-1 text-xs font-semibold uppercase tracking-wider text-muted">Befizetve ({minePaid.length})</summary>
                       <ul>
                         {minePaid.map((p) => (
-                          <MoneyRow key={p.id} item={p} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} showKids={false} />
+                          <MoneyRow key={p.id} item={p} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} showKids={false} openId={sp.open} />
                         ))}
                       </ul>
                     </details>
@@ -128,7 +136,7 @@ export default async function SchoolMoneyPage() {
           </div>
           <ul>
             {shared.map((p) => (
-              <MoneyRow key={p.id} item={p} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} />
+              <MoneyRow key={p.id} item={p} kids={kids} account={ctx.account} calendarEnabled={ctx.calendarEnabled} payLink={pay[p.id]} openId={sp.open} />
             ))}
           </ul>
         </Card>

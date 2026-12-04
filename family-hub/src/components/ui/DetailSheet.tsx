@@ -14,6 +14,7 @@ export function DetailSheet({
   eyebrow,
   trigger,
   className,
+  defaultOpen = false,
   children,
 }: {
   /** accessible name of the sheet, e.g. the entry's title */
@@ -22,13 +23,24 @@ export function DetailSheet({
   eyebrow?: ReactNode;
   trigger: ReactNode;
   className?: string;
+  /** open on arrival, e.g. when a link pointed at this entry (?open=<id>) */
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (defaultOpen) button.current?.scrollIntoView({ block: "center" });
+  }, [defaultOpen]);
   const close = useCallback(() => {
     setOpen(false);
-    button.current?.focus();
+    button.current?.focus({ preventScroll: true });
+    // once seen, going back or reloading should not open it again
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("open")) {
+      url.searchParams.delete("open");
+      window.history.replaceState(window.history.state, "", url);
+    }
   }, []);
   return (
     <>

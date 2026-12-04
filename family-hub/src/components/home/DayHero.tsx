@@ -15,6 +15,7 @@ import type { OwnerTag } from "@/lib/events/classify";
 import type { GEvent } from "@/lib/google/calendar";
 import { DetailSheet } from "@/components/ui/DetailSheet";
 import { EventDetail, ItemDetail } from "./EntryDetail";
+import type { PayLink } from "@/lib/items/pay-links";
 
 export type AgendaEntry = {
   key: string;
@@ -130,6 +131,7 @@ export function DayHero({
   training,
   account = null,
   calendarEnabled = false,
+  payLinks = {},
 }: {
   today: string;
   now: string;
@@ -138,7 +140,7 @@ export function DayHero({
   agenda: AgendaEntry[];
   top: { item: Item; reason: string }[];
   lanes: KidLane[];
-  stats: { events: number; exams: number; unpaidTotal: number; unpaidCount: number; toDecide: number };
+  stats: { events: number; exams: number; unpaidTotal: number; unpaidCount: number; toDecide: number; unpaidHref: string };
   bagLabel: string;
   kids: Kid[];
   forecast?: Forecast | null;
@@ -147,6 +149,8 @@ export function DayHero({
   /** Gmail account for "open the original email" links */
   account?: string | null;
   calendarEnabled?: boolean;
+  /** payment pages found in the emails of money items, by item id */
+  payLinks?: Record<string, PayLink>;
 }) {
   const moodKey = moodFor(Number(now.slice(0, 2)));
   const mood = MOODS[moodKey];
@@ -158,7 +162,7 @@ export function DayHero({
   const delay = () => ({ animationDelay: `${(step++) * 55}ms` });
   const detail = (a: AgendaEntry) =>
     a.item ? (
-      <ItemDetail item={a.item} icon={typeIcon(a)} owners={a.owners ?? []} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} />
+      <ItemDetail item={a.item} icon={typeIcon(a)} owners={a.owners ?? []} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} payLink={payLinks[a.item.id]} />
     ) : a.event ? (
       <EventDetail event={a.event} owners={a.owners ?? []} kidIds={a.kidIds} kids={kids} today={today} />
     ) : null;
@@ -204,7 +208,7 @@ export function DayHero({
             </Tile>
           </div>
           <div className="stagger" style={delay()}>
-            <Tile icon="card" tint="bg-emerald-50" label={`fizetendő · ${stats.unpaidCount} tétel`} href="/befizetesek">
+            <Tile icon="card" tint="bg-emerald-50" label={`fizetendő · ${stats.unpaidCount} tétel`} href={stats.unpaidHref}>
               <CountUp value={Math.round(stats.unpaidTotal)} format="huf" className="text-[24px] sm:text-[28px]" />
             </Tile>
           </div>
@@ -331,7 +335,7 @@ export function DayHero({
                           </>
                         }
                       >
-                        <ItemDetail item={item} icon={typeIcon({ kind: "item", type: item.type } as AgendaEntry)} owners={[]} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} />
+                        <ItemDetail item={item} icon={typeIcon({ kind: "item", type: item.type } as AgendaEntry)} owners={[]} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} payLink={payLinks[item.id]} />
                       </DetailSheet>
                       {item.type !== "assessment" && <QuickTomorrow id={item.id} label={item.title} />}
                       {item.type !== "assessment" && <QuickDone id={item.id} label={item.title} money={item.type === "payment" || item.type === "bill"} />}

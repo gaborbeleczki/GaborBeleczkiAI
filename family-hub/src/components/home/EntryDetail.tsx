@@ -13,6 +13,8 @@ import { AssessmentChip, KidChips, Pill, TypeChip } from "@/components/ui/primit
 import { Icon, type IconName } from "@/components/icons/pastel";
 import { CopyButton, ItemMenu } from "@/components/items/client";
 import { toLite } from "@/components/items/ItemRow";
+import { PayButton } from "@/components/items/PayButton";
+import type { PayLink } from "@/lib/items/pay-links";
 import { QuickDone, QuickTomorrow } from "./visual";
 
 /** Where an item lives in the app, to open it among its peers. */
@@ -199,6 +201,7 @@ export function ItemDetail({
   today,
   account,
   calendarEnabled,
+  payLink,
 }: {
   item: Item;
   icon: IconName;
@@ -207,6 +210,8 @@ export function ItemDetail({
   today: string;
   account: string | null;
   calendarEnabled: boolean;
+  /** the payment page found in the item's email */
+  payLink?: PayLink | null;
 }) {
   const money = i.type === "payment" || i.type === "bill";
   const w =
@@ -257,8 +262,10 @@ export function ItemDetail({
               )}
             </div>
           )}
+          {payLink && open && <PayButton link={payLink} className="mt-3" />}
         </div>
       )}
+      {money && i.amount == null && payLink && open && <PayButton link={payLink} className="mt-3" />}
 
       <div className="mt-3 divide-y divide-white/70 rounded-2xl bg-white/50 px-3 ring-1 ring-white">
         {w && (

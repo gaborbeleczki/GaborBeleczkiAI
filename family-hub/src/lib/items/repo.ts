@@ -5,6 +5,7 @@ import type { Item, ItemMeta } from "../db/schema";
 import type { ItemDraft } from "../ai/schemas";
 import type { ExistingItemBrief } from "../ai/tasks";
 import { draftToValues, findDuplicate, type ItemValues } from "./drafts";
+import { pickPayLink, type PayLink } from "./pay-links";
 import { daysAgo } from "../time";
 
 const { items } = schema;
@@ -221,4 +222,19 @@ export async function insertItem(v: typeof items.$inferInsert): Promise<Item> {
 export async function deleteItem(id: string): Promise<void> {
   const db = await getDb();
   await db.delete(items).where(eq(items.id, id));
+}
+
+/** For money items that came from an email, the link in that email that leads to paying it. */
+export async function payLinksFor(list: Item[]): Promise<Record<string, PayLink>> {
+  const ids = Array.from(new Set(list.filter((i) => (i.type === "payment" || i.type === "bill") && i.sourceEmailId).map((i) => i.sourceEmailId!)));
+  if (!ids.length) return {};
+  const db = await getDb();
+  const rows = await db.select({ id: schema.emails.id, links: schema.emails.links }).from(schema.emails).where(inArray(schema.emails.id, ids));
+  const byEmail = new Map(rows.map((r) => [r.id, pickPayLink(r.links)]));
+  const out: Record<string, PayLink> = {};
+  for (const i of list) {
+    const l = i.sourceEmailId ? byEmail.get(i.sourceEmailId) : null;
+    if (l) out[i.id] = l;
+  }
+  return out;
 }
