@@ -38,6 +38,8 @@ export type KidLane = {
   today: Item[];
   doneToday: number;
   bag: Item[];
+  /** school homework and to-dos still open, until ticked off or dismissed in the task decider */
+  todo: Item[];
   nextExam: Item | null;
 };
 
@@ -379,6 +381,33 @@ export function DayHero({
                     <LaneChip icon="backpack" tint="bg-amber-50" title={bagLabel}>
                       {l.bag.length ? l.bag.map((i) => i.title).join(" · ") : <span className="text-stone-400">nincs extra</span>}
                     </LaneChip>
+                    {l.todo.length > 0 && (
+                      <div className="flex items-start gap-2 rounded-2xl bg-sky-50 px-3 py-2 leading-snug text-stone-700" title="Házi feladat, teendő">
+                        <Icon name="books" className="h-5 w-5 shrink-0" />
+                        <ul className="min-w-0 flex-1 space-y-1">
+                          {l.todo.slice(0, 3).map((i) => (
+                            <li key={i.id}>
+                              <DetailSheet
+                                label={i.title}
+                                eyebrow={`${l.kid.name} · teendő`}
+                                className="group/hw w-full"
+                                trigger={
+                                  <span className="flex items-baseline gap-1.5">
+                                    <span className="min-w-0 flex-1 group-hover/hw:underline group-hover/hw:decoration-stone-300 group-hover/hw:underline-offset-4">{stripKid(i.title, l.kid.name)}</span>
+                                    {i.date && (
+                                      <span className={cx("shrink-0 text-xs", i.date < today ? "font-semibold text-rose-500" : "text-stone-500")}>{huRelative(i.date, today)}</span>
+                                    )}
+                                  </span>
+                                }
+                              >
+                                <ItemDetail item={i} icon="books" owners={[]} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} payLink={payLinks[i.id]} />
+                              </DetailSheet>
+                            </li>
+                          ))}
+                          {l.todo.length > 3 && <li className="text-xs text-stone-500">+{l.todo.length - 3} további</li>}
+                        </ul>
+                      </div>
+                    )}
                     <LaneChip icon="pencil" tint="bg-violet-50">
                       {l.nextExam ? (
                         <>
@@ -398,6 +427,11 @@ export function DayHero({
       </div>
     </section>
   );
+}
+
+/** "Anna: rajz házi – …" reads as "rajz házi – …" on that child's own card. */
+function stripKid(title: string, name: string) {
+  return title.replace(new RegExp(`^${name}\\s*[:–-]\\s*`, "i"), "");
 }
 
 function LaneChip({ icon, tint, title, children }: { icon: IconName; tint: string; title?: string; children: React.ReactNode }) {

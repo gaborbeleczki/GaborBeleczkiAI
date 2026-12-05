@@ -7,6 +7,7 @@ import { DayHero, type AgendaEntry, type KidLane } from "@/components/home/DayHe
 import { DeckLauncher } from "@/components/home/DeckLauncher";
 import { toCard } from "@/components/home/deck-cards";
 import { selectFresh, selectTop } from "@/lib/attention";
+import { spotifyStatus } from "@/lib/spotify";
 import { NewItemButton, QuickAdd, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
 import { listItems, payLinksFor } from "@/lib/items/repo";
@@ -150,19 +151,28 @@ export default async function TodayPage() {
     })),
   ].sort((a, b) => (a.time ?? "00:00").localeCompare(b.time ?? "00:00"));
 
+  // homework and school to-dos stay on the kid's card until done or dismissed, whatever their date:
+  // overdue first, then by due day, undated last; today's and tomorrow's bag items are shown elsewhere
+  const shownElsewhere = new Set([...dueToday, ...bringTomorrow].map((i) => i.id));
+  const schoolTodos = allOpen
+    .filter((i) => (i.type === "task" || i.type === "reminder") && i.area === "school" && i.kidIds.length && !shownElsewhere.has(i.id))
+    .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
   const lanes: KidLane[] = kids.map((kid) => ({
     kid,
     today: dueToday.filter((i) => i.kidIds.includes(kid.id)),
     doneToday: doneToday.filter((i) => i.kidIds.includes(kid.id)).length,
     bag: bringTomorrow.filter((i) => i.kidIds.includes(kid.id)),
+    todo: schoolTodos.filter((i) => i.kidIds.includes(kid.id)),
     nextExam:
       open
         .filter((i) => i.type === "assessment" && i.kidIds.includes(kid.id) && i.date && (i.endDate ?? i.date) >= today)
         .sort((a, b) => a.date!.localeCompare(b.date!))[0] ?? null,
   }));
 
-  const fresh = selectFresh(allOpen, today);
-  const cards = fresh.slice(0, 150).map((i) => toCard(i, today, ctx.account, ctx.calendarEnabled));
+  // podcast episodes from mail join the decider, to go onto the Spotify listening list
+  const [podcasts, spotify] = await Promise.all([listItems({ types: ["podcast"], statuses: ["open"] }), spotifyStatus().catch(() => null)]);
+  const fresh = selectFresh([...allOpen, ...podcasts], today);
+  const cards = fresh.slice(0, 150).map((i) => toCard(i, today, ctx.account, ctx.calendarEnabled, Boolean(spotify?.connected)));
   // events already sit on the timeline; the priority list is about things to do
   const top = selectTop(allOpen.filter((i) => i.type !== "event"), today, 5);
 

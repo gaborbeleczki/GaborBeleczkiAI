@@ -2,11 +2,13 @@ import type { Item } from "./db/schema";
 import { addDaysISO, diffDays } from "./time";
 
 /** What the user did with a card in the morning-scan deck. */
-export type TriageAction = "done" | "paid" | "calendar" | "ack" | "dismiss" | "star" | "later" | "reschedule" | "waiting";
+export type TriageAction = "done" | "paid" | "calendar" | "ack" | "dismiss" | "star" | "later" | "reschedule" | "waiting" | "spotify";
 
 export type TriageMeta = { at: string; action: TriageAction };
 
 const ACTIONABLE = new Set(["task", "event", "reminder", "assessment", "payment", "bill"]);
+/** The decider also offers podcast episodes found in mail (→ Spotify listening list). */
+const DECIDABLE = new Set([...ACTIONABLE, "podcast"]);
 const FRESH_DAYS = 7;
 
 /**
@@ -67,7 +69,7 @@ function meta(i: Item) {
 export function selectFresh(items: Item[], today: string, now = new Date()): Item[] {
   const cutoff = now.getTime() - FRESH_DAYS * 86_400_000;
   return items
-    .filter((i) => ACTIONABLE.has(i.type) && (i.status === "open" || i.status === "waiting"))
+    .filter((i) => DECIDABLE.has(i.type) && (i.status === "open" || i.status === "waiting"))
     .filter((i) => i.source === "email")
     .filter((i) => !meta(i).triage)
     .filter((i) => !meta(i).snoozeUntil || meta(i).snoozeUntil! <= today)
@@ -95,7 +97,8 @@ export function selectTop(items: Item[], today: string, limit = 5): { item: Item
 }
 
 /** The "positive" swipe (→) that makes sense for each item type. */
-export function primaryAction(type: string, calendarEnabled: boolean): { action: TriageAction; label: string } {
+export function primaryAction(type: string, calendarEnabled: boolean, spotifyEnabled = false): { action: TriageAction; label: string } {
+  if (type === "podcast") return spotifyEnabled ? { action: "spotify", label: "Spotify listára" } : { action: "ack", label: "Megtartom" };
   if (type === "payment" || type === "bill") return { action: "paid", label: "Fizetve" };
   if (type === "event") return calendarEnabled ? { action: "calendar", label: "Naptárba" } : { action: "ack", label: "Rendben" };
   if (type === "assessment") return calendarEnabled ? { action: "calendar", label: "Gyakorlás a naptárba" } : { action: "ack", label: "Rendben" };

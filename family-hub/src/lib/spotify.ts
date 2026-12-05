@@ -92,6 +92,19 @@ export async function searchEpisode(query: string): Promise<EpisodeHit | null> {
   };
 }
 
+/** Tries each phrasing in turn until Spotify finds an episode. */
+export async function findEpisode(queries: string[]): Promise<EpisodeHit | null> {
+  for (const q of queries) {
+    const hit = await searchEpisode(q);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export function playlistUrl(id: string) {
+  return `https://open.spotify.com/playlist/${encodeURIComponent(id)}`;
+}
+
 async function ensurePlaylist(): Promise<string> {
   const prefs = await getPrefs();
   if (prefs.spotifyPlaylistId) return prefs.spotifyPlaylistId;

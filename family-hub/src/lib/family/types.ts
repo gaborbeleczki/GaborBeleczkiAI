@@ -94,7 +94,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   initialSyncDays: 30,
   maxEmailsPerRun: 40,
   spotifyPlaylistId: "",
-  spotifyPlaylistName: "Family Hub – meghallgatandó",
+  spotifyPlaylistName: "Podcastok – meghallgatandó",
 };
 
 export const EMPTY_FAMILY: FamilyConfig = {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { CalendarClock, CalendarDays, CalendarPlus, Check, Clock, Hourglass, Mail, MoreHorizontal, PartyPopper, Pencil, Quote, Star, ThumbsUp, Wallet, X } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, Check, Clock, Headphones, Hourglass, Mail, MoreHorizontal, PartyPopper, Pencil, Quote, Star, ThumbsUp, Wallet, X } from "lucide-react";
 import { triageItem, undoActivity } from "@/lib/actions";
 import type { TriageAction } from "@/lib/attention";
 import type { Kid } from "@/lib/family/types";
@@ -52,6 +52,7 @@ function actionFor(card: SwipeCard, dir: Dir): { action: TriageAction; label: st
 function PrimaryIcon({ action, className }: { action: TriageAction; className?: string }) {
   if (action === "paid") return <Wallet className={className} />;
   if (action === "calendar") return <CalendarPlus className={className} />;
+  if (action === "spotify") return <Headphones className={className} />;
   return <Check className={className} />;
 }
 
@@ -397,7 +398,15 @@ function OptionsSheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const finish: Option[] = [
+  const podcast = card.type === "podcast";
+  const finish: Option[] = podcast
+    ? [
+        ...(card.primary.action === "spotify"
+          ? [{ action: "spotify" as const, label: "Spotify listára teszem", hint: "Megkeresi az epizódot, és hozzáadja a podcast-listádhoz a Spotify-on.", icon: <Headphones className="h-4 w-4" /> }]
+          : []),
+        { action: "done", label: "Meghallgattam / nem kell – lezárom", hint: "Kikerül a döntésre váró tételek közül.", icon: <Check className="h-4 w-4" /> },
+      ]
+    : [
     money
       ? { action: "paid", label: "Befizettem", hint: "Fizetettnek jelöli mai dátummal.", icon: <Wallet className="h-4 w-4" /> }
       : {
@@ -407,7 +416,7 @@ function OptionsSheet({
           icon: <Check className="h-4 w-4" />,
         },
   ];
-  if (calendarEnabled && card.hasDate) {
+  if (calendarEnabled && card.hasDate && !podcast) {
     finish.push({
       action: "calendar",
       label: card.type === "assessment" ? "Naptárba + gyakorló idősávok" : "Naptárba teszem",

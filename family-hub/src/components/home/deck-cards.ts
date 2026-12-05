@@ -17,7 +17,9 @@ export function whenLabel(i: Item, today: string): string | null {
   return `${rel.charAt(0).toUpperCase()}${rel.slice(1)} · ${date}${range}${time}`;
 }
 
-export function toCard(i: Item, today: string, account: string | null, calendarEnabled: boolean): SwipeCard {
+export function toCard(i: Item, today: string, account: string | null, calendarEnabled: boolean, spotifyEnabled = false): SwipeCard {
+  const podcast = i.type === "podcast";
+  const m = (i.meta ?? {}) as { why?: string; show?: string };
   const kind = i.type === "assessment" ? ASSESSMENT_KIND[i.assessmentKind ?? "egyeb"] ?? ASSESSMENT_KIND.egyeb : null;
   const tm = TYPE_META[i.type] ?? TYPE_META.task;
   const u = urgency(i, today);
@@ -27,11 +29,11 @@ export function toCard(i: Item, today: string, account: string | null, calendarE
     typeLabel: kind ? kind.label : tm.label,
     typeChip: kind ? kind.chip : tm.chip,
     title: i.subject && i.type === "assessment" && !i.title.toLowerCase().includes(i.subject.toLowerCase()) ? `${i.subject} – ${i.title}` : i.title,
-    details: i.details,
+    details: podcast ? m.why || i.details : i.details,
     topics: i.type === "assessment" ? i.topics : null,
     kidIds: i.kidIds,
     subject: i.subject,
-    when: whenLabel(i, today),
+    when: podcast ? (m.show ? `Podcast · ${m.show}` : "Podcast epizód") : whenLabel(i, today),
     reason: u.reason,
     urgent: u.score >= 70,
     amount: i.amount != null ? formatHuf(i.amount, i.currency ?? "HUF") : null,
@@ -40,9 +42,9 @@ export function toCard(i: Item, today: string, account: string | null, calendarE
     contact: i.sourceContact,
     mailUrl: i.sourceEmailId ? gmailUrl(i.sourceEmailId, account) : null,
     needsReview: i.needsReview,
-    primary: primaryAction(i.type, calendarEnabled),
+    primary: primaryAction(i.type, calendarEnabled, spotifyEnabled),
     date: i.date,
-    hasDate: Boolean(i.date),
+    hasDate: !podcast && Boolean(i.date),
     lite: toLite(i),
   };
 }

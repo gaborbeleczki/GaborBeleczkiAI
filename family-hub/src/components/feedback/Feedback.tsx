@@ -138,11 +138,16 @@ function FeedbackCard({ n, onClose, onHold, onRelease }: { n: Notice; onClose: (
                   <Undo2 className="h-3.5 w-3.5" /> Vissza
                 </button>
               )}
-              {n.href && (
-                <Link href={n.href} onClick={onClose} className="inline-flex items-center rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-white hover:bg-white">
-                  Megnézem
-                </Link>
-              )}
+              {n.href &&
+                (/^https?:\/\//.test(n.href) ? (
+                  <a href={n.href} target="_blank" rel="noopener noreferrer" onClick={onClose} className="inline-flex items-center rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-white hover:bg-white">
+                    Megnyitás
+                  </a>
+                ) : (
+                  <Link href={n.href} onClick={onClose} className="inline-flex items-center rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-white hover:bg-white">
+                    Megnézem
+                  </Link>
+                ))}
             </div>
           )}
         </div>

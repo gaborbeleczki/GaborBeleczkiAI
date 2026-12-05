@@ -12,7 +12,9 @@ import { getFamily, getPrefs, saveFamily, savePrefs } from "./kv";
 import { normalizeFamily } from "./family/normalize";
 import { googleConnection, resetGoogleTokenCache } from "./google/oauth";
 import { syncCalendarFor } from "./sync/run";
-import { addEpisodeToPlaylist, parsePlaylistId, searchEpisode } from "./spotify";
+import { addEpisodeToPlaylist, findEpisode, parsePlaylistId, playlistUrl, spotifyStatus } from "./spotify";
+import { episodeQueries } from "./rules/podcast";
+import type { Item } from "./db/schema";
 import { deleteToken } from "./tokens";
 import { huDate, isHHMM, isISODate, todayISO } from "./time";
 import type { Preferences } from "./family/types";
@@ -244,21 +246,31 @@ export async function quickAdd(text: string): Promise<{ ok: boolean; count: numb
   }
 }
 
+/** Finds a podcast item's episode on Spotify and puts it on the podcast listening list (once). */
+async function putOnSpotifyList(item: Item, extraMeta: Record<string, unknown> = {}) {
+  const meta = (item.meta ?? {}) as { spotifyQuery?: string; show?: string; episodeTitle?: string; spotifyUri?: string };
+  const episode = meta.episodeTitle || item.title;
+  const query = meta.spotifyQuery || `${meta.show ?? ""} ${episode}`.trim();
+  const hit = await findEpisode(episodeQueries(query, episode));
+  if (!hit) return null;
+  const playlistId = await addEpisodeToPlaylist(hit.uri);
+  await updateItem(item.id, {
+    ...(extraMeta.triage ? { status: "done", completedAt: new Date(), needsReview: false } : {}),
+    meta: { ...item.meta, ...extraMeta, spotifyUri: hit.uri, spotifyAddedAt: new Date().toISOString() },
+    url: item.url ?? hit.url,
+  });
+  return { hit, playlistId };
+}
+
 export async function addPodcastToSpotify(id: string): Promise<{ ok: boolean; message: string; url?: string }> {
   await requireUser();
   const item = await getItem(id);
   if (!item) return { ok: false, message: "Nem található." };
-  const query = item.meta?.spotifyQuery || `${item.meta?.show ?? ""} ${item.title}`.trim();
   try {
-    const hit = await searchEpisode(query);
-    if (!hit) return { ok: false, message: "Nem találtam ezt az epizódot a Spotify-on." };
-    await addEpisodeToPlaylist(hit.uri);
-    await updateItem(id, {
-      meta: { ...item.meta, spotifyUri: hit.uri, spotifyAddedAt: new Date().toISOString() },
-      url: item.url ?? hit.url,
-    });
+    const r = await putOnSpotifyList(item);
+    if (!r) return { ok: false, message: "Nem találtam ezt az epizódot a Spotify-on." };
     refreshAll();
-    return { ok: true, message: `Hozzáadva: ${hit.name}`, url: hit.url ?? undefined };
+    return { ok: true, message: `Hozzáadva: ${r.hit.name}`, url: r.hit.url ?? undefined };
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }
@@ -416,6 +428,24 @@ export async function triageItem(
       await maybeCalendar([id]);
       const was = item.date && item.date !== target ? ` (korábban: ${huDate(item.date)})` : "";
       outcome = await outcomeFor(id, `Áthelyezve: ${item.title}`, [`Új dátum: ${huDate(target, { weekday: true })}${was}.`]);
+      break;
+    }
+    case "spotify": {
+      const st = await spotifyStatus();
+      if (!st.connected) return { ok: false, outcome: fail("A Spotify nincs összekapcsolva. Beállítások › Kapcsolatok › Spotify.") };
+      try {
+        const r = await putOnSpotifyList(item, { triage: triaged.triage });
+        if (!r) return { ok: false, outcome: fail(`Nem találtam a Spotify-on: „${item.title}”. Elvetheted, vagy később újra próbálhatod.`) };
+        outcome = {
+          ok: true,
+          tone: "ok",
+          title: `Spotify listán: ${r.hit.name}`,
+          lines: [`${r.hit.showName ? `${r.hit.showName} · ` : ""}${r.hit.durationMin ? `${r.hit.durationMin} perc · ` : ""}a „${(await getPrefs()).spotifyPlaylistName}” listára került.`],
+          href: playlistUrl(r.playlistId),
+        };
+      } catch (e) {
+        return { ok: false, outcome: fail((e as Error).message) };
+      }
       break;
     }
     case "later": {

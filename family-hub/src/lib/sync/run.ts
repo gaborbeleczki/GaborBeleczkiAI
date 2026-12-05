@@ -17,6 +17,7 @@ import { loadBusy, syncItemCalendar, type CalendarContext } from "./calendar-syn
 import { getAppUrlSafe } from "./app-url";
 import { ruleExtract } from "../rules/extract";
 import { ruleDigest } from "../rules/digest";
+import { scanPodcastMail } from "./podcasts";
 
 export type SyncStats = {
   listed: number;
@@ -339,6 +340,13 @@ export async function runMailSync(opts: { trigger: string; lookbackDays?: number
         } catch (e) {
           stats.errors.push(`triage: ${(e as Error).message}`.slice(0, 300));
         }
+      }
+
+      // 3b. podcast episodes in recent mail -> podcast items for the task decider (Spotify list)
+      try {
+        stats.created += (await scanPodcastMail()).length;
+      } catch (e) {
+        stats.errors.push(`podcasts: ${(e as Error).message}`.slice(0, 300));
       }
 
       // 4. calendar
