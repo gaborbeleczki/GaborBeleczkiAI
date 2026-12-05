@@ -261,20 +261,21 @@ export function DayHero({
                   const kid = kids.find((k) => k.id === a.kidIds[0]);
                   const body = detail(a);
                   const row = (
-                    <span className={cx("flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5 transition", past && "opacity-45", body && "group-hover/row:-translate-y-0.5 group-hover/row:shadow-md group-active/row:scale-[0.99]")}>
+                    <span className={cx("flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5 transition", past && "opacity-60", body && "group-hover/row:-translate-y-0.5 group-hover/row:shadow-md group-active/row:scale-[0.99]")}>
                       <span className="w-1.5 self-stretch rounded-full" style={{ background: kid ? KID_HEX[kid.color] : a.kind === "calendar" ? "#bfdbfe" : "#ddd6fe" }} />
                       <Icon name={typeIcon(a)} className="h-7 w-7 shrink-0" />
+                      {/* the title gets the whole width (two lines on a phone); time and people go underneath */}
                       <span className="block min-w-0 flex-1">
-                        <span className="block truncate font-medium text-stone-800">{a.title}</span>
-                        <span className="flex flex-wrap items-center gap-x-2 text-xs text-stone-500">
+                        <span className="line-clamp-2 font-medium leading-snug break-words text-stone-800">{a.title}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500">
+                          <span className="shrink-0 rounded-full bg-stone-50 px-2 py-0.5 font-mono text-[11px] text-stone-600 ring-1 ring-stone-100">
+                            {a.time}
+                            {a.endTime ? `–${a.endTime}` : ""}
+                          </span>
+                          {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
                           {kidDots(a.kidIds, kids)}
-                          {a.sub && <span className="truncate">{a.sub}</span>}
+                          {a.sub && <span className="min-w-0 truncate">{a.sub}</span>}
                         </span>
-                      </span>
-                      {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
-                      <span className="shrink-0 rounded-full bg-stone-50 px-2.5 py-1 font-mono text-xs text-stone-500 ring-1 ring-stone-100">
-                        {a.time}
-                        {a.endTime ? `–${a.endTime}` : ""}
                       </span>
                       {body && <ChevronRight className="-ml-1 h-4 w-4 shrink-0 text-stone-400 transition group-hover/row:translate-x-0.5 group-hover/row:text-stone-600" aria-hidden />}
                     </span>
