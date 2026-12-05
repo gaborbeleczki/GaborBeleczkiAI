@@ -74,14 +74,16 @@ export async function spotifyStatus() {
 
 export type EpisodeHit = { uri: string; name: string; url: string | null; showName: string | null; durationMin: number | null };
 
-export async function searchEpisode(query: string): Promise<EpisodeHit | null> {
+export async function searchEpisode(query: string, show?: string | null): Promise<EpisodeHit | null> {
   const p = new URLSearchParams({ q: query, type: "episode", limit: "5", market: "HU" });
   const res = await sfetch(`/search?${p}`);
   if (!res.ok) throw new Error(`Spotify keresés hiba (${res.status})`);
   const json = (await res.json()) as {
     episodes?: { items: ({ uri: string; name: string; duration_ms?: number; external_urls?: { spotify?: string }; show?: { name?: string } } | null)[] };
   };
-  const hit = json.episodes?.items?.find(Boolean);
+  const found = (json.episodes?.items ?? []).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  // prefer an episode of the show the mail came from over a similar one elsewhere
+  const hit = (show && found.find((x) => sameShow(x.show?.name, show))) || found[0];
   if (!hit) return null;
   return {
     uri: hit.uri,
@@ -93,12 +95,28 @@ export async function searchEpisode(query: string): Promise<EpisodeHit | null> {
 }
 
 /** Tries each phrasing in turn until Spotify finds an episode. */
-export async function findEpisode(queries: string[]): Promise<EpisodeHit | null> {
+function norm(s: string) {
+  return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** "How I AI" matches "How I AI with Claire Vo"; a sender like "Lennys Newsletter" matches nothing. */
+export function sameShow(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const x = norm(a);
+  const y = norm(b);
+  return x.length >= 3 && y.length >= 3 && (x.includes(y) || y.includes(x));
+}
+
+/** Tries each phrasing in turn; within the first phrasing that finds anything, an episode of the expected show wins. */
+export async function findEpisode(queries: string[], show?: string | null): Promise<EpisodeHit | null> {
+  let fallback: EpisodeHit | null = null;
   for (const q of queries) {
-    const hit = await searchEpisode(q);
-    if (hit) return hit;
+    const hit = await searchEpisode(q, show);
+    if (!hit) continue;
+    if (!show || sameShow(hit.showName, show)) return hit;
+    fallback ??= hit;
   }
-  return null;
+  return fallback;
 }
 
 export function playlistUrl(id: string) {

@@ -251,7 +251,7 @@ async function putOnSpotifyList(item: Item, extraMeta: Record<string, unknown> =
   const meta = (item.meta ?? {}) as { spotifyQuery?: string; show?: string; episodeTitle?: string; spotifyUri?: string };
   const episode = meta.episodeTitle || item.title;
   const query = meta.spotifyQuery || `${meta.show ?? ""} ${episode}`.trim();
-  const hit = await findEpisode(episodeQueries(query, episode));
+  const hit = await findEpisode(episodeQueries(query, episode), meta.show);
   if (!hit) return null;
   const playlistId = await addEpisodeToPlaylist(hit.uri);
   await updateItem(item.id, {
