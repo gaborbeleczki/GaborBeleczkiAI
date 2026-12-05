@@ -1,5 +1,5 @@
 import { desc } from "drizzle-orm";
-import { Bot, CalendarDays, Database, Headphones, Lock, Mail, ShieldCheck, Users } from "lucide-react";
+import { Apple, Bot, CalendarDays, Database, Headphones, Lock, Mail, ShieldCheck, Users } from "lucide-react";
 import { Banner, Card, KidChip, PageHeader, Pill, SectionTitle } from "@/components/ui/primitives";
 import { CopyButton, SyncButton } from "@/components/items/client";
 import { getAppUrl } from "@/lib/app-url";
@@ -13,6 +13,8 @@ import { dbMode, getDb, schema } from "@/lib/db";
 import { env, googleLoginConfigured } from "@/lib/env";
 import { spotifyStatus } from "@/lib/spotify";
 import { lastSyncInfo } from "@/lib/sync/run";
+import { listICloudAccounts } from "@/lib/icloud/store";
+import { ICloudParent, type ICloudParentView } from "./icloud";
 import { parseAllowlist } from "@/lib/auth/allowlist";
 
 export const metadata = { title: "Beállítások" };
@@ -44,13 +46,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const ctx = await pageContext();
   const { family, prefs, google } = ctx;
   const db = await getDb();
-  const [spotify, sync, appUrl, calendars, runs] = await Promise.all([
+  const [spotify, sync, appUrl, calendars, runs, icloud] = await Promise.all([
     spotifyStatus(),
     lastSyncInfo(),
     getAppUrl(),
     google.hasCalendar ? listCalendars().catch(() => [] as CalendarListEntry[]) : ([] as CalendarListEntry[]),
     db.select().from(schema.syncRuns).orderBy(desc(schema.syncRuns.id)).limit(8),
+    listICloudAccounts(),
   ]);
+  // the password never reaches the browser: only the Apple ID and the calendar list do
+  const icloudParents: ICloudParentView[] = family.parents
+    .filter((p) => p.email)
+    .map((p, i) => {
+      const a = icloud.find((x) => x.owner === canonicalEmail(p.email));
+      return {
+        owner: p.email,
+        label: parentShort(p),
+        color: parentColor(p, i),
+        account: a ? { appleId: a.appleId, connectedAt: a.connectedAt, lastError: a.lastError ?? null, calendars: a.calendars.map(({ url, name, color, enabled }) => ({ url, name, color, enabled })) } : null,
+      };
+    });
   const spotifyRedirect = `${appUrl}/api/spotify/callback`;
   // each parent's calendar: mine, shared with me, or not shared yet
   const self = canonicalEmail(google.account);
@@ -171,6 +186,36 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </p>
             </div>
           )}
+        </Card>
+
+        <Card className="p-5 lg:col-span-2">
+          <SectionTitle icon={<Apple className="h-4 w-4" />}>Apple Naptár (iCloud)</SectionTitle>
+          <p className="mb-3 text-sm text-muted">
+            Az iCloud-naptárak eseményei is megjelennek a napodban, a heti nézetben, és a tanulási blokkok kikerülik őket. Csak olvasunk – a Family Hub nem ír és nem töröl az iCloudban.
+          </p>
+          <details className="mb-4 rounded-2xl bg-surface-2 px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-medium">Hogyan kapcsolom össze?</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-ink-2">
+              <li>
+                Nyisd meg az{" "}
+                <a href="https://account.apple.com/account/manage" target="_blank" rel="noreferrer" className="underline">
+                  account.apple.com
+                </a>{" "}
+                oldalt, és lépj be azzal az Apple ID-vel, amelyikhez a naptár tartozik.
+              </li>
+              <li>
+                <b>Bejelentkezés és biztonság → Alkalmazásspecifikus jelszavak</b> → új jelszó, a neve legyen pl. „Családi Hub”.
+              </li>
+              <li>Másold be ide az Apple ID-t és a kapott jelszót (abcd-efgh-ijkl-mnop). A rendes Apple ID-jelszót soha ne add meg.</li>
+              <li>A jelszót titkosítva tároljuk; bármikor visszavonhatod az Apple-fiókodban vagy itt a Leválasztással.</li>
+            </ol>
+            <p className="mt-2 text-xs text-muted">Ha az egyik szülő megosztja az iCloud-naptárát a másikkal, elég egy fiókot összekapcsolni: a megosztott naptárak is megjelennek a listában.</p>
+          </details>
+          <div className="grid gap-3 md:grid-cols-2">
+            {icloudParents.map((p) => (
+              <ICloudParent key={p.owner} p={p} />
+            ))}
+          </div>
         </Card>
 
         <Card className="p-5">

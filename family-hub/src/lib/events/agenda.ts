@@ -43,6 +43,7 @@ export function readCalendarEvent(e: GEvent, ctx: Ctx): EventReading {
       title: e.summary ?? "",
       text: [e.description, e.location].filter(Boolean).join("\n"),
       calendarId: e.calendarId,
+      calendarOwner: e.calendarOwner,
       organizer: e.organizer?.email,
       creator: e.creator?.email,
       attendees: (e.attendees ?? []).filter((a) => a.responseStatus !== "declined").map((a) => a.email ?? "").filter(Boolean),

@@ -7,6 +7,7 @@ import { gmailUrl } from "../google/gmail";
 import { updateItem } from "../items/repo";
 import { addDaysISO, addMinutesHHMM, formatHuf, localToDate, TZ, todayISO, toLocal, weekdayISO } from "../time";
 import { findSlot } from "./slots";
+import { listICloudEvents } from "../icloud/store";
 
 export type BusyInterval = { start: Date; end: Date; itemId?: string };
 
@@ -49,6 +50,16 @@ export async function loadBusy(calendarIds: string[]): Promise<BusyInterval[]> {
     } catch {
       // a calendar we cannot read should not block the sync
     }
+  }
+  // the parents' iCloud appointments count as busy too, so study blocks avoid them
+  try {
+    const { events } = await listICloudEvents(from, to);
+    for (const e of events) {
+      if (!e.start.dateTime || !e.end.dateTime || e.transparency === "transparent") continue;
+      out.push({ start: new Date(e.start.dateTime), end: new Date(e.end.dateTime) });
+    }
+  } catch {
+    // iCloud being down must not block the sync
   }
   return out;
 }

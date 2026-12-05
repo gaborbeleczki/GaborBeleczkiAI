@@ -12,7 +12,9 @@ export type StoredToken = {
   scope: string | null;
 };
 
-export async function loadToken(provider: "google" | "spotify"): Promise<StoredToken | null> {
+export type TokenProvider = "google" | "spotify" | `icloud:${string}`;
+
+export async function loadToken(provider: TokenProvider): Promise<StoredToken | null> {
   const db = await getDb();
   const [row] = await db.select().from(schema.oauthTokens).where(eq(schema.oauthTokens.provider, provider)).limit(1);
   if (!row) return null;
@@ -27,7 +29,7 @@ export async function loadToken(provider: "google" | "spotify"): Promise<StoredT
 }
 
 export async function saveToken(
-  provider: "google" | "spotify",
+  provider: TokenProvider,
   t: { account?: string | null; refreshToken?: string | null; accessToken?: string | null; expiresIn?: number | null; scope?: string | null },
 ): Promise<void> {
   const db = await getDb();
@@ -44,7 +46,7 @@ export async function saveToken(
   await db.insert(schema.oauthTokens).values(values).onConflictDoUpdate({ target: schema.oauthTokens.provider, set: values });
 }
 
-export async function deleteToken(provider: "google" | "spotify"): Promise<void> {
+export async function deleteToken(provider: TokenProvider): Promise<void> {
   const db = await getDb();
   await db.delete(schema.oauthTokens).where(eq(schema.oauthTokens.provider, provider));
 }

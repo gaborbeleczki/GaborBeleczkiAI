@@ -12,7 +12,9 @@ import { NewItemButton, QuickAdd, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
 import { listItems, payLinksFor } from "@/lib/items/repo";
 import { getDigest, isStale, lastSyncInfo, latestDigest, runMailSync } from "@/lib/sync/run";
-import { calendarsToRead, listEventsMany, probeCalendar, type GEvent } from "@/lib/google/calendar";
+import { calendarsToRead, probeCalendar, type GEvent } from "@/lib/google/calendar";
+import { listCalendarEvents } from "@/lib/events/sources";
+import { listICloudAccounts } from "@/lib/icloud/store";
 import { adultAgenda, eventWhen, readCalendarEvent } from "@/lib/events/agenda";
 import { canonicalEmail, ownerTags, parentShort } from "@/lib/events/classify";
 import { mailParticipants } from "@/lib/queries";
@@ -27,7 +29,7 @@ export const metadata = { title: "Ma" };
 
 /** The coming week from every calendar we read (one request per calendar, shared by the whole page). */
 async function weekEvents(ids: string[], from: string, days: number): Promise<GEvent[]> {
-  const { events } = await listEventsMany(ids, localToDate(from), localToDate(addDaysISO(from, days)));
+  const { events } = await listCalendarEvents(ids, localToDate(from), localToDate(addDaysISO(from, days)));
   return events;
 }
 
@@ -64,11 +66,9 @@ export default async function TodayPage() {
     getDigest(today),
     latestDigest(),
     listItems({ statuses: ["done"], completedFrom: localToDate(today), order: "recent", limit: 200 }),
-    google.hasCalendar
-      ? calendarsToRead(prefs, family.parents.map((p) => p.email))
-          .then((ids) => weekEvents(ids, today, AGENDA_DAYS))
-          .catch(() => [] as GEvent[])
-      : ([] as GEvent[]),
+    (google.hasCalendar ? calendarsToRead(prefs, family.parents.map((p) => p.email)) : Promise.resolve([] as string[]))
+      .then((ids) => weekEvents(ids, today, AGENDA_DAYS))
+      .catch(() => [] as GEvent[]),
     getForecast(),
     getTraining(),
   ]);
@@ -116,7 +116,9 @@ export default async function TodayPage() {
   let agendaHint: string | null = null;
   if (google.hasCalendar) {
     const self = canonicalEmail(selfEmail);
-    const others = family.parents.filter((p) => p.email && canonicalEmail(p.email) !== self);
+    // a parent whose iCloud calendar is connected is already covered
+    const viaICloud = new Set((await listICloudAccounts()).map((a) => a.owner));
+    const others = family.parents.filter((p) => p.email && canonicalEmail(p.email) !== self && !viaICloud.has(canonicalEmail(p.email)));
     const missing = (await Promise.all(others.map(async (p) => ((await probeCalendar(p.email)).ok ? null : parentShort(p))))).filter(Boolean);
     if (missing.length)
       agendaHint = `${missing.join(" és ")} naptára még nincs megosztva veled – amint megosztja (Google Naptár → Beállítások → Megosztás konkrét személyekkel), az ő eseményei is itt jelennek meg. Addig a meghívókból, a közös naptárból és a levelekből ismerem fel.`;

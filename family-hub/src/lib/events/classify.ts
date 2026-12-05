@@ -117,6 +117,8 @@ export type EventSignals = {
   text?: string | null;
   /** Calendar the event lives in (Google calendar id). */
   calendarId?: string | null;
+  /** The parent whose calendar it is, when known (e.g. their iCloud calendar). */
+  calendarOwner?: string | null;
   organizer?: string | null;
   creator?: string | null;
   attendees?: string[];
@@ -172,7 +174,7 @@ export function classifyEvent(s: EventSignals, ctx: ClassifyContext): EventReadi
       if (byEmail.has(c)) owners.add(c);
     };
     // 2) a parent's own (shared) calendar
-    add(s.calendarId);
+    add(s.calendarOwner ?? s.calendarId);
     // 3) the other parent organised / created it
     for (const e of [s.organizer, s.creator]) if (e && canonicalEmail(e) !== self) add(e);
     // 4) parents among the guests / mail participants

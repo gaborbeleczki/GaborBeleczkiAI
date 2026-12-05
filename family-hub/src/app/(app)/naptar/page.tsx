@@ -4,7 +4,8 @@ import { Banner, PageHeader } from "@/components/ui/primitives";
 import { pageContext } from "@/lib/page-context";
 import { mailParticipants } from "@/lib/queries";
 import { listItems } from "@/lib/items/repo";
-import { calendarsToRead, listEventsMany, type GEvent } from "@/lib/google/calendar";
+import { calendarsToRead } from "@/lib/google/calendar";
+import { listCalendarEvents } from "@/lib/events/sources";
 import { readCalendarEvent, readItem } from "@/lib/events/agenda";
 import { canonicalEmail, ownerTags } from "@/lib/events/classify";
 import { DayAgenda, DayStrip, TimeGrid, type CalEntry, type CalTraining, type CalWeather } from "@/components/calendar/Week";
@@ -32,9 +33,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const days = Array.from({ length: 7 }, (_, i) => addDaysISO(monday, i));
 
   const [{ events, error: calError }, items, training, forecast] = await Promise.all([
-    google.hasCalendar
-      ? calendarsToRead(prefs, ctx.family.parents.map((p) => p.email)).then((ids) => listEventsMany(ids, localToDate(monday), localToDate(addDaysISO(monday, 7))))
-      : { events: [] as GEvent[], error: null },
+    (google.hasCalendar ? calendarsToRead(prefs, ctx.family.parents.map((p) => p.email)) : Promise.resolve([] as string[])).then((ids) =>
+      listCalendarEvents(ids, localToDate(monday), localToDate(addDaysISO(monday, 7))),
+    ),
     listItems({ statuses: ["open", "waiting"], from: monday, to: addDaysISO(monday, 6), types: ["task", "event", "reminder", "assessment", "payment", "bill"] }),
     getTraining(),
     getForecast(),

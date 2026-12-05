@@ -23,6 +23,9 @@ import { calendarLines, describeItem, fail, hrefFor, type Outcome } from "./outc
 import { getActivity, logActivity, markUndone, restoreBefore, snapshot, type Before } from "./activity";
 import { setWorkoutDone } from "./training/store";
 import { isWorkoutId } from "./training/plan";
+import { connectICloud, disconnectICloud, refreshICloudCalendars, setICloudCalendar } from "./icloud/store";
+import { CalDavError } from "./icloud/caldav";
+import { canonicalEmail } from "./events/classify";
 
 function refreshAll() {
   revalidatePath("/", "layout");
@@ -500,4 +503,77 @@ export async function toggleWorkoutDone(id: string, done: boolean): Promise<Outc
   return done
     ? { ok: true, tone: "ok", title: "Edzés kipipálva", lines: ["Szép munka! Bekerült az edzésnaplóba."], href: `/edzes/${id}` }
     : { ok: true, tone: "info", title: "Edzés visszanyitva", lines: ["Újra teendőként szerepel."], href: `/edzes/${id}` };
+}
+
+// ---- iCloud calendars (read-only) ----
+
+/** Only the family's parents can have an iCloud calendar attached. */
+async function parentEmail(owner: string): Promise<string | null> {
+  const family = await getFamily();
+  const p = family.parents.find((x) => x.email && canonicalEmail(x.email) === canonicalEmail(owner));
+  return p ? p.email : null;
+}
+
+/** App-specific passwords look like "abcd-efgh-ijkl-mnop"; a normal Apple ID password is never accepted. */
+const APP_PASSWORD = /^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$/i;
+
+export async function connectICloudAccount(owner: string, appleId: string, password: string): Promise<Outcome> {
+  await requireUser();
+  const email = await parentEmail(owner);
+  if (!email) return fail("Ismeretlen szülő.");
+  const id = appleId.trim();
+  const pw = password.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) return fail("Add meg az Apple ID e-mail-címét.");
+  if (!APP_PASSWORD.test(pw)) {
+    return fail("Ez nem alkalmazásspecifikus jelszó. Az Apple ID rendes jelszavát ne add meg – készíts egyet az account.apple.com → Bejelentkezés és biztonság → Alkalmazásspecifikus jelszavak menüben (formája: abcd-efgh-ijkl-mnop).");
+  }
+  try {
+    const a = await connectICloud(email, id, pw);
+    refreshAll();
+    const on = a.calendars.filter((c) => c.enabled);
+    return {
+      ok: true,
+      tone: "ok",
+      title: "iCloud-naptár összekapcsolva",
+      lines: [
+        `${a.calendars.length} naptár található, ebből ${on.length} jelenik meg: ${on.map((c) => c.name).join(", ") || "–"}.`,
+        "Csak olvasunk: a Family Hub nem ír és nem töröl az iCloudban.",
+      ],
+      href: "/naptar",
+    };
+  } catch (e) {
+    return fail(e instanceof CalDavError ? e.message : "Nem sikerült csatlakozni az iCloudhoz.");
+  }
+}
+
+export async function disconnectICloudAccount(owner: string): Promise<Outcome> {
+  await requireUser();
+  const email = await parentEmail(owner);
+  if (!email) return fail("Ismeretlen szülő.");
+  await disconnectICloud(email);
+  refreshAll();
+  return { ok: true, tone: "info", title: "iCloud-naptár leválasztva", lines: ["A tárolt alkalmazásspecifikus jelszót töröltük. Az Apple-fiókodban vissza is vonhatod."] };
+}
+
+export async function toggleICloudCalendar(owner: string, url: string, enabled: boolean): Promise<Outcome> {
+  await requireUser();
+  const email = await parentEmail(owner);
+  if (!email) return fail("Ismeretlen szülő.");
+  await setICloudCalendar(email, url, enabled);
+  refreshAll();
+  return { ok: true, tone: "ok", title: enabled ? "Naptár bekapcsolva" : "Naptár kikapcsolva", lines: [] };
+}
+
+export async function refreshICloudAccount(owner: string): Promise<Outcome> {
+  await requireUser();
+  const email = await parentEmail(owner);
+  if (!email) return fail("Ismeretlen szülő.");
+  try {
+    const a = await refreshICloudCalendars(email);
+    refreshAll();
+    if (!a) return fail("Nincs összekapcsolt iCloud-fiók.");
+    return { ok: true, tone: "ok", title: "Naptárlista frissítve", lines: [`${a.calendars.length} naptár az iCloudban.`] };
+  } catch (e) {
+    return fail(e instanceof CalDavError ? e.message : "Nem sikerült elérni az iCloudot.");
+  }
 }

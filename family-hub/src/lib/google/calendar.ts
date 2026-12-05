@@ -27,6 +27,8 @@ export type GEvent = {
   attendees?: { email?: string; displayName?: string; self?: boolean; responseStatus?: string }[];
   /** Not from Google: the calendar this event was read from (set by listEventsMany). */
   calendarId?: string;
+  /** Not from Google: the parent whose calendar this is (iCloud calendars). */
+  calendarOwner?: string;
 };
 
 export async function listCalendars(): Promise<CalendarListEntry[]> {
