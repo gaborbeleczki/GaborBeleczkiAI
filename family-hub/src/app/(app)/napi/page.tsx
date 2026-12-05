@@ -38,7 +38,7 @@ import { TrainingToday } from "@/components/training/TrainingToday";
 import { WeekLoadChart, type LoadDay } from "@/components/digest/charts";
 import { AmountBars, SegmentedBar } from "@/components/digest/figures";
 import { Icon, type IconName } from "@/components/icons/pastel";
-import { KID_STYLES, cx } from "@/lib/ui";
+import { KID_STYLES, cx, safeHref } from "@/lib/ui";
 import type { Kid } from "@/lib/family/types";
 import type { Item } from "@/lib/db/schema";
 
@@ -239,14 +239,14 @@ export default async function DigestPage({ searchParams }: { searchParams: Promi
                           {r.sourceContact ?? r.meta?.readingSource ?? "hírlevél"}
                           {r.meta?.minutes ? ` · ${r.meta.minutes} perc` : ""}
                         </p>
-                        <a href={r.url ?? (r.sourceEmailId ? gmailUrl(r.sourceEmailId, ctx.account) : "#")} target="_blank" rel="noreferrer" className="mt-0.5 block font-display text-lg font-semibold leading-snug hover:text-accent">
+                        <a href={safeHref(r.url) ?? (r.sourceEmailId ? gmailUrl(r.sourceEmailId, ctx.account) : "#")} target="_blank" rel="noreferrer" className="mt-0.5 block font-display text-lg font-semibold leading-snug hover:text-accent">
                           {r.title}
                         </a>
                         {r.meta?.why && <p className="mt-1 text-sm leading-snug text-ink-2">{String(r.meta.why)}</p>}
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-2">
-                        {r.url && (
-                          <a href={r.url} target="_blank" rel="noreferrer" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Megnyitás">
+                        {safeHref(r.url) && (
+                          <a href={safeHref(r.url)} target="_blank" rel="noreferrer" className="rounded-full p-2 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Megnyitás">
                             <ExternalLink className="h-4 w-4" />
                           </a>
                         )}

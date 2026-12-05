@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+// rendered per request: the Content-Security-Policy nonce changes on every response
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: { default: "Családi Hub", template: "%s · Családi Hub" },
   description: "Privát családi szervező: iskola, teendők, befizetések, számlák.",

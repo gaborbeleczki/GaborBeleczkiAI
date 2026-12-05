@@ -7,7 +7,7 @@ import { Icon } from "@/components/icons/pastel";
 import { EVENT_CATEGORY, type OwnerTag } from "@/lib/events/classify";
 import type { AgendaEvent } from "@/lib/events/agenda";
 import { huDate, huRelative, huWeekday } from "@/lib/time";
-import { cx } from "@/lib/ui";
+import { cx, safeHref } from "@/lib/ui";
 
 export function OwnerAvatars({ owners, size = "md" }: { owners: OwnerTag[]; size?: "sm" | "md" }) {
   if (!owners.length) return null;
@@ -127,8 +127,8 @@ export function AdultAgenda({
                         <Link href={e.href} className={cls}>
                           {body}
                         </Link>
-                      ) : e.href ? (
-                        <a href={e.href} target="_blank" rel="noreferrer" className={cls}>
+                      ) : safeHref(e.href) ? (
+                        <a href={safeHref(e.href)} target="_blank" rel="noreferrer" className={cls}>
                           {body}
                         </a>
                       ) : (

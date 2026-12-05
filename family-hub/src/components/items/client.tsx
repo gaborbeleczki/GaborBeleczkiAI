@@ -31,7 +31,7 @@ import {
 } from "@/lib/actions";
 import type { Kid } from "@/lib/family/types";
 import type { Outcome } from "@/lib/outcome";
-import { KID_STYLES, cx } from "@/lib/ui";
+import { KID_STYLES, cx, safeHref } from "@/lib/ui";
 import { useFeedback } from "@/components/feedback/Feedback";
 
 export type ItemLite = {
@@ -495,7 +495,7 @@ export function SpotifyButton({ id, added, fallbackUrl, enabled }: { id: string;
   const [done, setDone] = useState(added);
   if (!enabled) {
     return (
-      <a href={fallbackUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+      <a href={safeHref(fallbackUrl)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
         <Headphones className="h-3.5 w-3.5" /> Megnyitás Spotify-ban
       </a>
     );

@@ -8,7 +8,7 @@ import { eventWhen } from "@/lib/events/agenda";
 import { gmailUrl } from "@/lib/google/gmail";
 import { htmlToPlain } from "@/lib/google/mime";
 import { formatHuf, huDate, huRelative, huWeekday } from "@/lib/time";
-import { CATEGORY_LABEL, cx } from "@/lib/ui";
+import { CATEGORY_LABEL, cx, safeHref } from "@/lib/ui";
 import { AssessmentChip, KidChips, Pill, TypeChip } from "@/components/ui/primitives";
 import { Icon, type IconName } from "@/components/icons/pastel";
 import { CopyButton, ItemMenu } from "@/components/items/client";
@@ -180,7 +180,7 @@ export function EventDetail({ event: e, owners, kidIds, kids, today }: { event: 
 
       {e.htmlLink && (
         <a
-          href={e.htmlLink}
+          href={safeHref(e.htmlLink)}
           target="_blank"
           rel="noreferrer"
           className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white shadow-lg transition hover:bg-stone-800 active:scale-[0.98]"

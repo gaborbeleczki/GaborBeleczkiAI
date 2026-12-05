@@ -10,6 +10,6 @@ export async function GET() {
   }
   const email = parseAllowlist(process.env.ALLOWED_EMAILS)[0];
   if (!email) return new NextResponse("Set ALLOWED_EMAILS", { status: 400 });
-  await setSessionCookie({ email, name: "Fejlesztő" });
+  await setSessionCookie({ email, name: "Fejlesztő", via: "dev" });
   return NextResponse.redirect(`${await getAppUrl()}/`);
 }

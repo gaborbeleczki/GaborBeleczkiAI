@@ -25,7 +25,7 @@ function dayLabel(iso: string, today = todayISO()): string {
   return rel === "ma" || rel === "holnap" || rel === "tegnap" ? `${rel}, ${date} (${huWeekday(iso)})` : `${date} (${huWeekday(iso)})`;
 }
 
-/** "Számonkérés · Zoja · dec. 7.–11. között" */
+/** "Számonkérés · Lili · dec. 7.–11. között" */
 export function describeItem(i: Item, family: FamilyConfig): string {
   const kind = i.type === "assessment" ? (ASSESSMENT_KIND[i.assessmentKind ?? "egyeb"] ?? ASSESSMENT_KIND.egyeb).label : (TYPE_META[i.type] ?? TYPE_META.task).label;
   const kids = i.kidIds.map((k) => family.kids.find((x) => x.id === k)?.name ?? k).join(", ");

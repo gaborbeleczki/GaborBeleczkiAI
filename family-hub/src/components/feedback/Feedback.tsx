@@ -140,7 +140,7 @@ function FeedbackCard({ n, onClose, onHold, onRelease }: { n: Notice; onClose: (
               )}
               {n.href &&
                 (/^https?:\/\//.test(n.href) ? (
-                  <a href={n.href} target="_blank" rel="noopener noreferrer" onClick={onClose} className="inline-flex items-center rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-white hover:bg-white">
+                  <a href={n.href.startsWith("https://") ? n.href : undefined} target="_blank" rel="noopener noreferrer" onClick={onClose} className="inline-flex items-center rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-stone-700 ring-1 ring-white hover:bg-white">
                     Megnyitás
                   </a>
                 ) : (

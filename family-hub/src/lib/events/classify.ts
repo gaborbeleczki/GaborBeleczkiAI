@@ -82,7 +82,7 @@ const VOWEL_LONG: Record<string, string> = { a: "á", e: "é" };
 /**
  * A name (or nickname) as a whole word, optionally with a case ending – including the stem changes
  * Hungarian makes: "Anna" → "Annával" (a→á), "Péter" → "Péterrel" (-vel assimilates). Endings are
- * listed explicitly so ordinary words that merely start like a name ("névadó" vs. "Néva") don't match.
+ * listed explicitly so ordinary words that merely start like a name ("névadó" vs. "Néra") don't match.
  */
 function nameRe(words: string[]): RegExp | null {
   const alts: string[] = [];

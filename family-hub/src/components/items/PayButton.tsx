@@ -1,12 +1,12 @@
 import { CreditCard, ExternalLink } from "lucide-react";
 import type { PayLink } from "@/lib/items/pay-links";
-import { cx } from "@/lib/ui";
+import { cx, safeHref } from "@/lib/ui";
 
 /** Opens the payment page found in the item's email, in a new tab. */
 export function PayButton({ link, size = "md", className }: { link: PayLink; size?: "sm" | "md"; className?: string }) {
   return (
     <a
-      href={link.href}
+      href={safeHref(link.href)}
       target="_blank"
       rel="noopener noreferrer"
       title={`${link.label} – ${link.host}`}

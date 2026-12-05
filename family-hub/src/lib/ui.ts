@@ -117,3 +117,10 @@ export const CATEGORY_LABEL: Record<string, string> = {
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
+
+/** Only web links leave the app; anything else (javascript:, data:, …) from mail or AI output is dropped. */
+export function safeHref(u: string | null | undefined): string | undefined {
+  if (!u) return undefined;
+  const t = u.trim();
+  return /^https?:\/\//i.test(t) ? t : undefined;
+}
