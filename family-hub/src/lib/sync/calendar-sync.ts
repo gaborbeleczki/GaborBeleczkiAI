@@ -64,8 +64,13 @@ export async function loadBusy(calendarIds: string[]): Promise<BusyInterval[]> {
   return out;
 }
 
-function kidPrefix(item: Item, family: FamilyConfig): string {
-  const names = item.kidIds.map((id) => family.kids.find((k) => k.id === id)?.name ?? id);
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** "Anna: " in front of a title, leaving out kids the title already names (no "Anna: Anna: …"). */
+export function kidPrefix(item: Pick<Item, "kidIds" | "title">, family: Pick<FamilyConfig, "kids">): string {
+  const names = item.kidIds
+    .map((id) => family.kids.find((k) => k.id === id)?.name ?? id)
+    .filter((n) => !new RegExp(`(^|[^\\p{L}])${escapeRe(n)}($|[^\\p{L}])`, "iu").test(item.title));
   return names.length ? `${names.join(", ")}: ` : "";
 }
 
@@ -112,6 +117,8 @@ function calendarKey(item: Item, prefs: Preferences): string {
   return createHash("sha1")
     .update(
       JSON.stringify([
+        // bump when the event text changes, so existing calendar events get rewritten
+        "summary-v2",
         item.type,
         item.title,
         item.date,
