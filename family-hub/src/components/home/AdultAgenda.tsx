@@ -107,7 +107,7 @@ export function AdultAgenda({
                         <Icon name={cat.icon} className="h-7 w-7" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium text-stone-800">{e.title}</span>
+                        <span className="line-clamp-2 block font-medium leading-snug break-words text-stone-800">{e.title}</span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
                           <span className="font-mono tabular-nums">{when}</span>
                           <span className="rounded-full bg-white/70 px-2 py-px text-[10px] font-bold uppercase tracking-wide text-stone-500 ring-1 ring-white">{cat.label}</span>

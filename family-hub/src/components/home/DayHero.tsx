@@ -235,15 +235,15 @@ export function DayHero({
               <div className="mb-3 flex flex-wrap gap-2">
                 {allDay.map((a) => {
                   const chip = (
-                    <span className="inline-flex max-w-full items-center gap-1.5 glass-strong rounded-full px-3 py-1 text-xs text-stone-700">
-                      <Icon name={typeIcon(a)} className="h-4 w-4" />
-                      <span className="truncate font-medium">{a.title}</span>
+                    <span className="inline-flex max-w-full items-center gap-1.5 glass-strong rounded-[18px] px-3 py-1 text-xs text-stone-700">
+                      <Icon name={typeIcon(a)} className="h-4 w-4 shrink-0" />
+                      <span className="line-clamp-2 min-w-0 font-medium leading-snug break-words">{a.title}</span>
                       {a.owners && <OwnerAvatars owners={a.owners} size="sm" />}
                     </span>
                   );
                   const body = detail(a);
                   return body ? (
-                    <DetailSheet key={a.key} label={a.title} eyebrow={eyebrow(a)} trigger={chip} className="max-w-full rounded-full transition hover:-translate-y-0.5 active:scale-[0.97]">
+                    <DetailSheet key={a.key} label={a.title} eyebrow={eyebrow(a)} trigger={chip} className="max-w-full rounded-[18px] transition hover:-translate-y-0.5 active:scale-[0.97]">
                       {body}
                     </DetailSheet>
                   ) : (
@@ -321,16 +321,17 @@ export function DayHero({
               <ol className="space-y-2">
                 {top.map(({ item, reason }) => {
                   const hot = reason === "lejárt" || reason === "ma";
+                  const quick = item.type !== "assessment";
                   return (
-                    <li key={item.id} className="flex items-center gap-3 rounded-2xl glass-strong px-3 py-2.5">
+                    <li key={item.id} className="relative rounded-2xl glass-strong px-3 py-2.5">
                       <DetailSheet
                         label={item.title}
                         eyebrow={reason}
-                        className="group/top min-w-0 flex-1"
+                        className="group/top block w-full min-w-0 text-left"
                         trigger={
                           <>
-                            <span className="block truncate font-medium text-stone-800 group-hover/top:underline group-hover/top:decoration-stone-300 group-hover/top:underline-offset-4">{item.title}</span>
-                            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
+                            <span className="line-clamp-2 block font-medium leading-snug break-words text-stone-800 group-hover/top:underline group-hover/top:decoration-stone-300 group-hover/top:underline-offset-4">{item.title}</span>
+                            <span className={cx("mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500", quick && "min-h-11 pr-24")}>
                               <span className={cx("rounded-full px-2 py-px text-[10px] font-bold uppercase tracking-wide", hot ? "bg-rose-100 text-rose-600" : "bg-indigo-50 text-indigo-500")}>{reason}</span>
                               {kidDots(item.kidIds, kids)}
                               {item.amount != null && <span className="font-semibold text-stone-700">{formatHuf(item.amount, item.currency ?? "HUF")}</span>}
@@ -340,8 +341,13 @@ export function DayHero({
                       >
                         <ItemDetail item={item} icon={typeIcon({ kind: "item", type: item.type } as AgendaEntry)} owners={[]} kids={kids} today={today} account={account} calendarEnabled={calendarEnabled} payLink={payLinks[item.id]} />
                       </DetailSheet>
-                      {item.type !== "assessment" && <QuickTomorrow id={item.id} label={item.title} />}
-                      {item.type !== "assessment" && <QuickDone id={item.id} label={item.title} money={item.type === "payment" || item.type === "bill"} />}
+                      {quick && (
+                        // sit beside the meta line, so the title above gets the full row width
+                        <span className="absolute right-3 bottom-2.5 flex items-center gap-2">
+                          <QuickTomorrow id={item.id} label={item.title} />
+                          <QuickDone id={item.id} label={item.title} money={item.type === "payment" || item.type === "bill"} />
+                        </span>
+                      )}
                     </li>
                   );
                 })}
