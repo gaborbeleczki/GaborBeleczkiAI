@@ -105,7 +105,7 @@ The first visit is built to reach a moving room quickly and stay smooth while th
 - **Started early, in parallel.** `index.html` preloads the model and the three metadata files before the scripts run; the window, traffic and reflections start before the metadata arrives; the handwriting font loads alongside rather than ahead.
 - **No stutter.** Images are decoded off the main thread (`createImageBitmap`; an `<img>` decoded ahead where it is unsupported), handed to WebGL one per frame from a queue, and released once WebGL has its copy (read again if the graphics context is ever restored). Shaders compile in parallel before the first frame (`compileAsync`, the glow's included). Full-resolution downloads run three at a time.
 - **No waste.** The page's hero clip no longer downloads behind the studio (it plays only on the page view). A hotspot's name blurs the room behind it only while it shows. A dot that has not moved is not rewritten.
-- **The page view.** The portfolio export carried both its CVs inside it (2 MB of its 4 MB). The sync now writes them as pages of their own beside it (`/page/original/cv-one-pager/`, `/page/original/cv-long/`), the export's own fallback for when they are not bundled, so they load when the CV dialog opens (`src/site/portfolio-split.ts`). /page/ is 0.6 MB compressed instead of 1.1 MB.
+- **The page view.** The portfolio export carried both its CVs inside it (2 MB of its 4 MB). The sync now writes them as pages of their own beside it (`/page/original/cv-one-pager/`, `/page/original/cv-long/`), the export's own fallback for when they are not bundled, so they load when the CV dialog opens (`src/site/portfolio-split.ts`). /page/ is about 0.6 MB compressed instead of 1.1 MB.
 
 ## Content
 

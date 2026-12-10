@@ -46,10 +46,14 @@ export interface WindowTextures {
 
 type State = 'evening' | 'day';
 
-/** How each photo hangs behind the glass: virtual field of view, turn and tilt (degrees). */
+/**
+ * How each photo hangs behind the glass: virtual field of view, turn and tilt (degrees).
+ * Wide enough that the window close-up, leaning as far as the pointer goes on a 21:9 screen,
+ * stays inside the photo: past its sides `edge()` mirrors, which doubled the far bridge tower.
+ */
 export const WINDOW_VIEW: Record<State, { hfov: number; yaw: number; pitch: number; gain: number }> = {
-  evening: { hfov: 80, yaw: 13, pitch: -3, gain: 0.92 },
-  day: { hfov: 80, yaw: 13, pitch: -3, gain: 1.0 },
+  evening: { hfov: 92, yaw: 9, pitch: -3, gain: 0.92 },
+  day: { hfov: 92, yaw: 9, pitch: -3, gain: 1.0 },
 };
 
 const NS = 24; // moving things per photo

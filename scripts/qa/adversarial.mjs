@@ -35,6 +35,9 @@ export async function adversarial(base) {
     await page.frameLocator('iframe.original').locator('text=Béleczki').first().waitFor({ timeout: 60000 });
     const unexpected = missing.filter((u) => !quirk(u) && !(expected && expected.test(u)));
     if (unexpected.length) throw new Error(`404: ${unexpected.join(', ')}`);
+    // the placeholder request can also be cancelled before it 404s (the lazy CV preview's src is
+    // bound while it is in flight): that is the same quirk
+    if (errors) errors.splice(0, errors.length, ...errors.filter((e) => !(/^requestfailed: /.test(e) && quirk(e))));
     if (errors) errors.splice(0, errors.length, ...errors.filter((e) => !/status of 404/.test(e) || unexpected.length));
     return page.url().replace(base, '');
   };
