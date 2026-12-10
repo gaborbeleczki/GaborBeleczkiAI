@@ -107,7 +107,7 @@ export const duties: Duty[] = [
   {
     n: '05',
     title: 'Adoption at scale',
-    text: 'Drive adoption through pilots, enablement and embedding into daily Finance operations, so tools reach real usage rather than shelfware.',
+    text: 'Drive adoption through pilots, enablement and the Global AI Innovator programme, embedding AI into daily Finance operations, so tools reach real usage rather than shelfware.',
   },
 ];
 

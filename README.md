@@ -90,6 +90,8 @@ npm run build
 
 If the export ever stops carrying a readable game, the build still succeeds (with a warning) and the television shows a *disc error* that points to the page.
 
+The sync also keeps the **Global AI Innovator programme** on the page when an export has dropped it (`src/site/portfolio-innovator.ts`): it puts back the case sheet after the adoption programme (later sheets move up one), the export's own animated hub-and-spoke figure (`hubViz`: pulsing rings, a turning ring round the hub, enablement flowing out along the spokes and use cases flowing back), the programme's line in the current role, and its mention in duty 05. The 80+ figure stays out. Each step leaves an export alone where the programme is already there, and the sync names any step whose place in a new export could not be found, rather than forcing it.
+
 ## The glass
 
 Every panel that floats over the room is made of the same glass (`src/studio/ui/hud.css`). The room behind it is blurred, saturated and lifted a touch; the tinted body is denser at the bottom, where the text sits; a fine grain keeps the blur from banding; a specular rim is bright where the light comes from and fades round the edge; and a soft light follows the mouse (`src/shared/glass.ts`, only for a mouse and not with reduced motion). The tint follows the room: cool by day, lamplight in the evening. The Matchday Lab card is smoked glass with a floodlight-green glow, the Family Hub card frosted like the app's home screen, and the page's navigation bar, *Step inside* button and toast, and the `/page/` pill, use the same layers. Without backdrop blur, or when the visitor asks for less transparency or more contrast, every panel turns solid.

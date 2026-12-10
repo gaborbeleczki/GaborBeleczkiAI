@@ -1175,7 +1175,7 @@ export class Studio {
       case 'globe':
         this.desk?.spinGlobe(1);
         this.adoption.mark('sphere');
-        return this.hud.showCaption({ ...captions.globe, actions: [{ label: 'Read the case', act: 'case:3' }, { label: 'Spin', act: 'spin', quiet: true }] });
+        return this.hud.showCaption({ ...captions.globe, actions: [{ label: 'Read the case', act: 'case:4' }, { label: 'Spin', act: 'spin', quiet: true }] });
       case 'coffee':
         this.desk?.pour();
         return this.hud.showCaption({ ...captions.coffee, actions: [{ label: 'Email', href: `mailto:${profile.email}` }, { label: 'LinkedIn ↗', href: profile.linkedin, quiet: true }] });
@@ -1595,7 +1595,7 @@ export class Studio {
       at('phone', 0.02) && { id: 'phone', label: 'Phone', at: at('phone', 0.02)!, focus: ['objects'] },
       at('cv', 0.02) && { id: 'cv', label: 'CV', at: at('cv', 0.02)!, focus: ['objects'] },
       at('notebook', 0.02) && { id: 'notebook', label: 'Notebook · build notes', at: at('notebook', 0.02)!, focus: ['objects'] },
-      at('globe', 0.1) && { id: 'globe', label: 'Adoption at scale', at: at('globe', 0.1)!, focus: ['objects'] },
+      at('globe', 0.1) && { id: 'globe', label: 'Global network', at: at('globe', 0.1)!, focus: ['objects'] },
       at('coffee', 0.03) && { id: 'coffee', label: 'Coffee?', at: at('coffee', 0.03)!, focus: ['objects'] },
       at('music', 0.04) && { id: 'music', label: 'Music', at: at('music', 0.04)!, focus: ['objects'] },
       // the warm layer and the side quests

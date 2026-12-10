@@ -482,7 +482,7 @@ function hub(T: Theme, H = 280): Figure {
   shapes.push({ k: 'path', d: `M${cx - 7},${cy} H${cx + 7} M${cx},${cy - 7} V${cy + 7}`, p: { stroke: T.ink, width: 1.5 } });
   return {
     id: 'hub',
-    caption: 'Fig. 05 · Hub and spoke, one square per innovator',
+    caption: 'Fig. 05 · Hub and spoke: innovators, their champions, use cases coming back',
     w: W,
     h: H,
     shapes,
