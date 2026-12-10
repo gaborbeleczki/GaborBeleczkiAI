@@ -1,10 +1,12 @@
 import '@fontsource-variable/inter';
 import './site.css';
+import { trackGlass } from '../shared/glass.ts';
 
 type Mode = 'page' | 'studio';
 
 const root = document.documentElement;
 root.classList.add('js');
+trackGlass();
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -23,7 +25,7 @@ export function toast(message: string, ms = 4200): void {
   let el = document.querySelector<HTMLDivElement>('.toast');
   if (!el) {
     el = document.createElement('div');
-    el.className = 'toast';
+    el.className = 'toast lit-glass';
     el.setAttribute('role', 'status');
     el.setAttribute('aria-live', 'polite');
     document.body.appendChild(el);

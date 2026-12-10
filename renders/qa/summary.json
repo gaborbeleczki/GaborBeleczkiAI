@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10T12:32:42.874Z",
-  "seconds": 284,
+  "generated": "2026-12-10T13:18:00.768Z",
+  "seconds": 301,
   "screenshots": {
     "shots": [
       "page-original-desktop",
@@ -56,18 +56,18 @@
   "perf": {
     "errors": [],
     "page": {
-      "loadMs": 616,
-      "lcpMs": 212,
-      "transferKB": 2356
+      "loadMs": 619,
+      "lcpMs": 552,
+      "transferKB": 2170
     },
     "studio": {
-      "domLoadMs": 226,
-      "readyMs": 18848,
-      "transferKB": 17618,
-      "frames": 10,
+      "domLoadMs": 165,
+      "readyMs": 22442,
+      "transferKB": 17624,
+      "frames": 9,
       "frameMs": {
-        "median": 550,
-        "p95": 633.3
+        "median": 599.9,
+        "p95": 783.4
       },
       "renderer": {
         "focus": "home",
@@ -83,7 +83,7 @@
       "note": "software WebGL (SwiftShader) in headless Chromium"
     },
     "dist": {
-      "totalKB": 39846,
+      "totalKB": 39852,
       "modelsKB": 1529,
       "texturesKB": 13861,
       "jsKB": 989
@@ -269,8 +269,8 @@
         "name": "music: 16 s offline render, no clipping, not silent",
         "pass": true,
         "detail": {
-          "peak": 0.552,
-          "rms": 0.104
+          "peak": 0.556,
+          "rms": 0.105
         },
         "errors": []
       },

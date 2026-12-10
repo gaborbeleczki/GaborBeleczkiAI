@@ -81,7 +81,6 @@ export const kpis: Kpi[] = [
   { value: '1,000+', label: 'Use cases in pipeline, including agentic solutions' },
   { value: '2×', label: 'Weekly active adoption in under 3 months' },
   { value: '50+', label: 'Solutions submitted to the AI Solution Platform' },
-  { value: '80+', label: 'AI innovators and ambassadors in a global network' },
 ];
 
 export const duties: Duty[] = [
@@ -108,7 +107,7 @@ export const duties: Duty[] = [
   {
     n: '05',
     title: 'Adoption at scale',
-    text: 'Drive adoption through pilots, enablement and the Global AI Innovator programme (80+ innovators and ambassadors), embedding AI into daily Finance operations.',
+    text: 'Drive adoption through pilots, enablement and embedding into daily Finance operations, so tools reach real usage rather than shelfware.',
   },
 ];
 
@@ -260,7 +259,7 @@ export const positions: Position[] = [
       },
       {
         h: 'Global AI Innovator programme',
-        t: 'Co-organised a global network of 80+ AI innovators and ambassadors who run a decentralised network of AI champions, delivering innovation hub-and-spoke: training out from the hub, use cases back for reuse.',
+        t: 'Co-organised a global network of AI innovators and ambassadors who run a decentralised network of AI champions, delivering innovation hub-and-spoke: training out from the hub, use cases back for reuse.',
       },
     ],
     tools: ['M365 Copilot', 'Copilot Studio', 'Copilot Cowork', 'Claude', 'Claude Code', 'ChatGPT', 'Codex', 'GitHub Copilot'],
@@ -334,14 +333,14 @@ export const cases: CaseStudy[] = [
     summary:
       'A global network of innovators and ambassadors who run a decentralised network of AI champions, delivering innovation hub-and-spoke.',
     did: [
-      'Co-organised the programme for a global network of 80+ AI innovators and ambassadors.',
+      'Co-organised the programme for a global network of AI innovators and ambassadors.',
       'Innovators and ambassadors drive a decentralised network of AI champions inside their teams.',
       'The hub sends out training, tooling and standards; use cases come back to be shared and reused.',
       'Works hand in hand with the Finance AI adoption programme.',
     ],
     outcomes: [
-      { v: '80+', l: 'Innovators and ambassadors, globally' },
       { v: 'Hub & spoke', l: 'Delivery model' },
+      { v: 'Two-way', l: 'Training out from the hub, use cases back for reuse' },
     ],
     tags: ['Community building', 'AI champions', 'Hub-and-spoke', 'Change management'],
   },
@@ -420,7 +419,7 @@ export const faqs: Faq[] = [
   },
   {
     q: 'How do you build AI capability in a team?',
-    a: 'I design training for the audience in front of me. I designed and ran AI training programmes for Finance, organised a Global AI Immersion Week with 2,500 attendees, run bi-weekly executive coaching for senior management, and publish regular global tooling updates so teams stay current. I also co-organised a Global AI Innovator programme: 80+ innovators and ambassadors who run a decentralised network of AI champions, hub-and-spoke.',
+    a: 'I design training for the audience in front of me. I designed and ran AI training programmes for Finance, organised a Global AI Immersion Week with 2,500 attendees, run bi-weekly executive coaching for senior management, and publish regular global tooling updates so teams stay current. I also co-organised a Global AI Innovator programme: innovators and ambassadors who run a decentralised network of AI champions, hub-and-spoke.',
   },
   {
     q: 'How do you drive adoption and prove value?',

@@ -488,14 +488,14 @@ function hub(T: Theme, H = 280): Figure {
     shapes,
     notes: [
       { x: cx, y: cy + hr + 17, text: 'Hub', color: T.ink, bg: T.node },
-      { x: cx, y: cy - ry1 * 0.6, text: '80+ innovators & ambassadors', color: T.ink, bg: T.node },
+      { x: cx, y: cy - ry1 * 0.6, text: 'Innovators & ambassadors', color: T.ink, bg: T.node },
       { x: cx, y: cy + ry1 * 1.3, text: 'AI champions', color: T.ann, bg: T.node },
       { x: 0, y: 0, text: '● Enablement out', color: T.tok, ax: 0, ay: 0, size: 11 },
       { x: 0, y: 18, text: '● Use cases back', color: T.red, ax: 0, ay: 0, size: 11 },
     ],
     labels: [
       { t: 'Hub', d: 'Training, tooling and standards go out' },
-      { t: 'Spokes', d: '80+ innovators and ambassadors' },
+      { t: 'Spokes', d: 'Innovators and ambassadors, globally' },
       { t: 'Champions', d: 'Decentralised, delivering in their teams' },
       { t: 'Return', d: 'Use cases flow back to the hub' },
     ],

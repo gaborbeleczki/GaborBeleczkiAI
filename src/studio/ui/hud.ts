@@ -76,7 +76,7 @@ export class Hud {
     const root = document.createElement('div');
     root.className = 'hud';
     root.innerHTML = `
-      <div class="hud__brand glass"><span class="mono">GB</span>Gábor Béleczki<small>· Studio</small></div>
+      <div class="hud__brand glass"><span class="mono">GB</span><span class="hud__name">Gábor Béleczki</span><small>· Studio</small></div>
       <div class="hud__controls glass" role="toolbar" aria-label="Studio controls">
         <button type="button" class="hud__btn" data-act="lights" aria-pressed="false" title="Day or evening (L)">${ICON.moon}<span class="label">Evening</span></button>
         <button type="button" class="hud__btn" data-act="sound" aria-pressed="false" title="Music (M)">${ICON.sound}<span class="label">Music</span></button>

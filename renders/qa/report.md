@@ -1,6 +1,6 @@
 # QA report
 
-Generated 2026-12-10T12:32:42.874Z in 284s. Headless Chromium with software WebGL (SwiftShader).
+Generated 2026-12-10T13:18:00.768Z in 301s. Headless Chromium with software WebGL (SwiftShader).
 
 ## Screenshots
 
@@ -12,9 +12,9 @@ Console errors: 2
 
 ## Performance
 
-- Page: 2356 KB transferred, load 616 ms, LCP 212 ms
-- Studio: 17618 KB transferred, ready in 18848 ms, frame time median 550 ms / p95 633.3 ms (software WebGL (SwiftShader) in headless Chromium)
-- dist: 39846 KB total (models 1529 KB, textures 13861 KB, JS 989 KB)
+- Page: 2170 KB transferred, load 619 ms, LCP 552 ms
+- Studio: 17624 KB transferred, ready in 22442 ms, frame time median 599.9 ms / p95 783.4 ms (software WebGL (SwiftShader) in headless Chromium)
+- dist: 39852 KB total (models 1529 KB, textures 13861 KB, JS 989 KB)
 
 ## Pixel difference (WebGL vs Cycles reference, home camera)
 

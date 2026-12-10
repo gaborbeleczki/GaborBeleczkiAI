@@ -119,7 +119,7 @@ function hero(): string {
         <source src="/media/studio-loop.mp4" type="video/mp4" />
       </video>
       <img class="hero__img" src="/img/studio-evening.webp" width="1600" height="900" alt="A cozy Nordic study at dusk: an oak desk under a rain-streaked window that looks across the Danube to the Chain Bridge, fairy lights, a knitted throw over the chair, chapter dossiers on a shelf, a record player and warm lamps." fetchpriority="high" />
-      <button type="button" class="hero__enter" data-set-mode="studio">${icon.cube}<span>Step inside</span></button>
+      <button type="button" class="hero__enter lit-glass" data-set-mode="studio">${icon.cube}<span>Step inside</span></button>
     </div>
     <figcaption>The studio, modeled in Blender and baked with Cycles. Every dossier on the shelf opens a chapter of this page.</figcaption>
   </figure>
@@ -156,7 +156,7 @@ function roleSection(): string {
     ${kpis
       .map(
         (k, i) => `
-    <div class="tile${i === 0 ? ' tile--wide tile--ink' : ''}" role="listitem">
+    <div class="tile${i === 0 ? ' tile--wide tile--ink' : i === 3 && kpis.length === 4 ? ' tile--wide' : ''}" role="listitem">
       <span class="tile__value">${esc(k.value)}</span>
       <span class="tile__label">${esc(k.label)}</span>
     </div>`,

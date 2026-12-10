@@ -17,7 +17,7 @@ src/studio/         Three.js studio
                     things you hold (held.ts, desk.ts), turntable, the console corner (arcade.ts), the glow pass (post.ts)
   print/            typesetting the chapters onto A4 pages for the dossiers and the notebook
   screen/           display canvas + one module per chapter (hello … contact)
-  ui/  audio/       frosted HUD, hotspots, the adoption meter, generative Web Audio soundtrack
+  ui/  audio/       glass HUD, hotspots, the adoption meter, generative Web Audio soundtrack
 blender/            Python pipeline that builds, bakes, renders and exports the scene
 scripts/            asset optimisation, the intro film (legend-video.py), QA (Playwright) and video capture
 public/             baked atlases, window photos and data maps, glTF, stills, video
@@ -89,6 +89,10 @@ npm run build
 ```
 
 If the export ever stops carrying a readable game, the build still succeeds (with a warning) and the television shows a *disc error* that points to the page.
+
+## The glass
+
+Every panel that floats over the room is made of the same glass (`src/studio/ui/hud.css`). The room behind it is blurred, saturated and lifted a touch; the tinted body is denser at the bottom, where the text sits; a fine grain keeps the blur from banding; a specular rim is bright where the light comes from and fades round the edge; and a soft light follows the mouse (`src/shared/glass.ts`, only for a mouse and not with reduced motion). The tint follows the room: cool by day, lamplight in the evening. The Matchday Lab card is smoked glass with a floodlight-green glow, the Family Hub card frosted like the app's home screen, and the page's navigation bar, *Step inside* button and toast, and the `/page/` pill, use the same layers. Without backdrop blur, or when the visitor asks for less transparency or more contrast, every panel turns solid.
 
 ## Content
 

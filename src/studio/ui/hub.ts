@@ -135,6 +135,8 @@ export class HubDeck {
   private readonly counts: Record<string, number> = {};
   private drag: { id: number; x: number; y: number; el: HTMLElement } | null = null;
   private busy = false;
+  /** a key pressed while a card is still flying waits its turn instead of being lost */
+  private queued: Dir | null = null;
 
   constructor(host: HTMLElement, private readonly events: HubEvents) {
     this.root.className = 'hub';
@@ -143,7 +145,7 @@ export class HubDeck {
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-labelledby', 'hub-title');
     this.root.innerHTML = `
-      <div class="hub__card">
+      <div class="hub__card lit-glass">
         <header class="hub__bar">
           <b class="hub__logo">Family <span>Hub</span></b>
           <span class="hub__count" aria-live="polite"></span>
@@ -211,7 +213,8 @@ export class HubDeck {
       const dir = ({ ArrowRight: 'right', ArrowLeft: 'left', ArrowUp: 'up', ArrowDown: 'down' } as Record<string, Dir>)[e.key];
       if (dir) {
         e.preventDefault();
-        this.swipe(dir);
+        if (this.busy) this.queued = dir;
+        else this.swipe(dir);
       }
     });
   }
@@ -253,6 +256,7 @@ export class HubDeck {
   private deal(): void {
     this.i = 0;
     this.busy = false;
+    this.queued = null;
     this.t0 = performance.now();
     for (const k of Object.keys(this.counts)) delete this.counts[k];
     this.log.innerHTML = '';
@@ -346,7 +350,10 @@ export class HubDeck {
       () => {
         this.busy = false;
         this.layout();
-        if (this.i >= DECK.length) this.done();
+        if (this.i >= DECK.length) return this.done();
+        const next = this.queued;
+        this.queued = null;
+        if (next && this.isOpen) this.swipe(next);
       },
       this.events.reduceMotion ? 0 : 260,
     );

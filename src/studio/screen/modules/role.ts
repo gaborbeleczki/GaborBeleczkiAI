@@ -292,6 +292,8 @@ export class Role extends BaseModule {
       { x: bx, y: top + 2 * rowH2 + 56, w: colW, h: rowH2 },
       { x: bx + colW + 18, y: top + 2 * rowH2 + 56, w: colW, h: rowH2 },
     ];
+    // four numbers: the last one takes the whole bottom row
+    if (kpis.length === 4) cells.splice(3, 2, { x: bx, y: top + 2 * rowH2 + 56, w: bw, h: rowH2 });
     void rowH;
     kpis.forEach((k, i) => {
       const ce = easeOut(this.enter(0.1 + i * 0.08, 0.6));

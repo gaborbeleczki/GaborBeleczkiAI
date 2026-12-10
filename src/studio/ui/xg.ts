@@ -157,7 +157,7 @@ export class XgGame {
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-labelledby', 'xg-title');
     this.root.innerHTML = `
-      <div class="xg__card">
+      <div class="xg__card lit-glass">
         <header class="xg__bar">
           <b class="xg__logo">Matchday <span>Lab</span></b>
           <span class="xg__chips" aria-live="polite"></span>

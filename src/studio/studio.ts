@@ -132,6 +132,7 @@ export class Studio {
   private hovered: THREE.Object3D | null = null;
   private time = 0;
   private frameTimes: number[] = [];
+  private stale = false;
   private dpr = Math.min(window.devicePixelRatio || 1, 2);
   private contextLostTimer = 0;
   private readonly cleanups: (() => void)[] = [];
@@ -190,6 +191,7 @@ export class Studio {
     });
     this.night = night;
     this.dayT = this.dayGoal = night ? 0 : 1;
+    this.host.classList.toggle('is-evening', night);
     this.hud.setNight(night);
     this.hud.setHint(HINTS.home);
     this.adoption = new Adoption((a, percent, complete) => {
@@ -722,7 +724,12 @@ export class Studio {
     const loop = () => {
       if (!this.running) return;
       this.raf = requestAnimationFrame(loop);
-      this.frame();
+      // behind an open game dialog the room is frosted glass: it holds its last frame, so the
+      // backdrop blur is not recomputed every frame
+      // (a resize clears the canvas, so it is drawn once more)
+      const draw = this.stale || !(this.xg?.isOpen || this.hub?.isOpen);
+      this.stale = false;
+      this.frame(undefined, draw);
     };
     this.raf = requestAnimationFrame(loop);
   }
@@ -824,6 +831,7 @@ export class Studio {
     const w = this.host.clientWidth || window.innerWidth;
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.stale = true;
     this.rig?.setAspect(w / h);
     this.post?.setSize(w * this.dpr, h * this.dpr);
   }
@@ -848,6 +856,8 @@ export class Studio {
   private setNight(night: boolean): void {
     if (night !== this.night) this.adoption.mark('lights');
     this.night = night;
+    // the HUD's glass is tinted for the light in the room
+    this.host.classList.toggle('is-evening', night);
     this.hubScreen?.setNight(night);
     this.pendant?.nudge(0.8);
     this.dayGoal = night ? 0 : 1;
