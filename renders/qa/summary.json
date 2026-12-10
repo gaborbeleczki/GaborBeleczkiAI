@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10T14:36:22.369Z",
-  "seconds": 293,
+  "generated": "2026-12-10T15:26:46.008Z",
+  "seconds": 312,
   "screenshots": {
     "shots": [
       "page-original-desktop",
@@ -56,18 +56,18 @@
   "perf": {
     "errors": [],
     "page": {
-      "loadMs": 552,
-      "lcpMs": 188,
-      "transferKB": 2170
+      "loadMs": 639,
+      "lcpMs": 116,
+      "transferKB": 2176
     },
     "studio": {
-      "domLoadMs": 270,
-      "readyMs": 22531,
-      "transferKB": 17625,
+      "domLoadMs": 60,
+      "readyMs": 31944,
+      "transferKB": 16961,
       "frames": 10,
       "frameMs": {
-        "median": 583.4,
-        "p95": 683.2
+        "median": 550,
+        "p95": 666.6
       },
       "renderer": {
         "focus": "home",
@@ -83,10 +83,10 @@
       "note": "software WebGL (SwiftShader) in headless Chromium"
     },
     "dist": {
-      "totalKB": 39858,
-      "modelsKB": 1529,
-      "texturesKB": 13861,
-      "jsKB": 989
+      "totalKB": 40626,
+      "modelsKB": 2203,
+      "texturesKB": 14448,
+      "jsKB": 994
     }
   },
   "pixeldiff": {
@@ -101,7 +101,7 @@
     "errors": []
   },
   "adversarial": {
-    "passed": 21,
+    "passed": 20,
     "total": 21,
     "checks": [
       {
@@ -139,11 +139,15 @@
       },
       {
         "name": "studio.glb missing → the original page",
-        "pass": true,
-        "detail": {
-          "at": "/page/?reason=studio-error"
-        },
-        "errors": []
+        "pass": false,
+        "detail": "404: http://localhost:4326/models/studio.glb?v=a2f52a7934",
+        "errors": [
+          "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "console: [studio] assets failed Error: 404 /models/studio.glb?v=a2f52a7934\n    at On (http://localhost:4326/assets/main-7k7seZgD.js:153:2421)",
+          "console: [studio] failed to start Error: 404 /models/studio.glb?v=a2f52a7934\n    at On (http://localhost:4326/assets/main-7k7seZgD.js:153:2421)",
+          "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+        ]
       },
       {
         "name": "rapid input: keys 0-7, Escape, resizes",
@@ -269,7 +273,7 @@
         "name": "music: 16 s offline render, no clipping, not silent",
         "pass": true,
         "detail": {
-          "peak": 0.553,
+          "peak": 0.558,
           "rms": 0.103
         },
         "errors": []
@@ -390,8 +394,13 @@
           "/models/studio.json": 200,
           "/page/": 200,
           "/page/original/": 200,
+          "/page/original/cv-one-pager/": 200,
+          "/page/original/cv-long/": 200,
           "/page/cv/": 200,
           "/page/cv-long/": 200,
+          "/models/studio.glb.gz": 200,
+          "/textures/room_day.hdr.gz": 200,
+          "/textures/room_evening.hdr.gz": 200,
           "/models/vehicles.json": 200,
           "/textures/vehicles_day.webp": 200,
           "/textures/cv_page.webp": 200,

@@ -28,7 +28,7 @@ const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y
 
 export class Hotspots {
   readonly root: HTMLDivElement;
-  private readonly items: { spot: Spot; el: HTMLButtonElement; label: HTMLElement; shown: boolean; w: number; x: number; y: number; side: string }[] = [];
+  private readonly items: { spot: Spot; el: HTMLButtonElement; label: HTMLElement; shown: boolean; w: number; x: number; y: number; side: string; tf?: string }[] = [];
   private readonly v = new THREE.Vector3();
   private named = false;
 
@@ -76,12 +76,12 @@ export class Hotspots {
           const y = (-this.v.y * 0.5 + 0.5) * h;
           it.x = x;
           it.y = y;
-          it.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+          this.place(it, `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`);
           placed.push({ x0: x - 9, y0: y - 9, x1: x + 9, y1: y + 9 });
           inView.push(it);
         } else if (edge) {
           const x = edge === 'right' ? w - 30 : 30;
-          it.el.style.transform = `translate3d(${x}px, ${(h * 0.58).toFixed(1)}px, 0)`;
+          this.place(it, `translate3d(${x}px, ${(h * 0.58).toFixed(1)}px, 0)`);
           this.side(it, edge === 'right' ? 'left' : 'right');
           it.el.classList.toggle('is-edge-left', edge === 'left');
         }
@@ -95,6 +95,13 @@ export class Hotspots {
     }
     // then the names, each where it covers neither a dot nor a name already placed
     for (const it of inView) this.side(it, this.layout(it, it.x, it.y, w, placed));
+  }
+
+  /** Move a dot; while the view holds still, nothing is written (no style work in that frame). */
+  private place(it: (typeof this.items)[number], tf: string): void {
+    if (it.tf === tf) return;
+    it.tf = tf;
+    it.el.style.transform = tf;
   }
 
   /** Where this dot's name fits: its own side first, then the other, without covering a dot or

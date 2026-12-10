@@ -113,6 +113,17 @@ export class Post {
     this.scene.add(this.quad);
   }
 
+  /** Every shader the glow draws with, on quads: for compiling ahead of the first frame. */
+  warmScene(): THREE.Scene {
+    const s = new THREE.Scene();
+    for (const m of [this.bright, this.blur, this.comp, this.black]) {
+      const q = new THREE.Mesh(this.quad.geometry, m);
+      q.frustumCulled = false;
+      s.add(q);
+    }
+    return s;
+  }
+
   /** `w`, `h` in device pixels. */
   setSize(w: number, h: number): void {
     const a = Math.max(2, Math.round(w / 3));

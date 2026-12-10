@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import { header, footer, sections } from './src/site/render.ts';
 import { loadNotes } from './src/site/notes.ts';
@@ -79,6 +80,23 @@ function portfolioGame(): Plugin {
   };
 }
 
+// The host compresses text but sends models and HDR images as they are. A gzipped copy of each
+// goes next to it (studio.glb.gz: 44% of the size, losslessly); the studio fetches that and
+// unpacks it in the browser (DecompressionStream), or falls back to the plain file.
+function gzipHeavyAssets(): Plugin {
+  return {
+    name: 'gb-gzip-assets',
+    apply: 'build',
+    writeBundle(options) {
+      const out = options.dir ?? 'dist';
+      const files = [`${out}/models/studio.glb`, ...fs.readdirSync(`${out}/textures`).filter((f) => f.endsWith('.hdr')).map((f) => `${out}/textures/${f}`)];
+      for (const f of files) {
+        if (fs.existsSync(f)) fs.writeFileSync(`${f}.gz`, zlib.gzipSync(fs.readFileSync(f), { level: 9 }));
+      }
+    },
+  };
+}
+
 // One version for the 3D assets (model, metadata, textures): it changes whenever any of them
 // does, and goes on every asset URL, so a returning visitor never mixes an old texture with a
 // new model from the cache.
@@ -95,7 +113,7 @@ function assetVersion(): string {
 process.env.VITE_ASSET_V = assetVersion();
 
 export default defineConfig({
-  plugins: [sitePages(), portfolioGame()],
+  plugins: [sitePages(), portfolioGame(), gzipHeavyAssets()],
   build: {
     target: 'es2022',
     assetsInlineLimit: 0,

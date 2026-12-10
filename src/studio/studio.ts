@@ -18,6 +18,7 @@ import { CameraRig, LOOKS, type Pose } from './core/rig.ts';
 import { Turntable } from './core/turntable.ts';
 import { WindowView, type VehicleMeta, type WindowMeta, type WindowTextures } from './core/window.ts';
 import { Screen } from './screen/screen.ts';
+import { fetchGzipped, loadTexture, nextFrame, redecodeAll } from './core/textures.ts';
 import { Arcade, type ArcadeMeta, type GamePhase } from './core/arcade.ts';
 import { Adoption } from './ui/adoption.ts';
 import { Hotspots, type Spot } from './ui/hotspots.ts';
@@ -104,6 +105,14 @@ export class Studio {
   private windowView?: WindowView;
   private windowMeta?: WindowMeta;
   private sharpening?: Promise<boolean>;
+  /** the other light's previews, window photo, traffic and reflections: fetched after the first frame */
+  private otherState?: Promise<void>;
+  private loadOther?: () => Promise<void>;
+  private otherSettled = false;
+  /** textures waiting for WebGL: one is handed over per frame (see upload) */
+  private uploads: [THREE.Texture, () => void][] = [];
+  /** the light the room was first loaded in (its files came first) */
+  private firstLight: 'evening' | 'day' = 'evening';
   private shelf?: Shelf;
   private desk?: Desk;
   private hotspots?: Hotspots;
@@ -215,41 +224,68 @@ export class Studio {
   async load(): Promise<void> {
     const manager = new THREE.LoadingManager();
     manager.onProgress = (_url, loaded, total) => this.hud.progress(loaded / Math.max(total, 1));
-    const meta: StudioMeta = await fetch(asset('/models/studio.json')).then((r) => {
-      if (!r.ok) throw new Error('studio.json');
-      return r.json();
-    });
-    const [view, vehicles]: [WindowMeta, VehicleMeta] = await Promise.all([
-      fetch(asset('/models/window.json')).then((r) => r.json()),
-      fetch(asset('/models/vehicles.json')).then((r) => r.json()),
-    ]);
-    this.meta = meta;
-    this.windowMeta = view;
+    // count a plain fetch in the loading bar like the loaders' own files
+    const tracked = <T>(url: string, job: Promise<T>): Promise<T> => {
+      manager.itemStart(url);
+      return job.then(
+        (v) => (manager.itemEnd(url), v),
+        (e) => (manager.itemError(url), manager.itemEnd(url), Promise.reject(e)),
+      );
+    };
+    const json = <T>(url: string): Promise<T> =>
+      fetch(asset(url)).then((r) => {
+        if (!r.ok) throw new Error(url);
+        return r.json() as Promise<T>;
+      });
+    // everything starts at once: the room's metadata, the model, the handwriting font
+    const metaJob = json<StudioMeta>('/models/studio.json');
+    const viewJob = json<WindowMeta>('/models/window.json');
+    const vehiclesJob = json<VehicleMeta>('/models/vehicles.json');
     // the handwriting on sticky notes: have it ready before a page is typeset (or do without)
-    if (document.fonts?.load) {
-      const hand = Promise.all([document.fonts.load('700 36px Caveat'), document.fonts.load('500 36px Caveat')]).catch(() => null);
-      await Promise.race([hand, new Promise((r) => window.setTimeout(r, 2500))]);
-    }
-    for (const [k, p] of Object.entries(meta.poses)) this.poses[k] = { pos: v3(p.pos), target: v3(p.target), fit: p.fit };
-
-    const tl = new THREE.TextureLoader(manager);
-    const tex = (url: string, srgb: boolean, flipY: boolean) =>
-      new Promise<THREE.Texture>((res, rej) => tl.load(asset(url), (t) => res(configureTexture(t, { srgb, flipY, aniso: this.renderer.capabilities.getMaxAnisotropy() >= 8 ? 8 : 4 })), undefined, rej));
+    const handJob = document.fonts?.load
+      ? Promise.race([Promise.all([document.fonts.load('700 36px Caveat'), document.fonts.load('500 36px Caveat')]).catch(() => null), new Promise((r) => window.setTimeout(r, 2500))])
+      : Promise.resolve();
     const gltfLoader = new GLTFLoader(manager);
     gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+    // (published gzipped too: the host sends models and HDR images uncompressed)
+    const modelJob = tracked(
+      'studio.glb',
+      fetchGzipped(asset('/models/studio.glb')).then(async (url) => {
+        try {
+          return await gltfLoader.loadAsync(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }),
+    );
+    const aniso = this.renderer.capabilities.getMaxAnisotropy() >= 8 ? 8 : 4;
+    const tex = (url: string, srgb: boolean, flipY: boolean) => tracked(url, loadTexture(asset(url), { srgb, flipY, aniso }));
     const hdr = new HDRLoader(manager);
-    const loadHdr = (url: string) => new Promise<THREE.Texture>((res, rej) => hdr.load(url, res, undefined, rej));
+    const loadHdr = async (url: string) => {
+      const blobUrl = await tracked(url, fetchGzipped(asset(url)));
+      try {
+        return await hdr.loadAsync(blobUrl);
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+    };
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const toEnv = (t: THREE.Texture | null) => {
+      if (!t) return undefined;
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      const env = pmrem.fromEquirectangular(t).texture;
+      t.dispose();
+      return env;
+    };
 
-    // small previews of the bake first; sharpen() swaps in the full 4K/2K atlases
-    const atlasJobs = meta.atlases.map(async (g) => {
-      const [albedo, evening, day] = await Promise.all([
-        tex(`/textures/${g}_albedo_lo.webp`, true, false),
-        tex(`/textures/${g}_light_evening_lo.webp`, true, false),
-        tex(`/textures/${g}_light_day_lo.webp`, true, false),
-      ]);
-      return [g, { albedo, evening, day }] as const;
-    });
-    // the window: small plates first, the sharp ones arrive after the first frames (sharpenWindow)
+    // Only the light the visitor arrives in is fetched before the first frame: small previews
+    // of its bake (sharpen() swaps in the full 4K/2K atlases), its window photo, its traffic and
+    // its reflections. The other light follows straight after (loadOther); until then it borrows
+    // these, and the light switch waits the moment it takes.
+    const cur: 'evening' | 'day' = this.night ? 'evening' : 'day';
+    const other: 'evening' | 'day' = this.night ? 'day' : 'evening';
+    this.firstLight = cur;
+    // the window: small plates first, the sharp ones arrive after the first frames (sharpen)
     const windowSet = async (state: 'evening' | 'day'): Promise<WindowTextures> => {
       const [plate, data, fill] = await Promise.all([
         tex(`/textures/window_${state}_lo.webp`, true, true),
@@ -262,35 +298,54 @@ export class Studio {
       return { plate, data, fill };
     };
     // the vehicles' sprite sheets hold premultiplied colour: read them raw, decode in the shader
-    const sprites = (state: 'day' | 'night') =>
-      tex(`/textures/vehicles_${state}.webp`, false, true).then((t) => {
+    const sprites = (state: 'evening' | 'day') =>
+      tex(`/textures/vehicles_${state === 'evening' ? 'night' : 'day'}.webp`, false, true).then((t) => {
         t.premultiplyAlpha = false;
         t.anisotropy = 1;
         return t;
       });
-    const [gltf, atlases, winE, winD, vehDay, vehNight, envE, envD] = await Promise.all([
-      gltfLoader.loadAsync(asset('/models/studio.glb')),
-      Promise.all(atlasJobs),
-      windowSet('evening'),
-      windowSet('day'),
-      sprites('day'),
-      sprites('night'),
-      loadHdr(asset('/textures/room_evening.hdr')).catch(() => null),
-      loadHdr(asset('/textures/room_day.hdr')).catch(() => null),
-    ]);
+    // (none of these needs the room's metadata: they start before it arrives)
+    const winJob = windowSet(cur);
+    const vehJob = sprites(cur);
+    const envJob = loadHdr(`/textures/room_${cur}.hdr`).catch(() => null);
+    // (should the metadata fail first, these settle quietly)
+    for (const j of [winJob, vehJob, modelJob]) j.catch(() => undefined);
+    const meta = await metaJob;
+    const [view, vehicles] = await Promise.all([viewJob, vehiclesJob]);
+    this.meta = meta;
+    this.windowMeta = view;
+    for (const [k, p] of Object.entries(meta.poses)) this.poses[k] = { pos: v3(p.pos), target: v3(p.target), fit: p.fit };
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    if (envE) {
-      envE.mapping = THREE.EquirectangularReflectionMapping;
-      this.envs.evening = pmrem.fromEquirectangular(envE).texture;
-      envE.dispose();
-    }
-    if (envD) {
-      envD.mapping = THREE.EquirectangularReflectionMapping;
-      this.envs.day = pmrem.fromEquirectangular(envD).texture;
-      envD.dispose();
-    }
-    pmrem.dispose();
+    const atlasJobs = meta.atlases.map(async (g) => {
+      const [albedo, light] = await Promise.all([tex(`/textures/${g}_albedo_lo.webp`, true, false), tex(`/textures/${g}_light_${cur}_lo.webp`, true, false)]);
+      return [g, { albedo, evening: light, day: light }] as const;
+    });
+    const [gltf, atlases, win, veh, env] = await Promise.all([modelJob, Promise.all(atlasJobs), winJob, vehJob, envJob, handJob]);
+    this.envs[cur] = toEnv(env);
+
+    this.loadOther = async () => {
+      const [lights, otherWin, otherVeh, otherEnv] = await Promise.all([
+        Promise.all(meta.atlases.map((g) => tex(`/textures/${g}_light_${other}_lo.webp`, true, false).then((t) => [g, t] as const))),
+        windowSet(other),
+        sprites(other),
+        loadHdr(`/textures/room_${other}.hdr`).catch(() => null),
+      ]);
+      // one upload per frame, so the room never stutters while they arrive
+      await Promise.all([...lights.map(([, t]) => t), otherWin.plate, otherWin.data, otherWin.fill, otherVeh].map((t) => this.upload(t)));
+      if (this.disposed) return;
+      const byAtlas = new Map(lights);
+      for (const m of this.baked) {
+        const t = byAtlas.get(m.userData.atlas as string);
+        if (t) this.swapTexture(m, other === 'evening' ? 'lightA' : 'lightB', t);
+      }
+      this.windowView?.setTextures(other, otherWin);
+      this.windowView?.setVehicles(other, otherVeh);
+      await nextFrame();
+      if (this.disposed) return;
+      this.envs[other] = toEnv(otherEnv);
+      pmrem.dispose();
+      this.applyState(this.dayT);
+    };
 
     const sets = new Map(atlases);
     const root = gltf.scene;
@@ -372,10 +427,11 @@ export class Studio {
       center: v3(meta.window.center),
       size: meta.window.size,
       meta: view,
-      evening: winE,
-      day: winD,
+      // (the other light borrows this one's photo and traffic until loadOther brings its own)
+      evening: win,
+      day: win,
       vehicles,
-      vehicleTextures: { day: vehDay, night: vehNight },
+      vehicleTextures: { day: veh, night: veh },
     });
     // (the window stays out of the glow pass: blooming city lights shimmered as the view moved)
     this.scene.add(this.windowView.mesh);
@@ -383,8 +439,12 @@ export class Studio {
     // the dossiers on the shelf, the things on the desk, the record player
     const photo = new Image();
     photo.decoding = 'async';
-    photo.onload = () => (this.photo = photo);
     photo.src = '/img/intro-portrait.jpg'; // the legend's hero introduces him on the desk, not a photo
+    // decoded off the main thread before a cover is drawn with it
+    void photo.decode().then(
+      () => (this.photo = photo),
+      () => (photo.onload = () => (this.photo = photo)),
+    );
     this.shelf = new Shelf(root, meta.dossier, () => this.photo, this.reduceMotion);
     this.desk = new Desk(root, meta.objects?.coffee ? v3(meta.objects.coffee) : null, this.reduceMotion, { runlog: meta.runlog });
     // every book is read lying open on the desk (not held up and tilted): how far each reaches
@@ -465,8 +525,19 @@ export class Studio {
     this.rig.goTo(from, 0, true);
     this.rig.goTo(start, this.reduceMotion ? 0.01 : 2.6);
     this.resize();
-    // compile shaders before the first visible frame
-    this.renderer.compile(this.scene, this.rig.camera);
+    // compile the shaders before the first visible frame, in parallel where the browser can
+    // (KHR_parallel_shader_compile), so the first frame does not wait on them; and hand the
+    // previews to WebGL now rather than in that frame
+    const warm = this.post ? this.post.warmScene() : null;
+    await Promise.all([this.renderer.compileAsync(this.scene, this.rig.camera), warm ? this.renderer.compileAsync(warm, this.rig.camera) : null]);
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const mat of m ? (Array.isArray(m) ? m : [m]) : []) {
+        for (const v of Object.values((mat as THREE.ShaderMaterial).uniforms ?? {})) if ((v.value as THREE.Texture)?.isTexture) this.renderer.initTexture(v.value as THREE.Texture);
+        const map = (mat as THREE.MeshStandardMaterial).map;
+        if (map) this.renderer.initTexture(map);
+      }
+    });
   }
 
   private flameTexture(): THREE.Texture {
@@ -493,9 +564,22 @@ export class Studio {
    * current light first), then the window photos. Until then the small previews stand in.
    */
   private async sharpen(): Promise<boolean> {
-    const loader = new THREE.TextureLoader();
     const aniso = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
-    const load = async (url: string, flipY: boolean) => configureTexture(await loader.loadAsync(asset(url)), { srgb: true, flipY, aniso });
+    // three downloads at a time, each decoded off the main thread and handed to WebGL in a frame
+    // of its own: the room sharpens without a stutter
+    const slots = { free: 3, waiting: [] as (() => void)[] };
+    const gate = async <T>(job: () => Promise<T>): Promise<T> => {
+      if (slots.free > 0) slots.free--;
+      else await new Promise<void>((r) => slots.waiting.push(r));
+      try {
+        return await job();
+      } finally {
+        const next = slots.waiting.shift();
+        if (next) next();
+        else slots.free++;
+      }
+    };
+    const load = (url: string, flipY: boolean) => gate(() => loadTexture(asset(url), { srgb: true, flipY, aniso })).then((t) => this.upload(t));
     // the full 4K bake needs ~400 MB of video memory: desktops get it, tablets and
     // low-memory devices get the 2K set
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
@@ -503,29 +587,48 @@ export class Studio {
     const full = mem >= 8 && !coarse && this.renderer.capabilities.maxTextureSize >= 4096;
     // (the walls' albedo is 2K already, and the side-quest wall is small: neither has a smaller sibling)
     const sharp = (g: string, kind: string) => (full || g === 'quests' || g === 'shoes' || g === 'arcade' || (g === 'walls' && kind === 'albedo') ? `/textures/${g}_${kind}.webp` : `/textures/${g}_${kind}_md.webp`);
-    const states: ('evening' | 'day')[] = this.night ? ['evening', 'day'] : ['day', 'evening'];
+    const [cur, other]: ('evening' | 'day')[] = this.firstLight === 'evening' ? ['evening', 'day'] : ['day', 'evening'];
+    const slot = (state: 'evening' | 'day') => (state === 'evening' ? 'lightA' : 'lightB');
     try {
-      for (const m of this.baked) {
-        const g = m.userData.atlas as string;
-        const [albedo, light] = await Promise.all([load(sharp(g, 'albedo'), false), load(sharp(g, `light_${states[0]}`), false)]);
-        this.swapTexture(m, 'albedoMap', albedo);
-        this.swapTexture(m, states[0] === 'evening' ? 'lightA' : 'lightB', light);
-      }
-      for (const state of states) this.windowView?.setTextures(state, { plate: await load(`/textures/window_${state}.webp`, true) });
-      for (const m of this.baked) {
-        const g = m.userData.atlas as string;
-        this.swapTexture(m, states[1] === 'evening' ? 'lightA' : 'lightB', await load(sharp(g, `light_${states[1]}`), false));
-      }
+      // the light on view first: each surface swaps once its colour and its light are both in
+      const plate = load(`/textures/window_${cur}.webp`, true);
+      await Promise.all(
+        this.baked.map(async (m) => {
+          const g = m.userData.atlas as string;
+          const [albedo, light] = await Promise.all([load(sharp(g, 'albedo'), false), load(sharp(g, `light_${cur}`), false)]);
+          if (this.disposed) return;
+          this.swapTexture(m, 'albedoMap', albedo);
+          this.swapTexture(m, slot(cur), light);
+        }),
+      );
+      this.windowView?.setTextures(cur, { plate: await plate });
+      // then the other light, once its own previews are in place
+      await this.otherState;
+      if (this.disposed) return false;
+      const [otherPlate, ...lights] = await Promise.all([load(`/textures/window_${other}.webp`, true), ...this.baked.map((m) => load(sharp(m.userData.atlas as string, `light_${other}`), false))]);
+      if (this.disposed) return false;
+      this.windowView?.setTextures(other, { plate: otherPlate });
+      this.baked.forEach((m, i) => this.swapTexture(m, slot(other), lights[i]));
       return true;
     } catch {
       return false; // the previews stay; nothing else depends on this
     }
   }
 
+  /** Hand a texture to WebGL in a frame of its own (at once while the room is not animating). */
+  private upload(t: THREE.Texture): Promise<THREE.Texture> {
+    if (!this.running || this.disposed) {
+      if (!this.disposed) this.renderer.initTexture(t);
+      return Promise.resolve(t);
+    }
+    return new Promise((res) => this.uploads.push([t, () => res(t)]));
+  }
+
   private swapTexture(m: THREE.ShaderMaterial, uniform: string, tex: THREE.Texture): void {
     const old = m.uniforms[uniform].value as THREE.Texture | null;
     m.uniforms[uniform].value = tex;
-    if (old && old !== tex) old.dispose();
+    // (a preview can stand in for both lights at first: let it go only once nothing shows it)
+    if (old && old !== tex && !Object.values(m.uniforms).some((u) => u.value === old)) old.dispose();
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -560,13 +663,15 @@ export class Studio {
     });
     on(canvas, 'webglcontextrestored', () => {
       window.clearTimeout(this.contextLostTimer);
-      this.resume();
+      // the decoded images were let go once uploaded: read them again before drawing
+      void redecodeAll().then(() => this.resume());
     });
     this.host.classList.add('is-ready');
     this.hud.announce('Studio loaded. The dots mark what you can use. Press 0 to 7 to take a chapter dossier from the shelf, L for light, M for music.');
     this.exposeHooks();
     if (!this.capture) window.setTimeout(() => this.nudge(), 9000);
     void this.screen.prefetch();
+    this.otherState = (this.loadOther?.() ?? Promise.resolve()).catch(() => undefined).then(() => void (this.otherSettled = true));
     this.sharpening = this.sharpen();
     if (!this.capture) this.resume();
     canvas.focus({ preventScroll: true });
@@ -797,6 +902,12 @@ export class Studio {
       // a steady flame: a flicker at 13 Hz, bloomed, pulsed the whole corner
       (this.flame.material as THREE.SpriteMaterial).opacity = (1 - this.dayT) * 0.95;
     }
+    // one waiting texture goes to WebGL per frame
+    const up = this.uploads.shift();
+    if (up) {
+      this.renderer.initTexture(up[0]);
+      up[1]();
+    }
     if (!draw) return;
     this.renderer.render(this.scene, this.rig.camera);
     this.post?.render(this.renderer, this.scene, this.rig.camera, this.reduceMotion ? 0 : this.time, 1 - this.dayT);
@@ -842,7 +953,7 @@ export class Studio {
     for (const m of this.baked) m.uniforms.mixT.value = t;
     this.windowView?.setState(t);
     for (const m of this.emitters) m.emissiveIntensity = (m.userData.glowStrength as number) * (1 - t);
-    this.scene.environment = (t < 0.5 ? this.envs.evening : this.envs.day) ?? null;
+    this.scene.environment = (t < 0.5 ? (this.envs.evening ?? this.envs.day) : (this.envs.day ?? this.envs.evening)) ?? null;
     this.scene.environmentIntensity = 1;
     this.warmLight.intensity = 1.2 * (1 - t);
     this.sunLight.intensity = 1.4 * t;
@@ -860,7 +971,13 @@ export class Studio {
     this.host.classList.toggle('is-evening', night);
     this.hubScreen?.setNight(night);
     this.pendant?.nudge(0.8);
-    this.dayGoal = night ? 0 : 1;
+    // the other light's files arrive just after the first frame; the fade waits for them
+    // (a moment at most), else it would cross-fade into the same light
+    const fade = () => {
+      if (this.night === night) this.dayGoal = night ? 0 : 1;
+    };
+    if (this.otherSettled || !this.otherState) fade();
+    else void this.otherState.then(fade);
     this.hud.setNight(night);
     this.hud.announce(night ? 'Evening. The lamps are on.' : 'Daylight.');
   }

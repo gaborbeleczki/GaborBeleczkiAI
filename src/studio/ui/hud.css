@@ -554,12 +554,21 @@
   font-weight: 600;
   color: #1d1d1f;
   background: linear-gradient(175deg, rgba(255, 255, 255, 0.84), rgba(246, 243, 238, 0.7));
-  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.05);
-  backdrop-filter: blur(16px) saturate(190%) brightness(1.05);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 1px 2px rgba(10, 20, 30, 0.08), 0 6px 18px -4px rgba(10, 20, 30, 0.28);
   opacity: 0;
-  transition: opacity 0.18s, transform 0.18s;
+  /* the blur goes once the fade-out has finished (it is only paid for while a name shows) */
+  transition: opacity 0.18s, transform 0.18s, -webkit-backdrop-filter 0s linear 0.18s, backdrop-filter 0s linear 0.18s;
   pointer-events: none;
+}
+
+/* a name that shows blurs the room behind it; a hidden one costs nothing */
+.spot:hover .spot__label,
+.spot:focus-visible .spot__label,
+.spot.is-named .spot__label,
+.spot.is-edge .spot__label {
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.05);
+  transition-delay: 0s;
 }
 
 .spot.is-left .spot__label {
@@ -596,6 +605,9 @@
 /* no room for this name right now: it waits for the pointer */
 .spot.is-crowded.is-named:not(:hover):not(:focus-visible) .spot__label {
   opacity: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition-delay: 0s, 0s, 0.18s, 0.18s;
 }
 
 .spot:hover,

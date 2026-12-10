@@ -27,7 +27,7 @@ export interface Restored {
 type Step = (name: string, fn: (t: string) => string | null) => void;
 
 /** Edits the JSON held in one of the bundle's <script type="…"> blocks, keeping its encoding. */
-function editScript<T>(html: string, type: string, fn: (v: T) => T): string | null {
+export function editScript<T>(html: string, type: string, fn: (v: T) => T): string | null {
   const open = `<script type="${type}">`;
   const a = html.indexOf(open);
   const b = a < 0 ? -1 : html.indexOf('</script>', a);

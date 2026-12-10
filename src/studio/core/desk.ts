@@ -5,6 +5,8 @@ import { NOTEBOOK_THEME, notebookBlocks, RUNLOG_THEME, runlogBlocks } from '../p
 import type { Block, Theme } from '../print/print.ts';
 import { Book, paperMaterial, type BookGeom } from './book.ts';
 import { carrier, Flight, readPose, type ReadFit } from './held.ts';
+import { configureTexture } from './materials.ts';
+import { loadInto, loadTexture } from './textures.ts';
 import { Spring } from './physics.ts';
 
 // The desk's small objects, each a way into the portfolio: business cards to take, the printed
@@ -452,17 +454,17 @@ export class Desk {
     const cvNode = root.getObjectByName('cv_sheet') as THREE.Mesh | undefined;
     if (cvNode) {
       const held = new Held('cv', carrier(cvNode), [0.21, 0.297], new THREE.Vector3(0, 0.0003, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.9, 0.06);
-      const tex = new THREE.TextureLoader().load('/textures/cv_page.webp', (t) => {
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 8;
-        t.needsUpdate = true;
-        // the sheet on the desk comes from glTF, whose UVs run top-down
-        const onDesk = t.clone();
-        onDesk.flipY = false;
-        onDesk.needsUpdate = true;
-        (cvNode.material as THREE.MeshStandardMaterial).map = onDesk;
-        (cvNode.material as THREE.MeshStandardMaterial).needsUpdate = true;
-      });
+      // (decoded off the main thread: see textures.ts)
+      const tex = configureTexture(new THREE.Texture(), { srgb: true, flipY: true, aniso: 8 });
+      tex.needsUpdate = false;
+      void loadInto(tex, '/textures/cv_page.webp', true)
+        .then(async () => {
+          // the sheet on the desk comes from glTF, whose UVs run top-down
+          const onDesk = await loadTexture('/textures/cv_page.webp', { srgb: true, flipY: false, aniso: 8 });
+          (cvNode.material as THREE.MeshStandardMaterial).map = onDesk;
+          (cvNode.material as THREE.MeshStandardMaterial).needsUpdate = true;
+        })
+        .catch(() => undefined);
       held.setFaces(tex, null);
       cvNode.material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 });
       (this as { cv: Held | null }).cv = held;

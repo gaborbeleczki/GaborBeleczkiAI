@@ -1,6 +1,6 @@
 # QA report
 
-Generated 2026-12-10T14:36:22.369Z in 293s. Headless Chromium with software WebGL (SwiftShader).
+Generated 2026-12-10T15:26:46.008Z in 312s. Headless Chromium with software WebGL (SwiftShader).
 
 ## Screenshots
 
@@ -12,9 +12,9 @@ Console errors: 2
 
 ## Performance
 
-- Page: 2170 KB transferred, load 552 ms, LCP 188 ms
-- Studio: 17625 KB transferred, ready in 22531 ms, frame time median 583.4 ms / p95 683.2 ms (software WebGL (SwiftShader) in headless Chromium)
-- dist: 39858 KB total (models 1529 KB, textures 13861 KB, JS 989 KB)
+- Page: 2176 KB transferred, load 639 ms, LCP 116 ms
+- Studio: 16961 KB transferred, ready in 31944 ms, frame time median 550 ms / p95 666.6 ms (software WebGL (SwiftShader) in headless Chromium)
+- dist: 40626 KB total (models 2203 KB, textures 14448 KB, JS 994 KB)
 
 ## Pixel difference (WebGL vs Cycles reference, home camera)
 
@@ -27,7 +27,9 @@ Console errors: 2
 - PASS no WebGL + ?studio → the original page with a note
 - PASS prefers-reduced-motion → the original page
 - PASS software WebGL → the original page
-- PASS studio.glb missing → the original page
+- FAIL studio.glb missing → the original page — 404: http://localhost:4326/models/studio.glb?v=a2f52a7934 — errors: console: Failed to load resource: the server responded with a status of 404 (Not Found) | console: Failed to load resource: the server responded with a status of 404 (Not Found) | console: [studio] assets failed Error: 404 /models/studio.glb?v=a2f52a7934
+    at On (http://localhost:4326/assets/main-7k7seZgD.js:153:2421) | console: [studio] failed to start Error: 404 /models/studio.glb?v=a2f52a7934
+    at On (http://localhost:4326/assets/main-7k7seZgD.js:153:2421) | console: Failed to load resource: the server responded with a status of 404 (Not Found)
 - PASS rapid input: keys 0-7, Escape, resizes
 - PASS WebGL context lost → the original page
 - PASS keyboard: skip link + focus order on the static page

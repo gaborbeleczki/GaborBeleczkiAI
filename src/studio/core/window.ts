@@ -778,11 +778,23 @@ export class WindowView {
 
   /** Swap a photo's textures (the sharp plate arrives after the first frames). */
   setTextures(state: State, t: Partial<WindowTextures>): void {
-    const u = this.material.uniforms;
     const k = state === 'evening' ? 'A' : 'B';
-    if (t.plate) u[`plate${k}`].value = t.plate;
-    if (t.data) u[`data${k}`].value = t.data;
-    if (t.fill) u[`fill${k}`].value = t.fill;
+    if (t.plate) this.swap(`plate${k}`, t.plate);
+    if (t.data) this.swap(`data${k}`, t.data);
+    if (t.fill) this.swap(`fill${k}`, t.fill);
+  }
+
+  /** The traffic's sprite sheet for one light (the other light borrows it until its own arrives). */
+  setVehicles(state: State, tex: THREE.Texture): void {
+    this.swap(state === 'evening' ? 'vehNight' : 'vehDay', tex);
+  }
+
+  /** Put a texture in a slot; the one it replaces goes once nothing else shows it. */
+  private swap(uniform: string, tex: THREE.Texture): void {
+    const u = this.material.uniforms;
+    const old = u[uniform].value as THREE.Texture | null;
+    u[uniform].value = tex;
+    if (old && old !== tex && !Object.values(u).some((x) => x.value === old)) old.dispose();
   }
 
   /** Live tuning: how one photo hangs behind the glass. */

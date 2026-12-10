@@ -25,14 +25,15 @@ export async function adversarial(base) {
   // the original page asks for an unfilled '{{ cvHref }}' once before it renders (it does on
   // its own site too); that one 404 is expected, any other is not
   const quirk = (u) => /%7B%7B|\{\{/.test(u);
-  const onOriginal = async (page, reason, errors) => {
+  // `expected`: a URL the check itself made fail (its 404 is the point, not a fault)
+  const onOriginal = async (page, reason, errors, expected = null) => {
     const missing = [];
     page.on('response', (r) => r.status() === 404 && missing.push(r.url()));
     await page.waitForURL((u) => u.pathname === '/page/' && (!reason || u.search.includes(`reason=${reason}`)), { timeout: 60000 });
     const src = await page.locator('iframe.original').getAttribute('src');
     if (src !== './original/') throw new Error(`iframe src ${src}`);
     await page.frameLocator('iframe.original').locator('text=Béleczki').first().waitFor({ timeout: 60000 });
-    const unexpected = missing.filter((u) => !quirk(u));
+    const unexpected = missing.filter((u) => !quirk(u) && !(expected && expected.test(u)));
     if (unexpected.length) throw new Error(`404: ${unexpected.join(', ')}`);
     if (errors) errors.splice(0, errors.length, ...errors.filter((e) => !/status of 404/.test(e) || unexpected.length));
     return page.url().replace(base, '');
@@ -95,7 +96,8 @@ export async function adversarial(base) {
     watch(page, errors);
     await page.route('**/models/studio.glb*', (r) => r.fulfill({ status: 404, body: 'gone' }));
     await page.goto(`${base}/?studio`, { waitUntil: 'load' });
-    const at = await onOriginal(page, 'studio-error', errors);
+    // (the studio asks for the gzipped model, then the plain one: both are refused here)
+    const at = await onOriginal(page, 'studio-error', errors, /\/models\/studio\.glb/);
     await ctx.close();
     errors.splice(0, errors.length, ...errors.filter((e) => !/studio\.glb|404|assets failed|Failed to load|failed to start/i.test(e)));
     return { at };
@@ -550,7 +552,7 @@ export async function adversarial(base) {
   // Every generated page and feed responds.
   await run('routes: pages, original, CVs, feeds, assets', async () => {
     const out = {};
-    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/models/studio.json', '/page/', '/page/original/', '/page/cv/', '/page/cv-long/', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
+    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/models/studio.json', '/page/', '/page/original/', '/page/original/cv-one-pager/', '/page/original/cv-long/', '/page/cv/', '/page/cv-long/', '/models/studio.glb.gz', '/textures/room_day.hdr.gz', '/textures/room_evening.hdr.gz', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
       const r = await fetch(base + p);
       out[p] = r.status;
       if (r.status !== 200) throw new Error(`${p} → ${r.status}`);

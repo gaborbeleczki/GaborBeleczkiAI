@@ -9,6 +9,8 @@
 import fs from 'node:fs';
 import { extractPortfolioGame, PORTFOLIO_EXPORT } from '../src/site/portfolio-game.ts';
 import { restoreInnovator } from '../src/site/portfolio-innovator.ts';
+import { splitCvs } from '../src/site/portfolio-split.ts';
+import path from 'node:path';
 
 const src = process.argv[2];
 if (!src) {
@@ -25,6 +27,10 @@ if (inner > 0 && /^<!doctype html><html><head><meta charset=utf8>/i.test(html.sl
 // export has dropped it (see src/site/portfolio-innovator.ts)
 const innovator = restoreInnovator(html);
 html = innovator.html;
+// the two CVs ride inside the export; they become pages of their own beside it, fetched only
+// when someone opens one (see src/site/portfolio-split.ts)
+const split = splitCvs(html);
+html = split.html;
 const next = extractPortfolioGame(html);
 let prev = null;
 try {
@@ -33,8 +39,15 @@ try {
   /* no usable copy yet */
 }
 fs.writeFileSync(PORTFOLIO_EXPORT, html);
+for (const f of split.files) {
+  const out = path.join(path.dirname(PORTFOLIO_EXPORT), f.path);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, f.html);
+}
 console.log(`portfolio export → ${PORTFOLIO_EXPORT} (${(html.length / 1e6).toFixed(2)} MB)`);
 console.log(`  game ${next.bytes} bytes, version ${next.sha}${prev ? (prev.sha === next.sha ? ' (unchanged)' : ` (was ${prev.sha})`) : ''}`);
 if (prev && prev.duties !== next.duties) console.log('  the duties changed');
 if (innovator.applied.length) console.log(`  Innovator programme restored: ${innovator.applied.join(', ')}`);
+if (split.moved.length) console.log(`  CVs as pages of their own: ${split.files.map((f) => f.path).join(', ')} (${split.moved.join(', ')})`);
+if (split.missed.length) console.warn(`  CVs left inside the export: ${split.missed.join(', ')} (this export changed shape there)`);
 if (innovator.missed.length) console.warn(`  Innovator programme: could not find ${innovator.missed.join(', ')} in this export (it changed shape there); check /page/`);

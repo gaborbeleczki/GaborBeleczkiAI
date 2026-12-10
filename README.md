@@ -96,6 +96,17 @@ The sync also keeps the **Global AI Innovator programme** on the page when an ex
 
 Every panel that floats over the room is made of the same glass (`src/studio/ui/hud.css`). The room behind it is blurred, saturated and lifted a touch; the tinted body is denser at the bottom, where the text sits; a fine grain keeps the blur from banding; a specular rim is bright where the light comes from and fades round the edge; and a soft light follows the mouse (`src/shared/glass.ts`, only for a mouse and not with reduced motion). The tint follows the room: cool by day, lamplight in the evening. The Matchday Lab card is smoked glass with a floodlight-green glow, the Family Hub card frosted like the app's home screen, and the page's navigation bar, *Step inside* button and toast, and the `/page/` pill, use the same layers. Without backdrop blur, or when the visitor asks for less transparency or more contrast, every panel turns solid.
 
+## Loading
+
+The first visit is built to reach a moving room quickly and stay smooth while the rest arrives, with the same pixels in the end.
+
+- **Only what the first frame needs.** The model, the room's metadata and the bake's small previews for the light the visitor arrives in; that light's window photo, traffic and reflections. The other light's files follow straight after the first frame (the light switch waits the moment they take), then the full 4K/2K atlases. Before the first frame: 4.2 MB, down from 9.2 MB.
+- **Smaller, losslessly.** The host compresses text but sends models and HDR images as they are, so the build writes a gzipped copy beside each (`studio.glb.gz` is 44% of the model); the studio unpacks it in the browser (`DecompressionStream`) and falls back to the plain file (`src/studio/core/textures.ts`, `vite.config.ts`).
+- **Started early, in parallel.** `index.html` preloads the model and the three metadata files before the scripts run; the window, traffic and reflections start before the metadata arrives; the handwriting font loads alongside rather than ahead.
+- **No stutter.** Images are decoded off the main thread (`createImageBitmap`; an `<img>` decoded ahead where it is unsupported), handed to WebGL one per frame from a queue, and released once WebGL has its copy (read again if the graphics context is ever restored). Shaders compile in parallel before the first frame (`compileAsync`, the glow's included). Full-resolution downloads run three at a time.
+- **No waste.** The page's hero clip no longer downloads behind the studio (it plays only on the page view). A hotspot's name blurs the room behind it only while it shows. A dot that has not moved is not rewritten.
+- **The page view.** The portfolio export carried both its CVs inside it (2 MB of its 4 MB). The sync now writes them as pages of their own beside it (`/page/original/cv-one-pager/`, `/page/original/cv-long/`), the export's own fallback for when they are not bundled, so they load when the CV dialog opens (`src/site/portfolio-split.ts`). /page/ is 0.6 MB compressed instead of 1.1 MB.
+
 ## Content
 
 Edit `content/profile.ts` — both the page and the studio's display read from it. Notes are Markdown files in `content/notes/` with a small front-matter block (`title`, `date`, `summary`); they become `/notes/…` pages and items in `/rss.xml`.

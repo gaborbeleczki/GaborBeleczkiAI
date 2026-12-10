@@ -91,13 +91,17 @@
         }
         d.setAttribute('data-mode', mode);
         if (mode === 'studio') {
-          // start fetching the 3D room while the page boots
-          var l = document.createElement('link');
-          l.rel = 'preload';
-          l.as = 'fetch';
-          l.href = '/models/studio.glb?v=%VITE_ASSET_V%';
-          l.crossOrigin = 'anonymous';
-          document.head.appendChild(l);
+          // start fetching the 3D room while the page boots: the model (gzipped where the
+          // browser can unpack it) and the room's metadata
+          var files = [typeof DecompressionStream !== 'undefined' ? '/models/studio.glb.gz' : '/models/studio.glb', '/models/studio.json', '/models/window.json', '/models/vehicles.json'];
+          for (var i = 0; i < files.length; i++) {
+            var l = document.createElement('link');
+            l.rel = 'preload';
+            l.as = 'fetch';
+            l.href = files[i] + '?v=%VITE_ASSET_V%';
+            l.crossOrigin = 'anonymous';
+            document.head.appendChild(l);
+          }
         }
         d.setAttribute('data-studio-support', ok ? 'yes' : 'no');
         if (why) d.setAttribute('data-studio-why', why);
