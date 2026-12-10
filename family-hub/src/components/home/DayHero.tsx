@@ -120,6 +120,7 @@ function kidDots(ids: string[], kids: Kid[]) {
 /* ---------- the overview ---------- */
 export function DayHero({
   today,
+  day = today,
   now,
   greeting,
   headline,
@@ -136,6 +137,8 @@ export function DayHero({
   payLinks = {},
 }: {
   today: string;
+  /** The day the hero is about: today, or tomorrow late in the evening. */
+  day?: string;
   now: string;
   greeting: string;
   headline: string;
@@ -158,8 +161,9 @@ export function DayHero({
   const mood = MOODS[moodKey];
   const allDay = agenda.filter((a) => !a.time);
   const timed = agenda.filter((a) => a.time);
-  const nowIdx = timed.findIndex((a) => (a.endTime ?? a.time!) > now);
-  const nowAt = nowIdx === -1 ? timed.length : nowIdx;
+  const ahead = day !== today; // previewing tomorrow: nothing is past yet, no "now" line
+  const nowIdx = ahead ? -2 : timed.findIndex((a) => (a.endTime ?? a.time!) > now);
+  const nowAt = nowIdx === -2 ? -1 : nowIdx === -1 ? timed.length : nowIdx;
   let step = 0;
   const delay = () => ({ animationDelay: `${(step++) * 55}ms` });
   const detail = (a: AgendaEntry) =>
@@ -168,7 +172,7 @@ export function DayHero({
     ) : a.event ? (
       <EventDetail event={a.event} owners={a.owners ?? []} kidIds={a.kidIds} kids={kids} today={today} />
     ) : null;
-  const eyebrow = (a: AgendaEntry) => (a.time ? `${a.time}${a.endTime ? `–${a.endTime}` : ""} · ${huWeekday(today)}` : `Egész nap · ${huWeekday(today)}`);
+  const eyebrow = (a: AgendaEntry) => (a.time ? `${a.time}${a.endTime ? `–${a.endTime}` : ""} · ${huWeekday(day)}` : `Egész nap · ${huWeekday(day)}`);
 
   return (
     <section className={cx("relative mb-8 overflow-hidden glass-pane rounded-[32px] bg-gradient-to-br text-stone-800 sm:rounded-[40px]", mood.bg)}>
@@ -184,7 +188,15 @@ export function DayHero({
           <div className="stagger min-w-0" style={delay()}>
             <p className="inline-flex items-center gap-2 glass-strong rounded-full px-3 py-1 text-xs font-semibold text-stone-600">
               <Icon name={mood.icon} className="h-4 w-4" />
-              {huWeekday(today)} · {huDate(today, { long: true })} · <span className="tabular-nums">{now}</span>
+              {ahead ? (
+                <>
+                  Holnap: {huWeekday(day)} · {huDate(day, { long: true })}
+                </>
+              ) : (
+                <>
+                  {huWeekday(today)} · {huDate(today, { long: true })} · <span className="tabular-nums">{now}</span>
+                </>
+              )}
             </p>
             <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.05] tracking-tight text-balance text-stone-900 sm:text-5xl">{greeting}</h1>
             <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-stone-600">{headline}</p>
@@ -200,7 +212,7 @@ export function DayHero({
         {/* tiles */}
         <div className="tile-grid mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="stagger" style={delay()}>
-            <Tile icon="calendar" tint="bg-sky-50" label="ma napirenden">
+            <Tile icon="calendar" tint="bg-sky-50" label={ahead ? "holnap napirenden" : "ma napirenden"}>
               <CountUp value={stats.events} />
             </Tile>
           </div>
@@ -228,7 +240,7 @@ export function DayHero({
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-orange-50">
                 <Icon name="clock" className="h-6 w-6" />
               </span>{" "}
-              A napod
+              {ahead ? "Holnapi napod" : "A napod"}
             </h2>
             {training}
             {allDay.length > 0 && (
@@ -257,7 +269,7 @@ export function DayHero({
             {timed.length ? (
               <ol className="space-y-2">
                 {timed.map((a, i) => {
-                  const past = (a.endTime ?? a.time!) <= now;
+                  const past = !ahead && (a.endTime ?? a.time!) <= now;
                   const kid = kids.find((k) => k.id === a.kidIds[0]);
                   const body = detail(a);
                   const row = (

@@ -53,6 +53,9 @@ export default async function TodayPage() {
   const { kids, prefs, google, user } = ctx;
   const today = todayISO();
   const tomorrow = addDaysISO(today, 1);
+  // from 21:00 the top of the page is about tomorrow: that's what you plan for in the evening
+  const evening = toLocal().time >= "21:00";
+  const day = evening ? tomorrow : today;
   // on Friday–Sunday the next backpack that matters is Monday's
   const bagDay = weekdayISO(tomorrow) >= 6 ? addDaysISO(mondayOf(today), 7) : tomorrow;
 
@@ -72,7 +75,7 @@ export default async function TodayPage() {
     getForecast(),
     getTraining(),
   ]);
-  const events = todaysEvents(week, today);
+  const events = todaysEvents(week, day);
   const readCtx = { family, selfEmail };
   const digest = digestToday ?? digestLatest;
   // the next three weeks back / two weeks ahead – same rows, filtered here instead of another query
@@ -92,6 +95,7 @@ export default async function TodayPage() {
   }
 
   const dueToday = open.filter((i) => i.date === today && i.datePrecision === "exact");
+  const dueOnDay = evening ? open.filter((i) => i.date === day && i.datePrecision === "exact") : dueToday;
   const overdue = open.filter((i) => i.date && i.date < today && i.datePrecision === "exact" && i.type !== "event" && i.type !== "assessment");
   const bringTomorrow = open.filter(
     (i) => i.type === "task" && i.category === "bring" && i.date && (i.date === bagDay || (i.endDate && i.date <= bagDay && i.endDate >= bagDay)),
@@ -139,7 +143,7 @@ export default async function TodayPage() {
         event: e,
       };
     }),
-    ...dueToday.map((i) => ({
+    ...dueOnDay.map((i) => ({
       key: i.id,
       time: i.time,
       endTime: i.endTime,
@@ -180,10 +184,16 @@ export default async function TodayPage() {
 
   const firstName = user.name.split(" ").slice(-1)[0] || user.name;
   const headline =
-    digest?.date === today && digest.headline
+    !evening && digest?.date === today && digest.headline
       ? digest.headline
       : [
-          agenda.length ? `Ma ${agenda.length} dolog van napirenden` : "Ma nincs rögzített program",
+          evening
+            ? agenda.length
+              ? `Holnap ${agenda.length} dolog van napirenden${agenda.find((a) => a.time) ? `, az első ${agenda.find((a) => a.time)!.time}-kor` : ""}`
+              : "Holnapra nincs rögzített program"
+            : agenda.length
+              ? `Ma ${agenda.length} dolog van napirenden`
+              : "Ma nincs rögzített program",
           exams7 ? `${exams7} számonkérés a következő 7 napban` : null,
           unpaid.length ? `${unpaid.length} fizetendő tétel` : null,
         ]
@@ -206,6 +216,7 @@ export default async function TodayPage() {
 
       <DayHero
         today={today}
+        day={day}
         now={toLocal().time}
         greeting={`${huGreeting()}, ${firstName}!`}
         headline={headline}
@@ -221,7 +232,7 @@ export default async function TodayPage() {
         payLinks={payLinks}
         training={
           training.plan ? (
-            <TrainingToday plan={training.plan} activities={training.activities} done={training.done} today={today} nowHH={`${toLocal().time.slice(0, 2)}:00`} forecast={forecast} />
+            <TrainingToday plan={training.plan} activities={training.activities} done={training.done} today={day} nowHH={evening ? "00:00" : `${toLocal().time.slice(0, 2)}:00`} forecast={forecast} />
           ) : null
         }
       />

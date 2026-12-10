@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronLeft, ChevronRight, Droplets, Sunrise, Sunset, Wind, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Droplets, Sunrise, Sunset, Umbrella, Wind, X } from "lucide-react";
 import { Icon } from "@/components/icons/pastel";
 import { describeWeather, weatherIconName } from "@/lib/weather/codes";
 import { bestRunWindow } from "@/lib/weather/run-window";
+import { rainOutlook, type RainOutlook } from "@/lib/weather/rain";
 import type { Forecast, WeatherHour } from "@/lib/weather/types";
 import { huDate, huRelative, huWeekday } from "@/lib/time";
 import { cx } from "@/lib/ui";
@@ -32,14 +33,18 @@ export function WeatherBadge({ forecast, today, nowHH }: { forecast: Forecast; t
   const d = describeWeather(n.code);
   const day0 = forecast.days[0];
   const canOpen = forecast.days.length > 0;
+  // late in the evening the rest of today hardly matters: say what tomorrow brings
+  const evening = nowHH >= "21:00" && forecast.days.length > 1;
+  const rainDay = evening ? forecast.days[1] : day0;
+  const rain = rainDay ? rainOutlook(rainDay, evening || rainDay.date !== today ? undefined : nowHH) : null;
   return (
     <>
       <button
         type="button"
         disabled={!canOpen}
-        onClick={() => setOpen(0)}
+        onClick={() => setOpen(evening ? 1 : 0)}
         aria-haspopup="dialog"
-        aria-label={`Most ${deg(n.temp)}, ${d.label.toLowerCase()}. Koppints a heti előrejelzésért.`}
+        aria-label={`Most ${deg(n.temp)}, ${d.label.toLowerCase()}. ${rain ? `${evening ? "Holnap: " : ""}${rain.text} ` : ""}Koppints a heti előrejelzésért.`}
         className="group absolute left-2.5 top-2.5 flex touch-manipulation items-center gap-1.5 rounded-2xl bg-white/70 py-1 pl-1.5 pr-2 text-left shadow-[0_8px_24px_-12px_rgba(40,30,80,0.45)] ring-1 ring-white/80 backdrop-blur-md transition hover:bg-white/85 active:scale-95 sm:left-4 sm:top-4 sm:gap-2.5 sm:py-1.5 sm:pl-2 sm:pr-3"
       >
         <Icon name={weatherIconName(d.kind, n.isDay)} className="h-8 w-8 sm:h-12 sm:w-12" />
@@ -50,6 +55,13 @@ export function WeatherBadge({ forecast, today, nowHH }: { forecast: Forecast; t
           <span className="hidden text-[11px] font-medium text-stone-600 sm:block">
             {d.label} · érzésre {deg(n.feels)}
           </span>
+          {rain && (
+            <span className={cx("mt-0.5 flex items-center gap-1 text-[10px] font-semibold sm:text-[11px]", rain.level === "wet" ? "text-sky-700" : "text-stone-500")}>
+              <Umbrella className="h-3 w-3 shrink-0" />
+              {evening && "holnap: "}
+              {rain.short}
+            </span>
+          )}
           {day0 && (
             <span className="hidden text-[11px] tabular-nums text-stone-500 sm:block">
               ↑{deg(day0.max)} ↓{deg(day0.min)} · {forecast.place}
@@ -75,6 +87,13 @@ function WeatherSheet({ forecast, index, today, nowHH: now, onIndex, onClose }: 
   const w = describeWeather(d.code);
   const nowHH = d.date === today ? now : undefined;
   const run = bestRunWindow(d, 2, nowHH);
+  const rain = rainOutlook(d, nowHH);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // start the hour strip at the current hour
+    const el = strip.current?.querySelector<HTMLElement>("[data-now]");
+    if (el && strip.current) strip.current.scrollLeft = el.offsetLeft - 8;
+  }, [index]);
   const hours = d.hours;
   const lo = Math.min(...forecast.days.map((x) => x.min));
   const hi = Math.max(...forecast.days.map((x) => x.max));
@@ -107,8 +126,94 @@ function WeatherSheet({ forecast, index, today, nowHH: now, onIndex, onClose }: 
           </button>
         </div>
 
-        {/* day picker */}
-        <div className="-mx-1 mt-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Napok">
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <div>
+            <p className="font-display text-lg font-semibold text-stone-900">{dayName(d.date, today)}</p>
+            <p className="text-xs text-stone-500">{huDate(d.date, { long: true })}</p>
+          </div>
+          <div className="flex">
+            <button type="button" disabled={index === 0} onClick={() => onIndex(index - 1)} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white disabled:opacity-30" aria-label="Előző nap">
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <button type="button" disabled={index === forecast.days.length - 1} onClick={() => onIndex(index + 1)} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white disabled:opacity-30" aria-label="Következő nap">
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-1 flex items-center gap-4">
+          <Icon name={weatherIconName(w.kind)} className="float-a h-16 w-16 sm:h-20 sm:w-20" />
+          <div>
+            <p className="font-display text-5xl font-semibold tabular-nums text-stone-900">{deg(d.max)}</p>
+            <p className="text-sm text-stone-600">
+              {w.label} · éjjel {deg(d.min)}
+            </p>
+          </div>
+        </div>
+
+        <RainCallout rain={rain} />
+        {nowHH && <DayProgress nowHH={nowHH} sunrise={d.sunrise} sunset={d.sunset} />}
+
+        {hours.length > 0 && (
+          <>
+            <h3 className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-stone-400">Óránként</h3>
+            <div ref={strip} className="relative -mx-1 mt-1.5 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {hours.map((h) => {
+                const hw = describeWeather(h.code);
+                const isNow = h.time === nowHH;
+                const past = Boolean(nowHH) && h.time < nowHH!;
+                const wet = h.precipProb >= 40 || h.precip >= 0.2;
+                return (
+                  <div
+                    key={h.time}
+                    data-now={isNow ? "" : undefined}
+                    className={cx(
+                      "flex w-14 shrink-0 flex-col items-center gap-0.5 rounded-xl py-1.5",
+                      isNow ? "bg-stone-900 text-white shadow-md" : wet ? "bg-sky-50 ring-1 ring-sky-100" : "bg-white/60",
+                      past && "opacity-40",
+                    )}
+                  >
+                    <span className={cx("text-[10px] font-bold", isNow ? "text-white" : "text-stone-500")}>{isNow ? "most" : h.time}</span>
+                    <Icon name={weatherIconName(hw.kind, h.isDay)} className="h-6 w-6" />
+                    <span className={cx("text-xs font-semibold tabular-nums", isNow ? "text-white" : "text-stone-800")}>{deg(h.temp)}</span>
+                    <span className={cx("inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-nums", isNow ? "text-sky-200" : wet ? "text-sky-700" : "text-stone-400")}>
+                      <Droplets className="h-2.5 w-2.5" />
+                      {h.precipProb}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <h3 className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-stone-400">Eső esélye</h3>
+            <RainChart hours={hours} nowHH={nowHH} />
+            <h3 className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-stone-400">Hőmérséklet</h3>
+            <TempChart hours={hours} nowHH={nowHH} />
+          </>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat icon={<Droplets className="h-4 w-4 text-sky-600" />} label="Csapadék" value={`${d.precipProb}%`} sub={d.precipSum ? `${d.precipSum.toFixed(1)} mm` : "nincs"} />
+          <Stat icon={<Wind className="h-4 w-4 text-teal-600" />} label="Szél" value={`${round(d.windMax)}`} sub="km/h max" />
+          <Stat icon={<Sunrise className="h-4 w-4 text-amber-600" />} label="Napkelte" value={d.sunrise || "–"} sub={`UV ${round(d.uv)}`} />
+          <Stat icon={<Sunset className="h-4 w-4 text-rose-500" />} label="Napnyugta" value={d.sunset || "–"} sub="" />
+        </div>
+
+        {run && (
+          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-orange-50/80 px-3 py-2.5 ring-1 ring-white">
+            <Icon name="runner" className="h-8 w-8 shrink-0" />
+            <p className="text-sm text-stone-700">
+              <span className="font-semibold">Futáshoz a legjobb: {run.from}–{run.to}</span>
+              <span className="text-stone-500">
+                {" "}
+                · {run.temp}° · eső {run.precipProb}% · szél {run.wind} km/h
+              </span>
+            </p>
+          </div>
+        )}
+
+        {/* the coming days, below the chosen day's hours */}
+        <h3 className="mt-6 mb-1.5 text-xs font-bold uppercase tracking-[0.14em] text-stone-400">Következő napok</h3>
+        <div className="-mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Napok">
           {forecast.days.map((x, i) => {
             const xw = describeWeather(x.code);
             const on = i === index;
@@ -141,73 +246,6 @@ function WeatherSheet({ forecast, index, today, nowHH: now, onIndex, onClose }: 
           })}
         </div>
 
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <div>
-            <p className="font-display text-lg font-semibold text-stone-900">{dayName(d.date, today)}</p>
-            <p className="text-xs text-stone-500">{huDate(d.date, { long: true })}</p>
-          </div>
-          <div className="flex">
-            <button type="button" disabled={index === 0} onClick={() => onIndex(index - 1)} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white disabled:opacity-30" aria-label="Előző nap">
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <button type="button" disabled={index === forecast.days.length - 1} onClick={() => onIndex(index + 1)} className="grid h-10 w-10 place-items-center rounded-full text-stone-500 hover:bg-white disabled:opacity-30" aria-label="Következő nap">
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-1 flex items-center gap-4">
-          <Icon name={weatherIconName(w.kind)} className="float-a h-16 w-16 sm:h-20 sm:w-20" />
-          <div>
-            <p className="font-display text-5xl font-semibold tabular-nums text-stone-900">{deg(d.max)}</p>
-            <p className="text-sm text-stone-600">
-              {w.label} · éjjel {deg(d.min)}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat icon={<Droplets className="h-4 w-4 text-sky-600" />} label="Csapadék" value={`${d.precipProb}%`} sub={d.precipSum ? `${d.precipSum.toFixed(1)} mm` : "nincs"} />
-          <Stat icon={<Wind className="h-4 w-4 text-teal-600" />} label="Szél" value={`${round(d.windMax)}`} sub="km/h max" />
-          <Stat icon={<Sunrise className="h-4 w-4 text-amber-600" />} label="Napkelte" value={d.sunrise || "–"} sub={`UV ${round(d.uv)}`} />
-          <Stat icon={<Sunset className="h-4 w-4 text-rose-500" />} label="Napnyugta" value={d.sunset || "–"} sub="" />
-        </div>
-
-        {run && (
-          <div className="mt-3 flex items-center gap-3 rounded-2xl bg-orange-50/80 px-3 py-2.5 ring-1 ring-white">
-            <Icon name="runner" className="h-8 w-8 shrink-0" />
-            <p className="text-sm text-stone-700">
-              <span className="font-semibold">Futáshoz a legjobb: {run.from}–{run.to}</span>
-              <span className="text-stone-500">
-                {" "}
-                · {run.temp}° · eső {run.precipProb}% · szél {run.wind} km/h
-              </span>
-            </p>
-          </div>
-        )}
-
-        {hours.length > 0 && (
-          <>
-            <h3 className="mt-5 text-xs font-bold uppercase tracking-[0.14em] text-stone-400">Hőmérséklet óránként</h3>
-            <TempChart hours={hours} nowHH={nowHH} />
-            <h3 className="mt-4 text-xs font-bold uppercase tracking-[0.14em] text-stone-400">Eső esélye</h3>
-            <RainChart hours={hours} />
-            <div className="-mx-1 mt-4 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {hours
-                .filter((h) => Number(h.time.slice(0, 2)) % 2 === 0)
-                .map((h) => {
-                  const hw = describeWeather(h.code);
-                  return (
-                    <div key={h.time} className={cx("flex w-14 shrink-0 flex-col items-center gap-0.5 rounded-xl py-1.5", h.time === nowHH ? "bg-white ring-1 ring-accent/30" : "bg-white/50")}>
-                      <span className="text-[10px] font-semibold text-stone-500">{h.time}</span>
-                      <Icon name={weatherIconName(hw.kind, h.isDay)} className="h-6 w-6" />
-                      <span className="text-xs font-semibold tabular-nums text-stone-800">{deg(h.temp)}</span>
-                    </div>
-                  );
-                })}
-            </div>
-          </>
-        )}
         <p className="mt-4 text-center text-[10px] text-stone-400">
           Forrás: Open-Meteo · {forecast.place}
           {forecast.demo && " · mintaadat"}
@@ -268,7 +306,15 @@ function TempChart({ hours, nowHH }: { hours: WeatherHour[]; nowHH?: string }) {
         <line x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} stroke="#e7e5e4" strokeWidth="1" />
         <path d={area} fill="#f47230" opacity="0.1" />
         <path d={line} fill="none" stroke="#f47230" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        {iNow >= 0 && <line x1={x(iNow)} x2={x(iNow)} y1={PAD.t - 6} y2={H - PAD.b} stroke="#c2553d" strokeWidth="1" opacity="0.5" />}
+        {iNow >= 0 && (
+          <g>
+            <rect x={PAD.l} y={PAD.t - 6} width={Math.max(0, x(iNow) - PAD.l)} height={H - PAD.b - PAD.t + 6} fill="#f5f5f4" opacity="0.7" />
+            <line x1={x(iNow)} x2={x(iNow)} y1={PAD.t - 6} y2={H - PAD.b} stroke="#c2553d" strokeWidth="1.5" />
+            <text x={x(iNow)} y={PAD.t - 9} fontSize="10" fontWeight="700" fill="#c2553d" textAnchor="middle">
+              most
+            </text>
+          </g>
+        )}
         {[iMax, iMin].map((i, k) => (
           <g key={k}>
             <circle cx={x(i)} cy={y(temps[i])} r="4" fill="#f47230" stroke="white" strokeWidth="2" />
@@ -302,11 +348,12 @@ function TempChart({ hours, nowHH }: { hours: WeatherHour[]; nowHH?: string }) {
 }
 
 /** Rain probability per hour – its own chart (never a second axis on the temperature chart). */
-function RainChart({ hours }: { hours: WeatherHour[] }) {
+function RainChart({ hours, nowHH }: { hours: WeatherHour[]; nowHH?: string }) {
   const h = 64;
   const bw = Math.min(14, (W - 16) / hours.length - 2);
   const step = (W - 16) / hours.length;
   const iMax = hours.reduce((m, x, i) => (x.precipProb > hours[m].precipProb ? i : m), 0);
+  const iNow = nowHH ? hours.findIndex((x) => x.time === nowHH) : -1;
   return (
     <svg viewBox={`0 0 ${W} ${h + 14}`} className="mt-1 h-auto w-full" role="img" aria-label={`Eső esélye legfeljebb ${hours[iMax]?.precipProb ?? 0}%`}>
       <line x1="8" x2={W - 8} y1={h} y2={h} stroke="#e7e5e4" strokeWidth="1" />
@@ -316,16 +363,82 @@ function RainChart({ hours }: { hours: WeatherHour[] }) {
         return (
           <g key={x.time}>
             <title>{`${x.time}: ${x.precipProb}%`}</title>
-            {bh > 0 && <path d={`M${bx} ${h} V${h - bh + 3} q0 -3 3 -3 h${bw - 6} q3 0 3 3 V${h} Z`} fill="#257de0" opacity={0.85} />}
+            {bh > 0 && <path d={`M${bx} ${h} V${h - bh + 3} q0 -3 3 -3 h${bw - 6} q3 0 3 3 V${h} Z`} fill="#257de0" opacity={iNow >= 0 && i < iNow ? 0.25 : 0.85} />}
             <rect x={8 + i * step} y="0" width={step} height={h} fill="transparent" />
           </g>
         );
       })}
+      {/* 40% line: above it, plan for rain */}
+      <line x1="8" x2={W - 8} y1={h - 0.4 * (h - 14)} y2={h - 0.4 * (h - 14)} stroke="#93c5fd" strokeWidth="1" strokeDasharray="3 4" />
+      {[0, 6, 12, 18].map((t) => {
+        const i = hours.findIndex((x) => Number(x.time.slice(0, 2)) === t);
+        return i < 0 ? null : (
+          <text key={t} x={8 + i * step + step / 2} y={h + 12} fontSize="10" fill="#a8a29e" textAnchor="middle">
+            {String(t).padStart(2, "0")}h
+          </text>
+        );
+      })}
+      {iNow >= 0 && (
+        <g>
+          <line x1={8 + iNow * step + step / 2} x2={8 + iNow * step + step / 2} y1="10" y2={h} stroke="#c2553d" strokeWidth="1.5" />
+          <text x={8 + iNow * step + step / 2} y="8" fontSize="10" fontWeight="700" fill="#c2553d" textAnchor="middle">
+            most
+          </text>
+        </g>
+      )}
       {hours[iMax]?.precipProb > 0 && (
         <text x={8 + iMax * step + step / 2} y={h - (hours[iMax].precipProb / 100) * (h - 14) - 4} textAnchor="middle" fontSize="11" fontWeight="600" fill="#44403c">
           {hours[iMax].precipProb}%
         </text>
       )}
     </svg>
+  );
+}
+
+/** The day's rain in one sentence, coloured by how much it matters. */
+function RainCallout({ rain }: { rain: RainOutlook }) {
+  const tone = rain.level === "wet" ? "bg-sky-100/90 text-sky-900 ring-sky-200" : rain.level === "maybe" ? "bg-sky-50/80 text-sky-800 ring-white" : "bg-emerald-50/80 text-emerald-800 ring-white";
+  return (
+    <div className={cx("mt-3 flex items-start gap-2.5 rounded-2xl px-3 py-2.5 ring-1", tone)}>
+      <Umbrella className="mt-0.5 h-5 w-5 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{rain.text}</p>
+        {rain.level === "wet" && <p className="text-xs opacity-80">{rain.windows.length > 1 || rain.text.includes("egész") ? "Esernyő legyen kéznél." : "Ekkor legyen esernyő kéznél."}</p>}
+      </div>
+    </div>
+  );
+}
+
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/** Where we are in today: a bar from midnight to midnight with daylight and a "now" marker. */
+function DayProgress({ nowHH, sunrise, sunset }: { nowHH: string; sunrise: string; sunset: string }) {
+  const now = mins(nowHH);
+  const rise = sunrise ? mins(sunrise) : null;
+  const set = sunset ? mins(sunset) : null;
+  const pct = (m: number) => `${(m / 1440) * 100}%`;
+  const left =
+    rise != null && set != null
+      ? now < rise
+        ? `napkeltéig ${Math.round((rise - now) / 60)} óra`
+        : now < set
+          ? `még kb. ${Math.max(0, Math.round((set - now) / 60))} óra világosság`
+          : "már sötét van"
+      : null;
+  return (
+    <div className="mt-3">
+      <div className="flex items-center justify-between text-[11px] font-medium text-stone-500">
+        <span>
+          Most <b className="tabular-nums text-stone-800">{nowHH.slice(0, 2)} óra</b>
+          {left && ` · ${left}`}
+        </span>
+        <span className="tabular-nums">{Math.round((now / 1440) * 100)}% a napból</span>
+      </div>
+      <div className="relative mt-1 h-2.5 rounded-full bg-indigo-100/80">
+        {rise != null && set != null && <span className="absolute inset-y-0 rounded-full bg-amber-200" style={{ left: pct(rise), width: pct(set - rise) }} />}
+        <span className="absolute inset-y-0 left-0 rounded-l-full bg-stone-900/15" style={{ width: pct(now) }} />
+        <span className="absolute -top-1 h-4.5 w-1 -translate-x-1/2 rounded-full bg-rose-600 ring-2 ring-white" style={{ left: pct(now) }} />
+      </div>
+    </div>
   );
 }
