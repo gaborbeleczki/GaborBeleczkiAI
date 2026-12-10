@@ -12,15 +12,15 @@ describe("rainOutlook", () => {
   it("names the rainy hours", () => {
     const r = rainOutlook(day(hours([[14, 18]])));
     expect(r.level).toBe("wet");
-    expect(r.text).toBe("Eső várható 14–18 óra között (70%, kb. 2,0 mm).");
+    expect(r.text).toBe("Eső 14–18 óra · 70%");
     expect(r.short).toBe("eső 14–18h · 70%");
   });
   it("only counts the hours still ahead today", () => {
-    expect(rainOutlook(day(hours([[6, 9]])), "12:00")).toMatchObject({ level: "dry", text: "Mára már nem várható eső." });
-    expect(rainOutlook(day(hours([[6, 9], [19, 21]])), "12:00").text).toMatch(/^Eső várható 19–21 óra között/);
+    expect(rainOutlook(day(hours([[6, 9]])), "12:00")).toMatchObject({ level: "dry", text: "Nem lesz eső" });
+    expect(rainOutlook(day(hours([[6, 9], [19, 21]])), "12:00").text).toBe("Eső 19–21 óra · 70%");
   });
   it("says when it's only a small chance, and spots snow", () => {
     expect(rainOutlook(day(hours([], 25))).level).toBe("maybe");
-    expect(rainOutlook(day(hours([[0, 24]]), 71)).text).toMatch(/^Havazás várható egész nap/);
+    expect(rainOutlook(day(hours([[0, 24]]), 71)).text).toBe("Havazás egész nap · 70%");
   });
 });

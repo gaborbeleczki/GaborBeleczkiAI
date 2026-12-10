@@ -11,7 +11,7 @@ import { calendarsToRead, listEvents } from "../google/calendar";
 import type { ParsedEmail } from "../google/mime";
 import { applyDrafts, completeItems, getItems, listItems, openItemsBrief } from "../items/repo";
 import { getFamily, getPrefs, kvDelete, kvGet, kvSet } from "../kv";
-import { addDaysISO, daysAgo, formatHuf, localToDate, todayISO, toLocal } from "../time";
+import { addDaysISO, daysAgo, formatHuf, huWeekday, localToDate, todayISO, toLocal } from "../time";
 import { classifyEmail, type Classification } from "./classify";
 import { loadBusy, syncItemCalendar, type CalendarContext } from "./calendar-sync";
 import { getAppUrlSafe } from "./app-url";
@@ -469,7 +469,9 @@ export async function runDigest(opts: { trigger: string; date?: string }): Promi
       .orderBy(desc(schema.emails.receivedAt))
       .limit(60);
 
+    const tomorrowDate = addDaysISO(date, 1);
     let agenda = "(naptár nincs összekapcsolva)";
+    let agendaTomorrow = "(naptár nincs összekapcsolva)";
     let agendaCount = 0;
     if (conn.hasCalendar) {
       try {
@@ -481,20 +483,25 @@ export async function runDigest(opts: { trigger: string; date?: string }): Promi
           )
         ).flat();
         agendaCount = evs.filter((e) => (e.start.dateTime ? toLocal(new Date(e.start.dateTime)).date : e.start.date) === date).length;
-        agenda =
-          evs
-            .map((e) => `- ${e.start.dateTime ? toLocal(new Date(e.start.dateTime)).date + " " + toLocal(new Date(e.start.dateTime)).time : e.start.date + " (egész nap)"} ${e.summary ?? ""}`)
-            .sort()
-            .join("\n") || "(nincs esemény)";
+        const dayOf = (e: (typeof evs)[number]) => (e.start.dateTime ? toLocal(new Date(e.start.dateTime)).date : e.start.date);
+        const line = (e: (typeof evs)[number]) => `- ${e.start.dateTime ? toLocal(new Date(e.start.dateTime)).time : "egész nap"} ${e.summary ?? ""}`;
+        agenda = evs.filter((e) => dayOf(e) === date).map(line).sort().join("\n") || "(nincs esemény)";
+        agendaTomorrow = evs.filter((e) => dayOf(e) === tomorrowDate).map(line).sort().join("\n") || "(nincs esemény)";
       } catch {
         /* ignore */
       }
     }
 
-    const input = `Ma: ${date}.
+    const input = `Ma: ${date} (${huWeekday(date)}). Holnap: ${tomorrowDate} (${huWeekday(tomorrowDate)}).
 
-## Naptár (ma és holnap)
+## MAI naptár (${date})
 ${agenda}
+
+## MAI dátumú nyitott tételek (${date})
+${upcoming.filter((i) => i.date === date || (i.date && i.date < date && i.endDate && i.endDate >= date)).map((i) => itemLine(i, family)).join("\n") || "(nincs)"}
+
+## HOLNAPI naptár (${tomorrowDate}) – ezek NEM mai események
+${agendaTomorrow}
 
 ## Lejárt / elmaradt
 ${overdue.map((i) => itemLine(i, family)).join("\n") || "(nincs)"}

@@ -5,7 +5,7 @@ export type RainWindow = { from: string; to: string; maxProb: number; mm: number
 export type RainOutlook = {
   /** dry: nothing to plan for; maybe: a small chance; wet: take an umbrella */
   level: "dry" | "maybe" | "wet";
-  /** One plain Hungarian sentence, e.g. "Eső várható 14–18 óra között (70%, kb. 3 mm)." */
+  /** A few plain words, e.g. "Eső 14–18 óra · 70%" or "Nem lesz eső". */
   text: string;
   /** Short form for small spaces, e.g. "eső 14–18h · 70%" */
   short: string;
@@ -49,30 +49,18 @@ export function rainOutlook(day: WeatherDay, nowHH?: string): RainOutlook {
   const maxProb = Math.max(...ahead.map((h) => h.precipProb));
 
   if (!windows.length) {
-    if (maxProb >= 20) {
-      return { level: "maybe", text: `Kicsi az esély esőre (legfeljebb ${maxProb}%).`, short: `eső max ${maxProb}%`, windows, snow };
-    }
-    const rainedBefore = Boolean(nowHH) && day.hours.some((h) => h.time < nowHH! && (h.precipProb >= WET_PROB || h.precip >= WET_MM));
-    return { level: "dry", text: rainedBefore ? "Mára már nem várható eső." : nowHH ? "Ma nem várható eső." : "Nem várható eső.", short: "nem lesz eső", windows, snow };
+    if (maxProb >= 20) return { level: "maybe", text: `Kis esély esőre · ${maxProb}%`, short: `eső max ${maxProb}%`, windows, snow };
+    return { level: "dry", text: snow ? "Nem lesz havazás" : "Nem lesz eső", short: "nem lesz eső", windows, snow };
   }
 
   const span = (w: RainWindow) => `${w.from.slice(0, 2)}–${w.to === "24:00" ? "24" : w.to.slice(0, 2)}`;
   const top = Math.max(...windows.map((w) => w.maxProb));
-  const mm = windows.reduce((s, w) => s + w.mm, 0);
   const allDay = windows.length === 1 && windows[0].from === ahead[0].time && windows[0].to === `${hh(Number(ahead[ahead.length - 1].time.slice(0, 2)) + 1)}:00`;
-  const when = allDay
-    ? nowHH
-      ? "mostantól egész nap"
-      : "egész nap"
-    : windows.length > 3
-      ? "többször is a nap folyamán"
-      : `${windows.map(span).join(" és ")} óra között`;
-  const amount = mm >= 0.5 ? `, kb. ${mm >= 10 ? Math.round(mm) : mm.toFixed(1).replace(".", ",")} mm` : "";
-  const shortWhen = allDay ? "egész nap" : windows.length > 3 ? "többször" : windows.slice(0, 2).map(span).join(", ") + "h";
+  const when = allDay ? "egész nap" : windows.length > 2 ? "többször" : `${windows.map(span).join(", ")} óra`;
   return {
     level: "wet",
-    text: `${noun} várható ${when} (${top}%${amount}).`,
-    short: `${noun.toLowerCase()} ${shortWhen} · ${top}%`,
+    text: `${noun} ${when} · ${top}%`,
+    short: `${noun.toLowerCase()} ${allDay ? "egész nap" : windows.length > 2 ? "többször" : windows.map(span).join(", ") + "h"} · ${top}%`,
     windows,
     snow,
   };

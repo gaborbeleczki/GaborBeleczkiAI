@@ -152,7 +152,7 @@ function WeatherSheet({ forecast, index, today, nowHH: now, onIndex, onClose }: 
         </div>
 
         <RainCallout rain={rain} />
-        {nowHH && <DayProgress nowHH={nowHH} sunrise={d.sunrise} sunset={d.sunset} />}
+        <DayProgress nowHH={nowHH} sunrise={d.sunrise} sunset={d.sunset} />
 
         {hours.length > 0 && (
           <>
@@ -191,11 +191,10 @@ function WeatherSheet({ forecast, index, today, nowHH: now, onIndex, onClose }: 
           </>
         )}
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-3 gap-2">
           <Stat icon={<Droplets className="h-4 w-4 text-sky-600" />} label="Csapadék" value={`${d.precipProb}%`} sub={d.precipSum ? `${d.precipSum.toFixed(1)} mm` : "nincs"} />
           <Stat icon={<Wind className="h-4 w-4 text-teal-600" />} label="Szél" value={`${round(d.windMax)}`} sub="km/h max" />
-          <Stat icon={<Sunrise className="h-4 w-4 text-amber-600" />} label="Napkelte" value={d.sunrise || "–"} sub={`UV ${round(d.uv)}`} />
-          <Stat icon={<Sunset className="h-4 w-4 text-rose-500" />} label="Napnyugta" value={d.sunset || "–"} sub="" />
+          <Stat icon={<Sunrise className="h-4 w-4 text-amber-600" />} label="UV" value={`${round(d.uv)}`} sub={d.uv >= 6 ? "erős" : d.uv >= 3 ? "közepes" : "gyenge"} />
         </div>
 
         {run && (
@@ -395,49 +394,51 @@ function RainChart({ hours, nowHH }: { hours: WeatherHour[]; nowHH?: string }) {
   );
 }
 
-/** The day's rain in one sentence, coloured by how much it matters. */
+/** The day's rain in a few words, coloured by how much it matters. */
 function RainCallout({ rain }: { rain: RainOutlook }) {
   const tone = rain.level === "wet" ? "bg-sky-100/90 text-sky-900 ring-sky-200" : rain.level === "maybe" ? "bg-sky-50/80 text-sky-800 ring-white" : "bg-emerald-50/80 text-emerald-800 ring-white";
   return (
-    <div className={cx("mt-3 flex items-start gap-2.5 rounded-2xl px-3 py-2.5 ring-1", tone)}>
-      <Umbrella className="mt-0.5 h-5 w-5 shrink-0" />
-      <div className="min-w-0">
-        <p className="text-sm font-semibold">{rain.text}</p>
-        {rain.level === "wet" && <p className="text-xs opacity-80">{rain.windows.length > 1 || rain.text.includes("egész") ? "Esernyő legyen kéznél." : "Ekkor legyen esernyő kéznél."}</p>}
-      </div>
+    <div className={cx("mt-3 flex items-center gap-2.5 rounded-2xl px-3 py-2.5 ring-1", tone)}>
+      <Umbrella className="h-5 w-5 shrink-0" />
+      <p className="text-base font-semibold tabular-nums">{rain.text}</p>
     </div>
   );
 }
 
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
-/** Where we are in today: a bar from midnight to midnight with daylight and a "now" marker. */
-function DayProgress({ nowHH, sunrise, sunset }: { nowHH: string; sunrise: string; sunset: string }) {
-  const now = mins(nowHH);
-  const rise = sunrise ? mins(sunrise) : null;
-  const set = sunset ? mins(sunset) : null;
+/** The day as a bar: night, daylight between sunrise and sunset, and (today) a "now" marker. */
+function DayProgress({ nowHH, sunrise, sunset }: { nowHH?: string; sunrise: string; sunset: string }) {
+  if (!sunrise || !sunset) return null;
+  const rise = mins(sunrise);
+  const set = mins(sunset);
+  const now = nowHH ? mins(nowHH) : null;
   const pct = (m: number) => `${(m / 1440) * 100}%`;
-  const left =
-    rise != null && set != null
-      ? now < rise
-        ? `napkeltéig ${Math.round((rise - now) / 60)} óra`
-        : now < set
-          ? `még kb. ${Math.max(0, Math.round((set - now) / 60))} óra világosság`
-          : "már sötét van"
-      : null;
   return (
-    <div className="mt-3">
-      <div className="flex items-center justify-between text-[11px] font-medium text-stone-500">
-        <span>
-          Most <b className="tabular-nums text-stone-800">{nowHH.slice(0, 2)} óra</b>
-          {left && ` · ${left}`}
-        </span>
-        <span className="tabular-nums">{Math.round((now / 1440) * 100)}% a napból</span>
+    <div className="mt-4 px-1" role="img" aria-label={`Napkelte ${sunrise}, napnyugta ${sunset}${nowHH ? `, most ${nowHH}` : ""}`}>
+      <div className="relative h-3 rounded-full bg-indigo-200/70">
+        <span className="absolute inset-y-0 rounded-full bg-gradient-to-r from-amber-200 via-amber-300 to-orange-200" style={{ left: pct(rise), width: pct(set - rise) }} />
+        {now != null && <span className="absolute inset-y-0 left-0 rounded-l-full bg-stone-900/20" style={{ width: pct(now) }} />}
+        {now != null && (
+          <span className="absolute -top-1.5 -translate-x-1/2" style={{ left: pct(now) }}>
+            <span className="block h-6 w-1.5 rounded-full bg-rose-600 ring-2 ring-white" />
+          </span>
+        )}
       </div>
-      <div className="relative mt-1 h-2.5 rounded-full bg-indigo-100/80">
-        {rise != null && set != null && <span className="absolute inset-y-0 rounded-full bg-amber-200" style={{ left: pct(rise), width: pct(set - rise) }} />}
-        <span className="absolute inset-y-0 left-0 rounded-l-full bg-stone-900/15" style={{ width: pct(now) }} />
-        <span className="absolute -top-1 h-4.5 w-1 -translate-x-1/2 rounded-full bg-rose-600 ring-2 ring-white" style={{ left: pct(now) }} />
+      <div className="relative mt-1.5 h-5 text-[11px] font-semibold tabular-nums text-stone-600">
+        <span className="absolute flex -translate-x-1/2 items-center gap-0.5" style={{ left: pct(rise) }}>
+          <Sunrise className="h-3.5 w-3.5 text-amber-600" />
+          {sunrise}
+        </span>
+        <span className="absolute flex -translate-x-1/2 items-center gap-0.5" style={{ left: pct(set) }}>
+          <Sunset className="h-3.5 w-3.5 text-rose-500" />
+          {sunset}
+        </span>
+        {now != null && (now < rise - 120 || now > set + 120 || (now > rise + 120 && now < set - 120)) && (
+          <span className="absolute -translate-x-1/2 font-bold text-rose-600" style={{ left: pct(now) }}>
+            most
+          </span>
+        )}
       </div>
     </div>
   );

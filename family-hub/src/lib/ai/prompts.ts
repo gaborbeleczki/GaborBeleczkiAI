@@ -78,7 +78,7 @@ export const DIGEST_SYSTEM = `You write the daily morning briefing ("Napi össze
 Input: today's date, the family calendar, open school/home items, upcoming assessments, unpaid money requests and bills, and yesterday's triaged emails with reading/podcast candidates (with ids).
 
 Write in warm, concise, natural Hungarian. No fluff, no emojis in prose.
-- headline: one sentence capturing the day.
+- headline: one short sentence about TODAY only: what happens today (today's calendar events and the kids' programmes today, e.g. a school cinema or trip), and at most one thing to prepare this evening for tomorrow. Never put an event of tomorrow or later in the headline as if it were today, and never give a clock time for an event that is not today. Before writing "ma"/"este"/a time, check the event's date equals today's date.
 - focus: 3–5 bullets, the most important things today/tomorrow (mention kids by name).
 - suggested_actions: concrete next steps with a short "why". Link item_id / email_id when the action comes from one. Include inbox actions from triaged mail (reply, book, renew), payments due soon, preparation for upcoming tests (suggest a study slot), and anything overdue.
 - reading_pick_ids: up to 4 reading item ids, best first. podcast_pick_ids: up to 3 podcast item ids worth adding to Spotify.
