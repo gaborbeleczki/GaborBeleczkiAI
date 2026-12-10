@@ -1,40 +1,156 @@
 import { xgModel, xgShots, type XgShot } from '../../../content/xg-shots.ts';
 
-// "Beat the xG model": a small game from Matchday Lab, on the side-quest wall. Six chances from
-// the 2022 World Cup final, drawn from the freeze frame; the visitor guesses the chance of a goal,
-// then sees what the lab's model and StatsBomb said, and what happened. Scored like a forecaster
-// (Brier: the squared miss, lower is better), the visitor against the model.
+// Matchday Lab on the side-quest wall: six chances from the 2022 World Cup final, everyone where
+// StatsBomb's freeze frame put them. The visitor has the ball: shoot (and pick a corner) or pass
+// to a team-mate, and a pocket expected-goals model prices every option before the kick. The ball
+// then flies, the keeper dives, and the result is drawn from that chance. At full time: the goals,
+// the expected goals, and how good the decisions were against the best option on the pitch.
 
-const PAL = { stands: '#06110b', turf: '#0d3b24', turf2: '#0f4329', chalk: 'rgba(238,244,234,0.86)', blue: '#2f9ae8', coral: '#f2602f', lime: '#c8ff2e' };
+const PAL = { stands: '#06110b', turf: '#0d3b24', turf2: '#0f4329', chalk: 'rgba(238,244,234,0.86)', blue: '#2f9ae8', coral: '#f2602f', lime: '#c8ff2e', ink: '#eef4ea' };
 const PW = 720;
 const PH = 322;
 const K = 8.4; // pixels per yard
 const OX = (PW - 80 * K) / 2;
 const OY = 40;
-/** StatsBomb pitch (120 x 80 yd, attacking to x = 120) to the canvas, the goal at the top */
+/** StatsBomb pitch (120 x 80 yd, attacking towards x = 120) to the canvas, the goal at the top */
 const P = (x: number, y: number): [number, number] => [OX + y * K, OY + (120 - x) * K];
+/** and back */
+const Q = (px: number, py: number): [number, number] => [120 - (py - OY) / K, (px - OX) / K];
 
-const OUTCOME: Record<string, string> = { Goal: 'Goal', Saved: 'Saved', Blocked: 'Blocked', 'Off T': 'Off target' };
-const pct = (p: number) => `${Math.round(p * 100)}%`;
-const brier = (p: number, goal: boolean) => (p - (goal ? 1 : 0)) ** 2;
+type Player = [number, number, number, number];
+type Option = { kind: 'shot'; aim: number; p: number; label: string } | { kind: 'pass'; to: Player; pass: number; shot: number; aim: number; p: number; label: string };
+type Result = 'Goal' | 'Saved' | 'Blocked' | 'Wide' | 'Intercepted';
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const sig = (z: number) => 1 / (1 + Math.exp(-z));
+const f2 = (p: number) => p.toFixed(2);
+const REAL: Record<string, string> = { Goal: 'went in', Saved: 'was saved', Blocked: 'was blocked', 'Off T': 'went off target' };
+
+/** Is (px, py) inside the triangle a-b-c? */
+function inTri(px: number, py: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean {
+  const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+  const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+  const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0;
+  const pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
+
+/** A pocket xG model: distance, the angle the posts make, bodies in the cone, the keeper's place.
+ *  Hand-fitted to sensible anchors; the lab's full model (gradient boosting on the freeze frame) is
+ *  what the reveal quotes for the real shot. */
+export function pocketXg(x: number, y: number, opps: Player[], head = false): { p: number; blockers: number } {
+  const dist = Math.hypot(120 - x, 40 - y);
+  const ang = Math.abs(Math.atan2(44 - y, 120 - x) - Math.atan2(36 - y, 120 - x));
+  let blockers = 0;
+  let keeperIn = false;
+  for (const [ox, oy, , gk] of opps) {
+    if (!inTri(ox, oy, x, y, 120, 35.6, 120, 44.4)) continue;
+    if (gk) keeperIn = true;
+    else blockers++;
+  }
+  const z = -0.2 - 0.1255 * dist + 0.5 * ang - 0.75 * Math.min(blockers, 3) + (keeperIn ? 0 : 1.1) - (head ? 0.9 : 0);
+  return { p: clamp(sig(z), 0.005, 0.9), blockers };
+}
+
+/** Where the keeper covers on the goal line, seen from the ball. */
+function keeperLine(x: number, y: number, opps: Player[]): number {
+  const k = opps.find((o) => o[3]);
+  if (!k || k[0] <= x) return 40;
+  const t = (120 - x) / (k[0] - x);
+  return clamp(y + t * (k[1] - y), 34, 46);
+}
+
+/** The chance of a goal for a shot from (x, y) aimed at aimY on the goal line. */
+function shotP(x: number, y: number, aimY: number, opps: Player[]): number {
+  const base = pocketXg(x, y, opps).p;
+  const gap = Math.abs(aimY - keeperLine(x, y, opps));
+  let f = 0.72 + 0.13 * Math.min(gap, 4.5);
+  if (Math.abs(aimY - 40) > 3.2) f *= 0.8; // tight to a post: more go wide
+  return clamp(base * f, 0.005, 0.92);
+}
+
+function bestAim(x: number, y: number, opps: Player[]): { aim: number; p: number } {
+  let best = { aim: 40, p: 0 };
+  for (let a = 36.4; a <= 43.61; a += 0.2) {
+    const p = shotP(x, y, a, opps);
+    if (p > best.p) best = { aim: a, p };
+  }
+  return best;
+}
+
+/** The chance a pass arrives: shorter is safer, a defender near its line is a risk. */
+function passP(fx: number, fy: number, tx: number, ty: number, opps: Player[]): number {
+  const len = Math.hypot(tx - fx, ty - fy);
+  let inter = 0;
+  for (const [ox, oy, , gk] of opps) {
+    const t = ((ox - fx) * (tx - fx) + (oy - fy) * (ty - fy)) / (len * len || 1);
+    if (t < 0.08 || t > 0.96) continue;
+    const d = Math.hypot(ox - (fx + t * (tx - fx)), oy - (fy + t * (ty - fy)));
+    if (d < (gk ? 1.4 : 1.9)) inter++;
+  }
+  const pressed = opps.some(([ox, oy, , gk]) => !gk && Math.hypot(ox - tx, oy - ty) < 2.2);
+  return clamp(sig(3.0 - 0.06 * len - 1.5 * inter - (pressed ? 0.6 : 0)), 0.03, 0.97);
+}
+
+function where(x: number, y: number): string {
+  const depth = x >= 114 ? 'in the six-yard box' : x >= 102 ? 'in the box' : 'outside the box';
+  const side = y < 30 ? 'on the left' : y > 50 ? 'on the right' : 'in the middle';
+  return `${depth}, ${side}`;
+}
+
+/** A small seeded random source, so a capture run plays the same match. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export interface XgEvents {
-  /** all six played: did the visitor beat the model? */
-  onDone(beat: boolean): void;
+  /** all six played */
+  onDone(goodGame: boolean): void;
   /** closed: the keyboard goes back to the room */
   onClose(): void;
   announce(text: string): void;
+  /** a fixed seed (capture runs), otherwise the clock */
+  seed?: number;
+  reduceMotion?: boolean;
+}
+
+interface Played {
+  you: Option;
+  best: number;
+  result: Result;
+}
+
+interface Fx {
+  ball: [number, number];
+  keeper?: [number, number];
+  trail: [number, number][];
+  net: boolean;
 }
 
 export class XgGame {
   private readonly root = document.createElement('div');
   private readonly canvas: HTMLCanvasElement;
-  private readonly range: HTMLInputElement;
+  private readonly opts: HTMLElement;
   private i = 0;
-  private guesses: number[] = [];
-  private revealed = false;
+  private played: Played[] = [];
+  private options: Option[] = [];
+  private best = 0;
+  private hover: Option | null = null;
+  private phase: 'pick' | 'kick' | 'reveal' | 'final' = 'pick';
+  private heat = false;
+  private anim = 0;
+  private readonly random: () => number;
 
   constructor(host: HTMLElement, private readonly events: XgEvents) {
+    this.random = rng(events.seed ?? Date.now());
     this.root.className = 'xg';
     this.root.hidden = true;
     this.root.setAttribute('role', 'dialog');
@@ -44,31 +160,32 @@ export class XgGame {
       <div class="xg__card">
         <header class="xg__bar">
           <b class="xg__logo">Matchday <span>Lab</span></b>
-          <span class="xg__count" aria-live="polite"></span>
+          <span class="xg__chips" aria-live="polite"></span>
+          <span class="xg__count"></span>
           <button type="button" class="xg__close" data-x="close" aria-label="Close">×</button>
         </header>
         <div class="xg__body">
           <div class="xg__left">
             <canvas class="xg__pitch" width="${PW}" height="${PH}" role="img"></canvas>
-            <p class="xg__legend"><i class="is-lime"></i>shooter <i class="is-blue"></i>team-mates <i class="is-coral"></i>defenders <i class="is-keeper"></i>keeper</p>
+            <p class="xg__legend"><i class="is-lime"></i>you <i class="is-blue"></i>team-mates <i class="is-coral"></i>defenders <i class="is-keeper"></i>keeper
+              <label class="xg__heat"><input type="checkbox" data-x="heat" /> Show the model</label></p>
           </div>
           <div class="xg__right">
-            <h2 id="xg-title" class="xg__title">Beat the xG model</h2>
+            <h2 id="xg-title" class="xg__title">Take the shot</h2>
             <p class="xg__meta"></p>
-            <div class="xg__guess">
-              <label for="xg-range">Your chance of a goal <output>20%</output></label>
-              <input id="xg-range" type="range" min="0" max="100" step="1" value="20" />
-              <button type="button" class="xg__btn is-go" data-x="lock">Lock it in</button>
+            <div class="xg__pick">
+              <p class="xg__how">You have the ball. Click the goal to shoot, or a ringed team-mate to pass. Every option shows its chance of a goal before you kick.</p>
+              <div class="xg__opts" role="group" aria-label="Your options"></div>
             </div>
             <div class="xg__reveal" hidden aria-live="polite">
-              <div class="xg__nums">
-                <span>You <b data-v="you"></b></span>
-                <span>The lab’s model <b data-v="model"></b></span>
-                <span>StatsBomb <b data-v="sb"></b></span>
-              </div>
               <p class="xg__result"></p>
+              <div class="xg__nums">
+                <span>Your option <b data-v="you"></b></span>
+                <span>Best on the pitch <b data-v="best"></b></span>
+                <span>The real shot <b data-v="real"></b></span>
+              </div>
               <p class="xg__why"></p>
-              <button type="button" class="xg__btn is-go xg__next" data-x="next">Next shot</button>
+              <button type="button" class="xg__btn is-go xg__next" data-x="next">Next chance</button>
             </div>
             <footer class="xg__score"></footer>
           </div>
@@ -76,22 +193,35 @@ export class XgGame {
       </div>`;
     host.appendChild(this.root);
     this.canvas = this.root.querySelector('canvas')!;
-    this.range = this.root.querySelector('input')!;
-    const out = this.root.querySelector('output')!;
-    this.range.addEventListener('input', () => (out.textContent = `${this.range.value}%`));
+    this.opts = this.root.querySelector('.xg__opts')!;
     this.root.addEventListener('click', (e) => {
       const x = (e.target as HTMLElement).closest<HTMLElement>('[data-x]')?.dataset.x;
       if (x === 'close') this.close();
-      else if (x === 'lock') this.lock();
       else if (x === 'next') this.next();
       else if (x === 'again') this.restart();
+      else if (x?.startsWith('opt:')) this.kick(this.options[Number(x.slice(4))]);
       else if (e.target === this.root) this.close();
     });
-    this.range.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        this.lock();
-      }
+    this.root.addEventListener('change', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.dataset.x !== 'heat') return;
+      this.heat = t.checked;
+      if (this.phase === 'pick') this.draw();
+    });
+    const optHover = (e: Event) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-x^="opt:"]');
+      if (b && this.phase === 'pick') this.setHover(this.options[Number(b.dataset.x!.slice(4))]);
+    };
+    this.root.addEventListener('mouseover', optHover);
+    this.root.addEventListener('focusin', optHover);
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (this.phase !== 'pick') return;
+      this.setHover(this.optionAt(e));
+      this.canvas.style.cursor = this.hover ? 'pointer' : 'default';
+    });
+    this.canvas.addEventListener('pointerleave', () => this.setHover(null));
+    this.canvas.addEventListener('click', (e) => {
+      if (this.phase === 'pick') this.kick(this.optionAt(e) ?? undefined);
     });
   }
 
@@ -102,20 +232,28 @@ export class XgGame {
   open(): void {
     if (this.isOpen) return;
     this.root.hidden = false;
-    if (this.i >= xgShots.length) this.restart();
-    else this.show();
-    this.events.announce('Beat the xG model: six chances from the 2022 World Cup final. Guess the chance of a goal, then see what the model said.');
+    this.restart();
   }
 
   close(): void {
     if (!this.isOpen) return;
+    cancelAnimationFrame(this.anim);
     this.root.hidden = true;
     this.events.onClose();
   }
 
+  /** For checks: where the game is. */
+  debug(): { i: number; phase: string; options: number; goals: number; quality: number } {
+    const t = this.totals();
+    return { i: this.i, phase: this.phase, options: this.options.length, goals: t.goals, quality: t.quality };
+  }
+
   private restart(): void {
     this.i = 0;
-    this.guesses = [];
+    this.played = [];
+    const next = this.root.querySelector<HTMLButtonElement>('.xg__next')!;
+    next.dataset.x = 'next';
+    this.root.querySelector<HTMLElement>('.xg__legend')!.hidden = false;
     this.show();
   }
 
@@ -123,128 +261,225 @@ export class XgGame {
     return xgShots[this.i];
   }
 
+  private opponents(): Player[] {
+    return this.shot.frame.filter((f) => !f[2]) as Player[];
+  }
+
+  /** Every option on the pitch now: three places in the goal, and the best-placed team-mates. */
+  private build(): void {
+    const s = this.shot;
+    const opps = this.opponents();
+    const shots: Option[] = [
+      { kind: 'shot', aim: 36.9, p: shotP(s.x, s.y, 36.9, opps), label: 'Shoot · left corner' },
+      { kind: 'shot', aim: 40, p: shotP(s.x, s.y, 40, opps), label: 'Shoot · down the middle' },
+      { kind: 'shot', aim: 43.1, p: shotP(s.x, s.y, 43.1, opps), label: 'Shoot · right corner' },
+    ];
+    const passes: Option[] = (s.frame.filter((f) => f[2] && f[0] >= 88) as Player[])
+      .map((to) => {
+        const pass = passP(s.x, s.y, to[0], to[1], opps);
+        const b = bestAim(to[0], to[1], opps);
+        const shot = b.p * (opps.some(([ox, oy, , gk]) => !gk && Math.hypot(ox - to[0], oy - to[1]) < 2.2) ? 0.8 : 1);
+        return { kind: 'pass' as const, to, pass, shot, aim: b.aim, p: pass * shot, label: `Pass · team-mate ${where(to[0], to[1])}` };
+      })
+      .sort((a, b) => b.p - a.p)
+      .slice(0, 3);
+    this.options = [...shots, ...passes];
+    this.best = Math.max(bestAim(s.x, s.y, opps).p, ...passes.map((o) => o.p));
+  }
+
   private show(): void {
     const s = this.shot;
-    this.revealed = false;
-    const q = (sel: string) => this.root.querySelector<HTMLElement>(sel)!;
-    q('.xg__count').textContent = `Shot ${this.i + 1} of ${xgShots.length}`;
-    q('.xg__title').textContent = 'Beat the xG model';
-    q('.xg__meta').textContent = `World Cup final 2022 · ${s.minute} · ${s.player}, ${s.team} · ${s.head ? 'header' : s.technique === 'Normal' ? 'shot' : s.technique.toLowerCase()}`;
-    q('.xg__guess').hidden = false;
-    q('.xg__reveal').hidden = true;
-    q('.xg__legend').hidden = false;
-    this.range.value = '20';
-    q('output').textContent = '20%';
+    this.phase = 'pick';
+    this.hover = null;
+    this.build();
+    this.root.querySelector('.xg__title')!.textContent = 'Take the shot';
+    this.root.querySelector('.xg__count')!.textContent = `Chance ${this.i + 1} of ${xgShots.length}`;
+    this.root.querySelector('.xg__meta')!.textContent = `${s.minute} · ${s.team} · you are where ${s.player} had the ball${s.head ? ' (it came in the air)' : ''}`;
+    this.root.querySelector<HTMLElement>('.xg__pick')!.hidden = false;
+    this.root.querySelector<HTMLElement>('.xg__reveal')!.hidden = true;
+    this.root.querySelector<HTMLElement>('.xg__nums')!.hidden = false;
+    this.opts.innerHTML = this.options
+      .map((o, k) => `<button type="button" class="xg__opt${o.kind === 'pass' ? ' is-pass' : ''}" data-x="opt:${k}"><span>${o.label}</span><b>${f2(o.p)}</b></button>`)
+      .join('');
+    this.canvas.setAttribute('aria-label', `The attacking third: you have the ball ${where(s.x, s.y)}, with ${s.frame.filter((f) => f[2]).length} team-mates and ${s.frame.filter((f) => !f[2]).length} opponents around.`);
     this.score();
-    this.draw(false);
-    this.canvas.setAttribute('aria-label', this.describe(s));
-    this.range.focus({ preventScroll: true });
+    this.draw();
+    this.events.announce(`Chance ${this.i + 1} of ${xgShots.length}: ${s.minute}, ${s.team}. Shoot or pass.`);
   }
 
-  /** The chance in words, for screen readers. */
-  private describe(s: XgShot): string {
-    const d = Math.hypot(120 - s.x, 40 - s.y);
-    const side = s.y < 37 ? 'left of centre' : s.y > 43 ? 'right of centre' : 'central';
-    const inCone = s.frame.filter((p) => !p[2] && !p[3] && this.inCone(s, p[0], p[1])).length;
-    return `A shot from ${Math.round(d)} yards, ${side}, with ${inCone} defender${inCone === 1 ? '' : 's'} between the ball and the goal.`;
+  private setHover(o: Option | null): void {
+    if (o === this.hover) return;
+    this.hover = o;
+    [...this.opts.children].forEach((b, k) => b.classList.toggle('is-hover', this.options[k] === o));
+    this.draw();
   }
 
-  private inCone(s: XgShot, px: number, py: number): boolean {
-    // inside the triangle from the ball to the two posts
-    const t = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    const a = t(s.x, s.y, 120, 36, px, py);
-    const b = t(120, 36, 120, 44, px, py);
-    const c = t(120, 44, s.x, s.y, px, py);
-    return (a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0);
+  /** The option under the pointer: a ringed team-mate, or a place in the goal mouth. */
+  private optionAt(e: MouseEvent): Option | null {
+    const r = this.canvas.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * PW;
+    const py = ((e.clientY - r.top) / r.height) * PH;
+    for (const o of this.options) {
+      if (o.kind !== 'pass') continue;
+      const [tx, ty] = P(o.to[0], o.to[1]);
+      if (Math.hypot(px - tx, py - ty) < 15) return o;
+    }
+    const [, gy] = P(120, 40);
+    const y = Q(px, py)[1];
+    if (py < gy + 22 && py > gy - 26 && y > 35 && y < 45) {
+      const aim = clamp(y, 36.2, 43.8);
+      const s = this.shot;
+      return { kind: 'shot', aim, p: shotP(s.x, s.y, aim, this.opponents()), label: `Shoot at ${aim < 38.5 ? 'the left corner' : aim > 41.5 ? 'the right corner' : 'the middle'}` };
+    }
+    return null;
   }
 
-  private lock(): void {
-    if (this.revealed) return;
+  // ---------------------------------------------------------------- the kick
+
+  private outcome(o: Option): Result {
+    if (o.kind === 'pass' && this.random() >= o.pass) return 'Intercepted';
+    const from: [number, number] = o.kind === 'pass' ? [o.to[0], o.to[1]] : [this.shot.x, this.shot.y];
+    if (this.random() < (o.kind === 'pass' ? o.shot : o.p)) return 'Goal';
+    const { blockers } = pocketXg(from[0], from[1], this.opponents());
+    const r = this.random();
+    if (blockers > 0 && r < 0.45) return 'Blocked';
+    return Math.abs(o.aim - 40) > 3.2 && r < 0.75 ? 'Wide' : 'Saved';
+  }
+
+  private kick(o: Option | undefined): void {
+    if (!o || this.phase !== 'pick') return;
+    this.phase = 'kick';
+    this.setHover(null);
+    const result = this.outcome(o);
+    this.played.push({ you: o, best: this.best, result });
+    this.root.querySelector<HTMLElement>('.xg__pick')!.hidden = true;
+    this.animate(o, result, () => this.reveal());
+  }
+
+  /** The ball's flight (the pass first), the keeper's dive, then the net. */
+  private animate(o: Option, result: Result, done: () => void): void {
     const s = this.shot;
-    const you = Number(this.range.value) / 100;
-    this.guesses[this.i] = you;
-    this.revealed = true;
-    const goal = s.outcome === 'Goal';
-    const q = (sel: string) => this.root.querySelector<HTMLElement>(sel)!;
-    q('[data-v="you"]').textContent = pct(you);
-    q('[data-v="model"]').textContent = pct(s.model);
-    q('[data-v="sb"]').textContent = pct(s.sb);
-    const closer = Math.abs(you - (goal ? 1 : 0)) < Math.abs(s.model - (goal ? 1 : 0)) ? 'You were closer than the model.' : 'The model was closer.';
-    q('.xg__result').innerHTML = `<b class="${goal ? 'is-goal' : ''}">${OUTCOME[s.outcome] ?? s.outcome}.</b> ${s.label}. ${closer}`;
-    q('.xg__why').textContent = `What weighed most for the model: ${s.why.map((w) => w.toLowerCase()).join(', ')}.`;
-    q('.xg__guess').hidden = true;
-    q('.xg__reveal').hidden = false;
-    const last = this.i === xgShots.length - 1;
-    const btn = q('.xg__next');
-    btn.textContent = last ? 'See the result' : 'Next shot';
-    btn.dataset.x = 'next';
+    const legs: [number, number][] = [[s.x, s.y]];
+    if (o.kind === 'pass') legs.push(result === 'Intercepted' ? [s.x + (o.to[0] - s.x) * 0.55, s.y + (o.to[1] - s.y) * 0.55] : [o.to[0], o.to[1]]);
+    if (result !== 'Intercepted') {
+      const [fx, fy] = legs[legs.length - 1];
+      if (result === 'Blocked') legs.push([fx + (120 - fx) * 0.3, fy + (o.aim - fy) * 0.3]);
+      else if (result === 'Wide') legs.push([121.5, o.aim < 40 ? 34.6 : 45.4]);
+      else legs.push([120.6, o.aim]);
+    }
+    const k = this.opponents().find((p) => p[3]);
+    const dive = result === 'Saved' ? o.aim : result === 'Goal' ? 40 + (40 - o.aim) * 0.4 : (k?.[1] ?? 40);
+    const total = this.events.reduceMotion ? 1 : 1300;
+    const t0 = performance.now();
+    const frame = (now: number) => {
+      const t = clamp((now - t0) / total, 0, 1);
+      const n = legs.length - 1;
+      const seg = Math.min(n - 1, Math.floor(t * n));
+      const u = t * n - seg;
+      const a = legs[seg];
+      const b = legs[seg + 1];
+      const e = 1 - (1 - u) * (1 - u);
+      const ball: [number, number] = [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+      const kt = clamp((t - (n - 1) / n) * n, 0, 1);
+      this.draw({ ball, keeper: k ? [k[0] + 0.6 * kt, k[1] + (dive - k[1]) * kt] : undefined, trail: [...legs.slice(0, seg + 1), ball], net: t >= 1 && result === 'Goal' });
+      if (t < 1) this.anim = requestAnimationFrame(frame);
+      else done();
+    };
+    this.anim = requestAnimationFrame(frame);
+  }
+
+  private reveal(): void {
+    this.phase = 'reveal';
+    const s = this.shot;
+    const last = this.played[this.played.length - 1];
+    const q = last.you.p / (last.best || 1);
+    const line: Record<Result, string> = {
+      Goal: 'GOAL! ',
+      Saved: 'Saved. ',
+      Blocked: 'Blocked. ',
+      Wide: 'Wide of the post. ',
+      Intercepted: 'Intercepted: the pass never arrived. ',
+    };
+    const verdict = q >= 0.97 ? 'The best option on the pitch.' : q >= 0.85 ? 'A very good choice.' : q >= 0.6 ? 'A decent option; there was a better one.' : 'The model would have done something else.';
+    const res = this.root.querySelector('.xg__result')!;
+    res.textContent = `${line[last.result]}${verdict}`;
+    res.classList.toggle('is-goal', last.result === 'Goal');
+    const v = (k: string) => this.root.querySelector(`[data-v="${k}"]`)!;
+    v('you').textContent = f2(last.you.p);
+    v('best').textContent = f2(last.best);
+    v('real').innerHTML = `${f2(s.model)} <small>StatsBomb ${f2(s.sb)}</small>`;
+    const why = s.why.map((w) => w.charAt(0).toLowerCase() + w.slice(1));
+    const list = why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0];
+    this.root.querySelector('.xg__why')!.textContent = `In the final, ${s.player}’s shot ${REAL[s.outcome] ?? s.outcome}. The lab’s model gave it ${f2(s.model)}, leaning most on ${list}.`;
+    this.root.querySelector<HTMLElement>('.xg__reveal')!.hidden = false;
+    const next = this.root.querySelector<HTMLButtonElement>('.xg__next')!;
+    next.textContent = this.i + 1 < xgShots.length ? 'Next chance' : 'Full time';
     this.score();
-    this.draw(true);
-    btn.focus({ preventScroll: true });
+    this.events.announce(`${res.textContent} Your option ${f2(last.you.p)}, the best ${f2(last.best)}.`);
+    next.focus({ preventScroll: true });
   }
 
   private next(): void {
-    if (this.i < xgShots.length - 1) {
+    if (this.phase !== 'reveal') return;
+    if (this.i + 1 < xgShots.length) {
       this.i++;
-      return this.show();
-    }
-    this.i = xgShots.length;
-    this.final();
+      this.show();
+    } else this.final();
   }
 
-  private totals(): { you: number; model: number; sb: number; n: number } {
-    let you = 0;
-    let model = 0;
-    let sb = 0;
-    let n = 0;
-    xgShots.forEach((s, i) => {
-      if (this.guesses[i] === undefined) return;
-      const goal = s.outcome === 'Goal';
-      you += brier(this.guesses[i], goal);
-      model += brier(s.model, goal);
-      sb += brier(s.sb, goal);
-      n++;
-    });
-    return { you: n ? you / n : 0, model: n ? model / n : 0, sb: n ? sb / n : 0, n };
+  private totals(): { goals: number; xg: number; best: number; quality: number; streak: number; real: number } {
+    let streak = 0;
+    for (const p of this.played) streak = p.you.p / (p.best || 1) >= 0.9 ? streak + 1 : 0;
+    const xg = this.played.reduce((a, p) => a + p.you.p, 0);
+    const best = this.played.reduce((a, p) => a + p.best, 0);
+    return {
+      goals: this.played.filter((p) => p.result === 'Goal').length,
+      xg,
+      best,
+      quality: best ? xg / best : 0,
+      streak,
+      real: xgShots.slice(0, this.played.length).filter((s) => s.outcome === 'Goal').length,
+    };
   }
 
   private score(): void {
     const t = this.totals();
-    this.root.querySelector('.xg__score')!.textContent = t.n
-      ? `Brier score after ${t.n} (the squared miss, lower is better): you ${t.you.toFixed(3)} · the model ${t.model.toFixed(3)}`
-      : 'Scored like a forecast: the squared miss, lower is better.';
+    this.root.querySelector('.xg__chips')!.innerHTML = this.played.length
+      ? `<span>Goals <b>${t.goals}</b></span><span>xG <b>${f2(t.xg)}</b></span><span>Decisions <b>${Math.round(t.quality * 100)}%</b></span>${t.streak >= 2 ? `<span class="is-hot">On fire ×${t.streak}</span>` : ''}`
+      : '';
+    this.root.querySelector('.xg__score')!.textContent = this.played.length
+      ? `You ${t.goals} – ${t.real} the final, after ${this.played.length} chance${this.played.length > 1 ? 's' : ''}.`
+      : `The lab’s full model, on ${xgModel.shots.toLocaleString('en')} shots: log loss ${xgModel.logLoss}, StatsBomb ${xgModel.statsbomb}.`;
   }
 
   private final(): void {
+    this.phase = 'final';
     const t = this.totals();
-    const beat = t.you < t.model;
-    const q = (sel: string) => this.root.querySelector<HTMLElement>(sel)!;
-    q('.xg__count').textContent = 'Full time';
-    q('.xg__title').textContent = beat ? 'You beat the model' : 'The model wins this one';
-    q('.xg__meta').textContent = `Brier score: you ${t.you.toFixed(3)} · the lab’s model ${t.model.toFixed(3)} · StatsBomb ${t.sb.toFixed(3)}`;
-    q('.xg__legend').hidden = true;
-    q('.xg__result').innerHTML = beat
-      ? `Six shots is a small sample, though. The model learnt from ${xgModel.shots.toLocaleString('en-GB')} of them, and over all of those it scores a log loss of ${xgModel.logLoss}, against StatsBomb’s ${xgModel.statsbomb}.`
-      : `It has seen ${xgModel.shots.toLocaleString('en-GB')} shots; you have seen six. Over all of them it scores a log loss of ${xgModel.logLoss}, against StatsBomb’s ${xgModel.statsbomb}.`;
-    q('.xg__why').textContent = 'Matchday Lab teaches how a model like this is built, one level at a time, on open data.';
-    q('[data-v="you"]').textContent = t.you.toFixed(3);
-    q('[data-v="model"]').textContent = t.model.toFixed(3);
-    q('[data-v="sb"]').textContent = t.sb.toFixed(3);
-    const btn = q('.xg__next');
-    btn.textContent = 'Play again';
-    btn.dataset.x = 'again';
-    this.drawFinal(t.you, t.model, t.sb);
-    this.canvas.setAttribute('aria-label', `Final score. You ${t.you.toFixed(3)}, the model ${t.model.toFixed(3)}, StatsBomb ${t.sb.toFixed(3)}. Lower is better.`);
-    this.events.onDone(beat);
-    btn.focus({ preventScroll: true });
+    const rank = t.quality >= 0.9 ? 'Head of recruitment' : t.quality >= 0.75 ? 'First-team analyst' : t.quality >= 0.6 ? 'Academy prospect' : 'Sunday league';
+    this.root.querySelector('.xg__title')!.textContent = `Full time: ${rank}`;
+    this.root.querySelector('.xg__count')!.textContent = 'Full time';
+    this.root.querySelector('.xg__meta')!.textContent = `You ${t.goals} – ${t.real} the final, from the same six chances.`;
+    const res = this.root.querySelector('.xg__result')!;
+    res.textContent = `Your decisions were worth ${f2(t.xg)} expected goals; the best option every time, ${f2(t.best)}. That is ${Math.round(t.quality * 100)}%.`;
+    res.classList.remove('is-goal');
+    this.root.querySelector<HTMLElement>('.xg__nums')!.hidden = true;
+    // the scoreboard needs no key, and the full model's numbers say more than the score twice
+    this.root.querySelector<HTMLElement>('.xg__legend')!.hidden = true;
+    this.root.querySelector('.xg__score')!.textContent = `The lab’s full model, on ${xgModel.shots.toLocaleString('en')} shots: log loss ${xgModel.logLoss}, StatsBomb ${xgModel.statsbomb}.`;
+    this.root.querySelector('.xg__why')!.textContent = 'Goals are luck on top of decisions; expected goals keep the decisions. That is the idea behind the model, and Level 4 of Matchday Lab.';
+    const next = this.root.querySelector<HTMLButtonElement>('.xg__next')!;
+    next.textContent = 'Play again';
+    next.dataset.x = 'again';
+    this.drawFinal(t.goals, t.real, t.quality, rank);
+    this.events.announce(`Full time. You ${t.goals}, the final ${t.real}. Decisions ${Math.round(t.quality * 100)} percent: ${rank}.`);
+    this.events.onDone(t.quality >= 0.75);
   }
 
-  // ------------------------------------------------------------------ the pitch
+  // ---------------------------------------------------------------- drawing
 
   private pitch(g: CanvasRenderingContext2D): void {
     g.fillStyle = PAL.stands;
     g.fillRect(0, 0, PW, PH);
-    // mown stripes, five yards each
     for (let x = 120; x > 80; x -= 5) {
       const [, y0] = P(x, 0);
       g.fillStyle = (120 - x) % 10 ? PAL.turf2 : PAL.turf;
@@ -266,7 +501,6 @@ export class XgGame {
     g.stroke();
     rect(102, 18, 120, 62);
     rect(114, 30, 120, 50);
-    // the penalty spot and the D
     const [sx, sy] = P(108, 40);
     g.fillStyle = PAL.chalk;
     g.beginPath();
@@ -276,57 +510,118 @@ export class XgGame {
     const a = Math.acos(6 / 10);
     g.arc(sx, sy, 10 * K, Math.PI / 2 - a, Math.PI / 2 + a);
     g.stroke();
-    // the goal and its net
-    const [g0] = P(120, 36);
-    const [g1] = P(120, 44);
-    g.fillStyle = 'rgba(238,244,234,0.12)';
-    g.fillRect(g0, t - 2.2 * K, g1 - g0, 2.2 * K);
-    g.strokeRect(g0, t - 2.2 * K, g1 - g0, 2.2 * K);
   }
 
-  private draw(reveal: boolean): void {
+  private goal(g: CanvasRenderingContext2D, net: boolean): void {
+    const [g0, t] = P(120, 36);
+    const [g1] = P(120, 44);
+    g.fillStyle = net ? 'rgba(200,255,46,0.35)' : 'rgba(238,244,234,0.12)';
+    g.fillRect(g0, t - 2.2 * K, g1 - g0, 2.2 * K);
+    g.strokeStyle = PAL.chalk;
+    g.lineWidth = 2;
+    g.strokeRect(g0, t - 2.2 * K, g1 - g0, 2.2 * K);
+    g.strokeStyle = 'rgba(238,244,234,0.25)';
+    g.lineWidth = 1;
+    for (let k = 1; k < 8; k++) {
+      const x = g0 + ((g1 - g0) * k) / 8;
+      g.beginPath();
+      g.moveTo(x, t - 2.2 * K);
+      g.lineTo(x + (net ? Math.sin(k * 1.7) * 3 : 0), t);
+      g.stroke();
+    }
+  }
+
+  /** The model's map: the chance of a goal from every spot, these defenders where they are. */
+  private heatmap(g: CanvasRenderingContext2D): void {
+    const opps = this.opponents();
+    const step = 1.5;
+    for (let x = 119; x > 88; x -= step) {
+      for (let y = 18; y <= 62; y += step) {
+        const p = pocketXg(x, y, opps).p;
+        if (p < 0.03) continue;
+        const [px, py] = P(x, y);
+        g.fillStyle = `rgba(200,255,46,${clamp(p * 0.9, 0.04, 0.6).toFixed(3)})`;
+        g.fillRect(px - (step * K) / 2, py - (step * K) / 2, step * K, step * K);
+      }
+    }
+  }
+
+  private label(g: CanvasRenderingContext2D, text: string, x: number, y: number, color: string): void {
+    g.font = '700 14px ui-monospace, Menlo, monospace';
+    const w = g.measureText(text).width + 16;
+    const x0 = clamp(x - w / 2, 6, PW - w - 6);
+    const y0 = clamp(y, 4, PH - 28);
+    g.fillStyle = 'rgba(2,8,5,0.88)';
+    g.fillRect(x0, y0, w, 24);
+    g.fillStyle = color;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText(text, x0 + 8, y0 + 12);
+  }
+
+  private draw(fx?: Fx): void {
     const g = this.canvas.getContext('2d');
     if (!g) return;
     const s = this.shot;
     this.pitch(g);
-    // the shooting cone
+    if (this.heat && !fx) this.heatmap(g);
+    this.goal(g, !!fx?.net);
     const [bx, by] = P(s.x, s.y);
-    const [p0x, p0y] = P(120, 36);
-    const [p1x, p1y] = P(120, 44);
-    g.fillStyle = 'rgba(200,255,46,0.14)';
-    g.beginPath();
-    g.moveTo(bx, by);
-    g.lineTo(p0x, p0y);
-    g.lineTo(p1x, p1y);
-    g.closePath();
-    g.fill();
-    // everyone in the freeze frame
-    for (const [x, y, mate, gk] of s.frame) {
-      const [px, py] = P(x, y);
+    const h = fx ? null : this.hover;
+    if (h) {
+      // what the hovered option means: the ball's way, and its price
+      g.setLineDash([6, 6]);
+      g.lineWidth = 2.5;
+      g.strokeStyle = h.kind === 'pass' ? PAL.blue : PAL.lime;
+      g.beginPath();
+      g.moveTo(bx, by);
+      if (h.kind === 'pass') g.lineTo(...P(h.to[0], h.to[1]));
+      g.lineTo(...P(120, h.aim));
+      g.stroke();
+      g.setLineDash([]);
+      if (h.kind === 'pass') {
+        const [tx, ty] = P(h.to[0], h.to[1]);
+        this.label(g, `pass ${Math.round(h.pass * 100)}% × shot ${f2(h.shot)} = ${f2(h.p)}`, tx, ty + 16, '#9fd3ff');
+      } else {
+        const [ax, ay] = P(120, h.aim);
+        this.label(g, `xG ${f2(h.p)}`, ax, ay + 10, PAL.lime);
+      }
+    } else if (!fx) {
+      // the shooting cone, as a hint
+      const [p0x, p0y] = P(120, 36);
+      const [p1x, p1y] = P(120, 44);
+      g.fillStyle = 'rgba(200,255,46,0.1)';
+      g.beginPath();
+      g.moveTo(bx, by);
+      g.lineTo(p0x, p0y);
+      g.lineTo(p1x, p1y);
+      g.closePath();
+      g.fill();
+    }
+    // everyone in the freeze frame; the team-mates you can pass to wear a ring
+    const targets = new Set(this.options.map((o) => (o.kind === 'pass' ? o.to : null)));
+    for (const pl of s.frame as Player[]) {
+      const [x, y, mate, gk] = pl;
+      const [px, py] = fx?.keeper && gk ? P(fx.keeper[0], fx.keeper[1]) : P(x, y);
+      if (py > PH + 10) continue;
       g.beginPath();
       g.arc(px, py, 8, 0, Math.PI * 2);
       g.fillStyle = mate ? PAL.blue : PAL.coral;
       g.fill();
       if (gk) {
         g.lineWidth = 3;
-        g.strokeStyle = '#eef4ea';
+        g.strokeStyle = PAL.ink;
+        g.stroke();
+      }
+      if (!fx && targets.has(pl)) {
+        g.beginPath();
+        g.arc(px, py, 12.5, 0, Math.PI * 2);
+        g.lineWidth = h?.kind === 'pass' && h.to === pl ? 3 : 1.5;
+        g.strokeStyle = 'rgba(159,211,255,0.9)';
         g.stroke();
       }
     }
-    // the shooter, and on the reveal the ball's way to goal
-    if (reveal) {
-      g.strokeStyle = s.outcome === 'Goal' ? PAL.lime : 'rgba(238,244,234,0.7)';
-      g.setLineDash([6, 6]);
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.moveTo(bx, by);
-      const ty = s.outcome === 'Off T' ? (s.y < 40 ? 47 : 33) : s.outcome === 'Goal' ? 40 + (s.y < 40 ? 2.4 : -2.4) : 40;
-      const tx = s.outcome === 'Blocked' ? s.x + 2.2 : 120;
-      const [ex, ey] = P(tx, s.outcome === 'Blocked' ? s.y + (40 - s.y) * 0.15 : ty);
-      g.lineTo(ex, ey);
-      g.stroke();
-      g.setLineDash([]);
-    }
+    // you
     g.beginPath();
     g.arc(bx, by, 10, 0, Math.PI * 2);
     g.fillStyle = PAL.lime;
@@ -334,6 +629,31 @@ export class XgGame {
     g.lineWidth = 3;
     g.strokeStyle = PAL.stands;
     g.stroke();
+    if (fx) {
+      // the ball in flight, and the way it came
+      g.strokeStyle = 'rgba(238,244,234,0.55)';
+      g.lineWidth = 2;
+      g.setLineDash([4, 5]);
+      g.beginPath();
+      fx.trail.forEach(([x, y], k) => (k ? g.lineTo(...P(x, y)) : g.moveTo(...P(x, y))));
+      g.stroke();
+      g.setLineDash([]);
+      const [qx, qy] = P(fx.ball[0], fx.ball[1]);
+      g.beginPath();
+      g.arc(qx, qy, 5.5, 0, Math.PI * 2);
+      g.fillStyle = '#ffffff';
+      g.fill();
+      g.lineWidth = 1.5;
+      g.strokeStyle = '#1d1d1f';
+      g.stroke();
+      if (fx.net) {
+        g.font = '900 56px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = PAL.lime;
+        g.fillText('GOAL!', PW / 2, PH / 2 + 14);
+      }
+    }
     // the minute, on the stadium board
     g.fillStyle = 'rgba(2,8,5,0.85)';
     g.fillRect(PW - 118, PH - 46, 104, 34);
@@ -342,45 +662,35 @@ export class XgGame {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(s.minute, PW - 66, PH - 29);
-    if (reveal) {
-      g.fillStyle = 'rgba(2,8,5,0.85)';
-      g.fillRect(14, PH - 46, 210, 34);
-      g.fillStyle = s.outcome === 'Goal' ? PAL.lime : '#eef4ea';
-      g.fillText(`${(OUTCOME[s.outcome] ?? s.outcome).toUpperCase()} · xG ${s.model.toFixed(2)}`, 119, PH - 29);
-    }
   }
 
-  /** Full time: three bars, the squared miss of each forecaster. */
-  private drawFinal(you: number, model: number, sb: number): void {
+  /** Full time: the scoreboard, and the decisions as a bar. */
+  private drawFinal(goals: number, real: number, quality: number, rank: string): void {
     const g = this.canvas.getContext('2d');
     if (!g) return;
     this.pitch(g);
-    g.fillStyle = 'rgba(2,8,5,0.78)';
+    g.fillStyle = 'rgba(2,8,5,0.8)';
     g.fillRect(0, 0, PW, PH);
-    const rows: [string, number, string][] = [
-      ['You', you, PAL.lime],
-      ['The lab’s model', model, PAL.blue],
-      ['StatsBomb', sb, '#eef4ea'],
-    ];
-    const max = Math.max(you, model, sb, 0.05);
-    g.textBaseline = 'middle';
-    rows.forEach(([name, v, c], k) => {
-      const y = 110 + k * 84;
-      g.font = '600 20px -apple-system, BlinkMacSystemFont, "Inter Variable", sans-serif';
-      g.fillStyle = '#eef4ea';
-      g.textAlign = 'left';
-      g.fillText(name, 60, y - 24);
-      g.fillStyle = 'rgba(238,244,234,0.12)';
-      g.fillRect(60, y - 8, 520, 26);
-      g.fillStyle = c;
-      g.fillRect(60, y - 8, Math.max(4, (520 * v) / max), 26);
-      g.font = '700 20px ui-monospace, Menlo, monospace';
-      g.fillStyle = '#eef4ea';
-      g.fillText(v.toFixed(3), 596, y + 5);
-    });
-    g.font = '500 15px -apple-system, BlinkMacSystemFont, "Inter Variable", sans-serif';
-    g.fillStyle = 'rgba(238,244,234,0.7)';
     g.textAlign = 'center';
-    g.fillText('Brier score over the six shots: the squared miss, lower is better', PW / 2, PH - 28);
+    g.textBaseline = 'middle';
+    g.fillStyle = PAL.ink;
+    g.font = '700 15px ui-monospace, Menlo, monospace';
+    g.fillText('YOU', PW / 2 - 140, 70);
+    g.fillText('THE FINAL', PW / 2 + 140, 70);
+    g.font = '900 76px ui-monospace, Menlo, monospace';
+    g.fillStyle = PAL.lime;
+    g.fillText(String(goals), PW / 2 - 140, 128);
+    g.fillStyle = PAL.ink;
+    g.fillText('–', PW / 2, 128);
+    g.fillText(String(real), PW / 2 + 140, 128);
+    g.font = '700 14px ui-monospace, Menlo, monospace';
+    g.fillText('DECISIONS AGAINST THE BEST OPTION ON THE PITCH', PW / 2, 196);
+    g.fillStyle = 'rgba(238,244,234,0.14)';
+    g.fillRect(110, 214, PW - 220, 22);
+    g.fillStyle = PAL.lime;
+    g.fillRect(110, 214, (PW - 220) * clamp(quality, 0, 1), 22);
+    g.fillStyle = PAL.ink;
+    g.font = '800 20px system-ui, sans-serif';
+    g.fillText(`${Math.round(quality * 100)}% · ${rank}`, PW / 2, 268);
   }
 }

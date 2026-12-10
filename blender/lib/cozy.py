@@ -537,16 +537,17 @@ def build_runlog(coll_dyn, pos, rot_z):
 BOARD = dict(y=0.85, z=1.5, w=1.2, h=0.8)
 CARDS = [
     ('banner', 0.60, 1.835, (0.36, 0.08), 0.0),
-    ('dwarf', 0.165, 1.625, (0.19, 0.154), -4.0),
-    ('maths', 0.415, 1.6, (0.15, 0.15), 3.0),
-    ('score', 0.635, 1.555, (0.12, 0.18), -2.0),
-    ('padel', 0.885, 1.63, (0.19, 0.154), 4.0),
-    ('oven', 1.085, 1.47, (0.085, 0.085), 5.0),
-    ('travel', 0.215, 1.335, (0.2, 0.085), 2.0),
-    ('games', 0.49, 1.305, (0.14, 0.14), -5.0),
-    ('snow', 0.735, 1.3, (0.13, 0.13), 4.0),
-    ('policy', 0.94, 1.265, (0.085, 0.085), -6.0),
-    ('matchday', 1.085, 1.255, (0.15, 0.19), -3.0),
+    # top row: a label sits under each card, so they keep a hand's width apart
+    ('dwarf', 0.135, 1.635, (0.19, 0.154), -3.0),
+    ('maths', 0.37, 1.635, (0.15, 0.15), 2.5),
+    ('score', 0.60, 1.625, (0.12, 0.18), -1.5),
+    ('hub', 0.835, 1.63, (0.15, 0.16), 2.0),
+    ('matchday', 1.07, 1.625, (0.13, 0.165), -2.5),
+    # bottom row
+    ('travel', 0.19, 1.335, (0.2, 0.085), 2.0),
+    ('games', 0.47, 1.33, (0.14, 0.14), -3.5),
+    ('snow', 0.74, 1.33, (0.13, 0.13), 3.0),
+    ('oven', 1.0, 1.345, (0.095, 0.095), -4.0),
 ]
 PIN_COLORS = ['#C8432B', '#1D2D3D', '#E8B93C', '#416180', '#A9B8A4']
 
@@ -595,15 +596,11 @@ def build_quest_wall(coll, coll_dyn, arts) -> dict:
     aim = (x - 0.012, b['y'], b['z'] - 0.05)
     # the poster
     poster = (x - 0.001, -0.42, 1.52)
-    if 'dragon' in arts:
-        parts += framed('poster', coll, arts['dragon'], poster, '-x', group='quests')
+    if 'poster' in arts:
+        parts += framed('poster', coll, arts['poster'], poster, '-x', group='quests')
     # a kettlebell on the floor
     kx, ky = x - 0.2, 0.14   # clear of the console's stand
-    iron = M.matte('#1E1F22', 'cast_iron', 0.75)
-    parts.append(sphere('kb_ball', 0.1, (kx, ky, 0.096), coll, iron, segs=40, rings=24, scale=(1, 1, 0.95)))
-    parts.append(tube_along('kb_handle', [(kx, ky + 0.064 * math.cos(a), 0.166 + 0.086 * math.sin(a)) for a in [math.pi * k / 16 for k in range(17)]], 0.0155, coll, iron, segs=14))
-    parts.append(cylinder('kb_mark', 0.034, 0.002, (kx - 0.099, ky, 0.1), coll, M.matte('#E8B93C', 'kb_mark', 0.6), segs=28))
-    parts[-1].rotation_euler.y = math.radians(90)
+    parts += kettlebell(coll, (kx, ky))
     # a padel racket leaning on the wall, two balls
     rk = padel_racket(coll, arts.get('racket'))
     ry = 1.66
@@ -618,14 +615,48 @@ def build_quest_wall(coll, coll_dyn, arts) -> dict:
     felt = M.matte('#D3E04E', 'ball_felt', 0.95)
     for i, (bx, by) in enumerate(((x - 0.3, ry - 0.2), (x - 0.21, ry - 0.31))):
         parts.append(sphere(f'padel_ball_{i}', 0.0325, (bx, by, 0.0325), coll, felt, segs=24, rings=14))
-    parts += bench(coll, arts.get('boucle'), (x - 0.2, b['y'] - 0.02))
+    bench_parts, hub = bench(coll, coll_dyn, arts, (x - 0.2, b['y'] - 0.02))
+    parts += bench_parts
     for p in parts:
         if 'bake' not in p:
             tag(p, bake='quests')
     return {
         'parts': parts, 'cards': cards, 'board': (x - 0.02, b['y'], b['z']), 'poster': poster, 'bench': (x - 0.2, b['y'] - 0.02, 0.5),
         'light_pos': light, 'aim': aim, 'kettlebell': (kx, ky, 0.2), 'padel': (x - 0.1, ry, 0.34),
+        'hub': hub['center'], 'hub_size': hub['size'],
     }
+
+
+def kettlebell(coll, at) -> list:
+    """A cast-iron kettlebell: a lathed bell with a flat foot, a thick handle that grows out of it
+    through two horns, and a painted weight band."""
+    kx, ky = at
+    iron = M.matte('#26272B', 'cast_iron', 0.62)
+    R = 0.1
+    prof = [(0.0, 0.0), (0.045, 0.0), (0.058, 0.003), (0.064, 0.008)]
+    for k in range(0, 23):
+        a = math.radians(-58 + (70 + 58) * k / 22)
+        prof.append((R * math.cos(a), 0.1 + 0.096 * math.sin(a)))
+    prof += [(0.022, 0.193), (0.0, 0.195)]
+    bell = revolve('kb_bell', prof, coll, iron, loc=(kx, ky, 0.0), segs=56, cap_bottom=True)
+    smooth(bell)
+    parts = [bell]
+    # the handle: horns rise out of the shoulders, the grip runs level across the top
+    pts = []
+    for k in range(25):
+        t = k / 24
+        a = math.pi * t
+        yy = 0.074 * math.cos(a)
+        zz = 0.158 + 0.118 * (math.sin(a) ** 0.55)
+        pts.append((kx, ky + yy, zz))
+    parts.append(tube_along('kb_handle', pts, 0.0165, coll, iron, segs=18))
+    smooth(parts[-1])
+    # the weight band, painted round the belly, and a flat foot pad
+    band = revolve('kb_band', [(R * 1.004, 0.088), (R * 1.006, 0.1), (R * 1.004, 0.112)], coll, M.matte('#E8B93C', 'kb_band', 0.55), loc=(kx, ky, 0.0), segs=56, cap_bottom=False)
+    smooth(band)
+    parts.append(band)
+    parts.append(cylinder('kb_foot', 0.046, 0.003, (kx, ky, 0.0015), coll, M.matte('#1A1B1E', 'kb_foot', 0.8), segs=40))
+    return parts
 
 
 def padel_racket(coll, face_img) -> list:
@@ -676,10 +707,12 @@ def box_uv(ob, tile: float) -> None:
             uv.data[li].uv = (co[u_ax] / tile, co[v_ax] / tile)
 
 
-def bench(coll, boucle, centre, length=1.12, depth=0.34, height=0.4) -> list:
-    """A low oak bench under the cork board with a boucle seat pad, two game boxes on it."""
+def bench(coll, coll_dyn, arts, centre, length=1.12, depth=0.34, height=0.4):
+    """A low oak bench under the cork board with a boucle seat pad. Two game boxes wait on the pad;
+    at the other end a tablet in an oak stand shows the Family Hub (the browser paints its screen)."""
     cx, cy = centre
     oak = M.oak('oak_bench', 'light', 'Y')
+    boucle = arts.get('boucle')
     parts = [box('bench_top', (depth, length, 0.03), (cx, cy, height - 0.015), coll, oak, bevel=0.006)]
     for sy in (-1, 1):
         for sx in (-1, 1):
@@ -689,12 +722,40 @@ def bench(coll, boucle, centre, length=1.12, depth=0.34, height=0.4) -> list:
     box_uv(pad, 0.42)
     smooth(pad)
     parts.append(pad)
-    # card night lives here: two game boxes
-    stack = height
-    for i, (col, w, d, t, rot) in enumerate((('#1D2D3D', 0.27, 0.19, 0.045, 7.0), ('#C8432B', 0.2, 0.14, 0.035, -9.0))):
+    # two game boxes on the pad, printed lids
+    stack = height + 0.052
+    for i, (col, key, w, d, t, rot) in enumerate((('#1D2D3D', 'lid_cards', 0.24, 0.17, 0.05, 6.0), ('#C8432B', 'lid_board', 0.2, 0.14, 0.04, -8.0))):
         z = stack + t / 2
         stack += t
-        gb = box(f'bench_game_{i}', (d, w, t), (cx + 0.01, cy - length * 0.29, z), coll, M.paper(col, f'game_box_{col}'), bevel=0.003, rot_z=math.radians(rot))
+        gy = cy + length * 0.36
+        gb = box(f'bench_game_{i}', (d, w, t), (cx + 0.01, gy, z), coll, M.paper(col, f'game_box_{col}'), bevel=0.003, rot_z=math.radians(rot))
         parts.append(gb)
-        parts.append(box(f'bench_game_label_{i}', (d * 0.6, w * 0.5, 0.0008), (cx + 0.01, cy - length * 0.29, z + t / 2 + 0.0004), coll, M.paper('#F4F0E6', 'game_label'), rot_z=math.radians(rot)))
-    return parts
+        if key in arts:
+            lid = picture(f'bench_lid_{i}', w - 0.012, d - 0.012, coll, M.image_diffuse(f'bench_lid_{i}', arts[key], 0.7))
+            # lay it flat on the box, reading from the room (u along -y, v towards the wall)
+            lid.matrix_basis = Matrix.Translation(Vector((cx + 0.01, gy, z + t / 2 + 0.0006))) @ Matrix.Rotation(math.radians(rot), 4, 'Z') @ Matrix.Rotation(math.radians(-90), 4, 'Z') @ Matrix.Rotation(math.radians(-90), 4, 'X')
+            parts.append(lid)
+    # the Family Hub tablet in an oak stand, at the right-hand end
+    ty = cy - length * 0.34
+    lean = math.radians(16)
+    tw, th, tt = 0.25, 0.175, 0.008
+    base_z = height + 0.006
+    parts.append(box('hub_stand_base', (0.09, 0.15, 0.012), (cx + 0.005, ty, base_z), coll, oak, bevel=0.003))
+    parts.append(box('hub_stand_lip', (0.014, 0.15, 0.022), (cx - 0.036, ty, base_z + 0.012), coll, oak, bevel=0.003))
+    back = box('hub_stand_back', (0.012, 0.11, 0.12), (0, 0, 0.06), coll, oak, bevel=0.003)
+    back.matrix_basis = Matrix.Translation(Vector((cx - 0.015, ty, base_z + 0.006))) @ Matrix.Rotation(lean, 4, 'Y') @ back.matrix_basis
+    parts.append(back)
+    foot = Vector((cx - 0.027, ty, base_z + 0.014))
+    tilt = Matrix.Translation(foot) @ Matrix.Rotation(lean, 4, 'Y')
+    body = box('hub_tablet', (tt, tw, th), (0, 0, th / 2), coll, M.matte('#2A2D33', 'tablet_shell', 0.35), bevel=0.007, segments=4)
+    body.matrix_basis = tilt @ body.matrix_basis
+    parts.append(body)
+    glass = box('hub_glass', (0.0008, tw - 0.012, th - 0.012), (-tt / 2 - 0.0002, 0, th / 2), coll, M.matte('#0F1114', 'tablet_glass', 0.08), bevel=0.004, segments=3)
+    glass.matrix_basis = tilt @ glass.matrix_basis
+    parts.append(glass)
+    sw, sh = tw - 0.026, th - 0.026
+    screen = picture('hub_screen', sw, sh, coll_dyn, M.emission('#EEF2F8', 0.9, 'hub_screen_glow'))
+    screen.matrix_basis = tilt @ Matrix.Translation(Vector((-tt / 2 - 0.0012, 0, th / 2))) @ Matrix.Rotation(math.radians(-90), 4, 'Z') @ screen.matrix_basis
+    tag(screen, dyn='hub_screen', hit='hub', label='Family Hub')
+    centre_w = tilt @ Vector((-tt / 2 - 0.0012, 0, th / 2))
+    return parts, {'center': tuple(centre_w), 'size': (sw, sh)}

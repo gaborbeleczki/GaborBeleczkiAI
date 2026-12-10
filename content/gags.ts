@@ -84,8 +84,8 @@ export const captions = {
   },
   quests: { title: 'Side quests', text: 'None of these were on the roadmap. All of them shipped.' },
   poster: {
-    title: '“The Dragon of Risk reviews the checklist”',
-    text: 'Oil on GPU, 2026. It read the whole governance framework. It had comments. They were good comments.',
+    title: '“The roadmap, unrolled”',
+    text: 'A still from the film: the traveller unrolls the roadmap above the Danube at dawn, every flag a use case and the Chain Bridge for the stakeholders. Press play for the whole legend.',
   },
   console: {
     title: 'The console corner',
@@ -95,13 +95,11 @@ export const captions = {
     title: 'The console corner',
     text: 'The disc is in. Five deliverables are hidden in crates between the desk and HQ.',
   },
-  ball: {
-    title: 'Matchday Lab',
-    text: 'The ball belongs to the football side quest: an analytics course on real match data. Fancy a shot at its expected-goals model?',
+  kettlebell: { title: 'Kettlebell', text: 'Strength work twice a week, so the marathon does not get all the attention. It also holds the door open during deep work.' },
+  padel: {
+    title: 'Padel',
+    text: 'Not software. Doubles on Thursdays, usually: shared ownership by design, the walls are in play, and nobody brings a status update. Built with legs; the only AI involved was finding a court.',
   },
-  kettlebell: { title: 'Strength work', text: 'Twice a week, so the marathon does not get all the attention. It also holds the door open during deep work.' },
-  padel: { title: 'Padel', text: 'Like a stakeholder meeting, except the walls are in play and everybody leaves happy.' },
-  bench: { title: 'The bench', text: 'Card night lives here. So does anyone who came with a quick question and stayed for the roadmap.' },
 } satisfies Record<string, Caption>;
 
 /** A card on the cork board: the joke, and (for a closer look) what the thing does, what is in
@@ -117,63 +115,42 @@ export const questCards: Record<string, QuestCard> = {
   banner: {
     title: 'Side quests',
     text: 'None of these were on the roadmap. All of them shipped. Most were built with Claude on a weekend, for an audience of one family.',
-    what: 'Pick a card: each one says what the thing does, what is in it, and how it was made.',
+    what: 'Nine projects, one card each: what the thing does, what is in it, and how it was made. House rules: 1. It must ship. 2. See rule 1.',
   },
   dwarf: {
-    title: 'City break, with a KPI',
+    title: 'Wrocław city break',
     text: 'Wrocław hides hundreds of bronze dwarfs. The junior team set the target (find more than last time) and audited the count.',
     what: 'A planner for a long family weekend in Wrocław: every day on a map, the weather, what things cost in forints, and a hunt for the bronze dwarfs, with a short story for each one.',
     parts: ['A map of the day’s stops, and the dwarfs nearby', 'A day-by-day plan you can reshuffle', 'The dwarf hunt: a checklist and a story per dwarf', 'Menus and prices in forints, a running budget', 'Getting around, flights and the hotel, in one place'],
     built: 'One web page with a live map, built with Claude. The plan saves itself; the dwarfs were found on foot.',
   },
   maths: {
-    title: 'Kitchen-table maths olympiad',
+    title: 'Maths explainers',
     text: 'Nine sticks, how many triangles? Competition puzzles, turned into small interactive explainers, then corrected by someone much shorter than me.',
     what: 'Photograph a competition puzzle, and get back a small page that explains it: the answer checked by counting every case, and a way through it that a young solver can poke at.',
     parts: ['The puzzle redrawn, with pieces you can move', 'Hints that open one at a time', 'An answer checked by brute force, not by confidence', 'A second way to see it, for when the first one does not land'],
     built: 'A reusable Claude skill: photo in, verified explainer out. A dozen puzzles so far, in Hungarian.',
   },
   score: {
-    title: 'Card night',
+    title: 'Card night scorekeeper',
     text: 'A home-built scorekeeper, so nobody argues about the adding up. Requirements changed mid-sprint: “add a button for when I win”.',
     what: 'A scorekeeper for Flip 7: tap the cards each player kept and the modifiers, and it does the adding up, the doubling, the busts and the bonus for seven cards.',
     parts: ['A grid of number cards and modifiers for each player', 'Bust and the seven-card bonus built in', 'Running totals with a bar to the finish line', 'Round history, undo, and a new game', 'It remembers the game if the phone locks'],
     built: 'One page, no install, built with Claude in an evening. The “I win” button is still under review.',
   },
-  padel: {
-    title: 'Padel',
-    text: 'Like a stakeholder meeting, except the walls are in play and everybody leaves happy. Thursdays, usually.',
-    what: 'Not software. An hour a week where the walls are in play and nobody brings a status update.',
-    parts: ['Doubles: shared ownership, by design', 'A racket that has seen things', 'Thursdays, usually'],
-    built: 'Built with legs. No AI involved, apart from finding a court.',
-  },
-  oven: {
-    title: 'Home repairs',
-    text: 'The oven door glass: replaced, following a step-by-step guide written for exactly one reader. Two screws remain unallocated. No incidents since go-live.',
-    what: 'An interactive service guide for replacing a cracked oven-door glass, with a straight answer to the real question first: do it yourself, or call the service?',
-    parts: ['An exploded diagram of the door that lights up the parts for each step', 'Eleven steps with tick-boxes the browser remembers', 'Do it yourself against the fixed-price repair, compared', 'Every step marked: from the manual, or worked out from the diagram', 'Safety notes where the glass can bite'],
-    built: 'Built with Claude from the manual of a sister model and the parts diagram, in Hungarian.',
-  },
-  travel: {
-    title: 'Family travel desk',
-    text: 'Flights, seats and connections, compared and stress-tested so that everyone sits together. Acceptance criterion: nobody cries before take-off. Including me.',
-    what: 'A flight planner for a family that travels together: routes priced for the whole group, seats together and bags included, ranked by what matters with children on board.',
-    parts: ['A map of destinations, with a price for everyone', 'Return, one-way and multi-city trips', 'Best for a family, cheapest, fastest, kindest departure times', 'Sitting together and the bags, in the price', 'A shortlist from a fare model, then a link to the live search'],
-    built: 'One web page with its own world map and fare model, built with Claude. The booking happens elsewhere.',
-  },
-  games: {
-    title: 'Home-made learning games',
-    text: 'Letters, numbers and traffic rules, as small games. The toughest user panel I know: feedback is instant, honest, and arrives without slides.',
-    what: 'Small games for letters and traffic rules, and a floodlit football match for after the homework.',
-    parts: ['Letter champion: letters and first words, as a game', 'City traffic rules: signs and right of way, as a game', 'Floodlight Cup: eleven-a-side football in 3D, with a crowd that cheers', 'Big buttons, no accounts, no ads'],
-    built: 'HTML and JavaScript (three.js for the stadium), built with Claude, tested by the most honest panel in the house.',
-  },
-  snow: {
-    title: 'Snow trip',
-    text: 'Lifts, lessons and the hot-chocolate budget on one board. Packing list v7 is final. So was v6.',
-    what: 'A planner for a family ski trip: who skis when, which lessons, which lifts, what to pack and what it all costs.',
-    parts: ['A day plan: lessons, lifts and breaks', 'A packing list, on its seventh version', 'A budget, with a line for hot chocolate', 'Snow and weather, checked once too often'],
-    built: 'One page, built with Claude. Version eight of the packing list is in review.',
+  hub: {
+    title: 'Family Hub',
+    text: 'The family inbox, read every morning: what school, clubs and billers ask for becomes to-dos, calendar blocks and a packed bag. The question “was that today?” has been deprecated.',
+    what: 'A private family dashboard, in Hungarian. It reads the family mailbox, works out what each mail asks for, and turns it into to-dos, time in the calendar, payments to make and a morning briefing.',
+    parts: [
+      'Gmail, read-only: rules sort the mail first, then Claude reads it into items with dates, with structured output',
+      'Google Calendar: study blocks before a test, a “pack the bag” reminder, a slot to pay, all placed in free time',
+      'A morning deck: swipe right to pay, plan or save, left to dismiss, up to star, down for later',
+      'Spotify: podcast mails become a listening playlist',
+      'The marathon plan: each session matched to its run on Strava, with the best weather window from Open-Meteo',
+      'Postgres with row-level security, encrypted tokens, sign-in for the family only',
+    ],
+    built: 'Next.js, Postgres and the Claude API on Vercel, with daily cron jobs. Built with Claude Code. Its morning deck runs on the tablet on the bench: try it.',
   },
   matchday: {
     title: 'Matchday Lab',
@@ -186,14 +163,41 @@ export const questCards: Record<string, QuestCard> = {
       'The Scout Room: a recruitment game with every under-22 in 14 European leagues',
       '35 exercises that check themselves, and Claude as the coach',
     ],
-    built: 'A Python library and a web app, built with Claude on StatsBomb and Metrica open data. Try a level of it here: guess six World Cup final chances against the model.',
+    built: 'A Python library and a web app, built with Claude on StatsBomb and Metrica open data. Play a level of it here: six chances from the 2022 World Cup final, and you decide what happens.',
   },
-  policy: {
-    title: 'The side-quest policy',
-    text: '1. It must ship. 2. See rule 1. The same policy applies at work, with more approvals and better documentation.',
-    what: 'The only governance on this wall.',
-    parts: ['1. It must ship.', '2. See rule 1.'],
-    built: 'Applied at work too, with more approvals and better documentation.',
+  travel: {
+    title: 'Family flight planner',
+    text: 'Flights, seats and connections, compared and stress-tested so that everyone sits together. Acceptance criterion: nobody cries before take-off. Including me.',
+    what: 'A flight planner for a family that travels together: routes priced for the whole group, seats together and bags included, ranked by what matters with children on board.',
+    parts: ['A map of destinations, with a price for everyone', 'Return, one-way and multi-city trips', 'Best for a family, cheapest, fastest, kindest departure times', 'Sitting together and the bags, in the price', 'A shortlist from a fare model, then a link to the live search'],
+    built: 'One web page with its own world map and fare model, built with Claude. The booking happens elsewhere.',
+  },
+  games: {
+    title: 'Learning games',
+    text: 'Letters, numbers and traffic rules, as small games. The toughest user panel I know: feedback is instant, honest, and arrives without slides.',
+    what: 'Small games for letters and traffic rules, and a floodlit football match for after the homework.',
+    parts: ['Letter champion: letters and first words, as a game', 'City traffic rules: signs and right of way, as a game', 'Floodlight Cup: eleven-a-side football in 3D, with a crowd that cheers', 'Big buttons, no accounts, no ads'],
+    built: 'HTML and JavaScript (three.js for the stadium), built with Claude, tested by the most honest panel in the house.',
+  },
+  snow: {
+    title: 'Ski trip planner',
+    text: 'Six resorts within four hours of Budapest, ranked by what matters with children: snow, lessons in Hungarian, a short walk to the lift. The snow line is draggable. Winter is not.',
+    what: 'Two planners for the snow. One ranks resorts in eastern Austria and the stays next to their lifts; the other finds a night on the road to a ski camp in the Dolomites, just over the border, with dinner nearby.',
+    parts: [
+      'A map from Budapest, the resorts coloured by drive time',
+      'Ranked by snow, Hungarian lessons, distance to the lift, the drive and the size',
+      'A snow line you drag across each resort’s lift range',
+      'Stays by the lift with their prices, and a shortlist',
+      'For the camp: stopovers ranked by value, rating, or food and wine, with things to do on the way',
+    ],
+    built: 'Two web pages built with Claude, one in English, one in Hungarian, with the prices checked against live hotel searches.',
+  },
+  oven: {
+    title: 'Oven door repair',
+    text: 'The oven door glass: replaced, following a step-by-step guide written for exactly one reader. Two screws remain unallocated. No incidents since go-live.',
+    what: 'An interactive service guide for replacing a cracked oven-door glass, with a straight answer to the real question first: do it yourself, or call the service?',
+    parts: ['An exploded diagram of the door that lights up the parts for each step', 'Eleven steps with tick-boxes the browser remembers', 'Do it yourself against the fixed-price repair, compared', 'Every step marked: from the manual, or worked out from the diagram', 'Safety notes where the glass can bite'],
+    built: 'Built with Claude from the manual of a sister model and the parts diagram, in Hungarian.',
   },
 };
 
@@ -233,7 +237,8 @@ export const achievements: Achievement[] = [
   { id: 'cards', title: 'Due diligence', line: 'You read five cards on the cork board.', hint: 'Read five cards on the cork board.' },
   { id: 'runlog', title: 'Went the distance', line: 'You opened the training log.', hint: 'Open the training log on the window sill.' },
   { id: 'console', title: 'Legacy system, still running', line: 'You put the disc in and played the portfolio game.', hint: 'Put the yellow disc in the console.' },
-  { id: 'xg', title: 'Expected goals', line: 'You took on the xG model over six World Cup final chances.', hint: 'Beat the xG model at the side-quest wall.' },
+  { id: 'xg', title: 'Expected goals', line: 'You played six World Cup final chances in Matchday Lab.', hint: 'Kick the football at the side-quest wall.' },
+  { id: 'hub', title: 'Inbox zero, family edition', line: 'You sorted the morning deck on the Family Hub.', hint: 'Sort the morning on the tablet by the bench.' },
 ];
 
 export const adoptionDone = 'Adoption 100%. You are now an AI Champion of this studio. Certificate: none. Bragging rights: unlimited.';

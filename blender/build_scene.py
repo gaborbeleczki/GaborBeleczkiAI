@@ -155,8 +155,8 @@ def build():
     qb = quests['board']
     P.hit_box('hit_board', (0.02, C.BOARD['w'] + 0.06, C.BOARD['h'] + 0.06), (qb[0], qb[1], qb[2]), c_hit, 'board', 'Side quests')
     quest_labels = {
-        'banner': 'Side quests', 'dwarf': 'City break', 'maths': 'Kitchen-table maths', 'score': 'Card night', 'padel': 'Padel',
-        'oven': 'Home repairs', 'travel': 'Family travel desk', 'games': 'Learning games', 'snow': 'Snow trip', 'policy': 'Side-quest policy',
+        'banner': 'Side quests', 'dwarf': 'Wrocław city break', 'maths': 'Maths explainers', 'score': 'Card night scorekeeper', 'hub': 'Family Hub',
+        'oven': 'Oven door repair', 'travel': 'Family flight planner', 'games': 'Learning games', 'snow': 'Ski trip planner',
         'matchday': 'Matchday Lab',
     }
     for key, card in quests['cards'].items():
@@ -166,8 +166,8 @@ def build():
     P.hit_box('hit_poster', (0.03, 0.7, 0.46), (qp[0] - 0.03, qp[1], qp[2]), c_hit, 'poster', 'Poster')
     kb = quests['kettlebell']
     P.hit_box('hit_kettlebell', (0.26, 0.26, 0.3), (kb[0], kb[1], 0.15), c_hit, 'kettlebell', 'Kettlebell')
-    qn = quests['bench']
-    P.hit_box('hit_bench', (0.36, 1.14, 0.2), (qn[0], qn[1], 0.42), c_hit, 'bench', 'Bench')
+    hb = quests['hub']
+    P.hit_box('hit_hub', (0.08, 0.27, 0.2), (hb[0] + 0.02, hb[1], hb[2]), c_hit, 'hub', 'Family Hub tablet')
     pr = quests['padel']
     P.hit_box('hit_padel', (0.22, 0.4, 0.52), (pr[0] - 0.04, pr[1] - 0.04, 0.26), c_hit, 'padel', 'Padel racket')
     # the console corner: the console, the television, the disc's case; the ball
@@ -277,11 +277,13 @@ def build():
             'runlog': (runlog_pos[0], runlog_pos[1], runlog_pos[2] + 0.03),
             'shoes': gear['shoes'], 'medal': medal['anchor'], 'drawing': drawing,
             'throw': throw['hang'], 'pouf': pouf['top'], 'lamp': lamp['top'],
-            'board': quests['board'], 'poster': quests['poster'], 'kettlebell': quests['kettlebell'], 'padel': quests['padel'], 'bench': quests['bench'],
+            'board': quests['board'], 'poster': quests['poster'], 'kettlebell': quests['kettlebell'], 'padel': quests['padel'], 'bench': quests['bench'], 'hub': quests['hub'],
             'console': arc['console_top'], 'crt': arc['tv_top'], 'disc': arc['disc_rest'], 'ball': (arc['ball'][0], arc['ball'][1], arc['ball'][2] * 2),
             **({'bib': gear['bib']} if 'bib' in gear else {}),
         }.items()},
         'quests': {k: blender_to_three(v['pos']) for k, v in quests['cards'].items()},
+        'questSize': {k: list(v['size']) for k, v in quests['cards'].items()},
+        'hubScreen': {'center': blender_to_three(quests['hub']), 'size': list(quests['hub_size'])},
         'runlog': {k: v for k, v in C.RUNLOG.items()},
         # the console: where the screen is, the lid's hinge (it lifts about Blender's +y), the disc's two places
         'arcade': {

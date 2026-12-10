@@ -204,24 +204,101 @@ def games(path: str) -> str:
 
 
 def snow(path: str) -> str:
+    """The ski-trip planner: resorts on a road from Budapest, coloured by drive time, and the
+    snow line you can drag."""
     s = 520
-    img = Image.new('RGB', (s, s), (214, 229, 242))
+    img = Image.new('RGB', (s, s), (226, 236, 246))
     d = ImageDraw.Draw(img)
-    d.polygon([(0, s), (150, 250), (250, 360), (360, 200), (s, 400), (s, s)], fill=(248, 250, 252))
-    d.polygon([(360, 200), (330, 250), (372, 240), (396, 262)], fill=(214, 229, 242))
-    # one snowflake
-    cx, cy, r = 120, 110, 70
-    for k in range(6):
-        a = math.radians(60 * k)
-        x1, y1 = cx + r * math.cos(a), cy + r * math.sin(a)
-        d.line((cx, cy, x1, y1), fill=FJORD, width=9)
-        for sgn in (-1, 1):
-            b = a + sgn * math.radians(40)
-            mx, my = cx + r * 0.6 * math.cos(a), cy + r * 0.6 * math.sin(a)
-            d.line((mx, my, mx + 26 * math.cos(b), my + 26 * math.sin(b)), fill=FJORD, width=7)
-    d.text((224, 36), 'SNOW TRIP', font=font(50, 'ExtraBold'), fill=NAVY)
-    _lines(d, (226, 100), ['packing list', 'v7 final_final'], hand(50), LINGON, 0.92)
+    # a range of peaks with a snow line across them
+    d.polygon([(0, s), (70, 330), (150, 400), (250, 250), (340, 360), (430, 280), (s, 380), (s, s)], fill=(196, 212, 228))
+    snowline = 352
+    d.polygon([(70, 330), (95, 352), (52, 352)], fill=(250, 252, 254))
+    d.polygon([(250, 250), (316, 352), (196, 352)], fill=(250, 252, 254))
+    d.polygon([(430, 280), (480, 352), (380, 352)], fill=(250, 252, 254))
+    for x in range(0, s, 26):
+        d.line((x, snowline, x + 14, snowline), fill=LINGON, width=4)
+    d.text((s - 150, snowline + 8), 'snow line', font=hand(38), fill=LINGON)
+    # the road from Budapest, with drive-time pins
+    d.line((40, 470, 150, 430, 300, 448, 470, 410), fill=NAVY, width=6, joint='curve')
+    for (x, y, col, t) in ((40, 470, NAVY, 'BUD'), (150, 430, FJORD, '2¾h'), (300, 448, FJORD, '3h'), (470, 410, LINGON, '4h')):
+        d.ellipse((x - 13, y - 13, x + 13, y + 13), fill=col, outline=(255, 255, 255), width=4)
+        d.text((x - 22, y + 16), t, font=font(26, 'Bold'), fill=NAVY)
+    d.text((30, 34), 'SNOW TRIP', font=font(58, 'ExtraBold'), fill=NAVY)
+    _lines(d, (34, 104), ['six resorts, ranked', 'lift close, snow sure'], hand(46), LINGON, 0.95)
     img = img.filter(ImageFilter.GaussianBlur(0.4))
+    return _save(img, path)
+
+
+def hub(path: str) -> str:
+    """The Family Hub: a phone screen of the day, the mail it came from, and what it plugs into."""
+    w, h = 560, 600
+    img = _paper((w, h), (250, 247, 240), 9)
+    d = ImageDraw.Draw(img)
+    # the phone
+    px0, py0, px1, py1 = 40, 40, 300, 560
+    d.rounded_rectangle((px0, py0, px1, py1), 34, fill=(32, 36, 44))
+    sx0, sy0, sx1, sy1 = px0 + 12, py0 + 14, px1 - 12, py1 - 14
+    sky = Image.linear_gradient('L').resize((sx1 - sx0, 150))
+    top = Image.merge('RGB', (sky.point(lambda v: 168 + v * 70 // 255), sky.point(lambda v: 206 + v * 30 // 255), sky.point(lambda v: 240 + v * 10 // 255)))
+    screen = Image.new('RGB', (sx1 - sx0, sy1 - sy0), (247, 244, 252))
+    screen.paste(top, (0, 0))
+    sd = ImageDraw.Draw(screen)
+    sd.ellipse((168, 22, 212, 66), fill=(255, 214, 110))
+    sd.text((16, 84), 'Ma', font=font(34, 'ExtraBold'), fill=NAVY)
+    rows = [((246, 190, 196), 'test Thu'), ((207, 227, 198), 'bring: kit'), ((250, 226, 122), 'pay: lunch'), ((200, 214, 240), 'podcast')]
+    y = 166
+    for col, t in rows:
+        sd.rounded_rectangle((12, y, sx1 - sx0 - 12, y + 62), 14, fill=(255, 255, 255))
+        sd.rounded_rectangle((22, y + 14, 56, y + 48), 9, fill=col)
+        sd.text((68, y + 17), t, font=font(24, 'SemiBold'), fill=INK)
+        y += 76
+    screen = screen.filter(ImageFilter.GaussianBlur(0.3))
+    mask = Image.new('L', screen.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, screen.size[0] - 1, screen.size[1] - 1), 24, fill=255)
+    img.paste(screen, (sx0, sy0), mask)
+    # the title and what it plugs into
+    d.text((324, 52), 'FAMILY', font=font(46, 'ExtraBold'), fill=NAVY)
+    d.text((324, 100), 'HUB', font=font(46, 'ExtraBold'), fill=NAVY)
+    _lines(d, (326, 168), ['school mail', 'becomes a', 'to-do list'], hand(40), LINGON, 0.95)
+    for i, (t, col) in enumerate((('Gmail', (234, 67, 53)), ('Calendar', (66, 133, 244)), ('Claude', (217, 119, 87)), ('Spotify', (30, 185, 84)), ('Strava', (252, 82, 0)))):
+        yy = 318 + i * 48
+        d.ellipse((328, yy + 6, 350, yy + 28), fill=col)
+        d.text((360, yy), t, font=font(28, 'SemiBold'), fill=INK)
+    return _save(img, path)
+
+
+def lid_cards(path: str) -> str:
+    """The lid of a card-game box: number cards fanned out."""
+    w, h = 540, 400
+    img = Image.new('RGB', (w, h), NAVY)
+    d = ImageDraw.Draw(img)
+    for i, (n, col) in enumerate(((3, LINGON), (7, SUN), (12, SAGE), (5, FJORD))):
+        card = Image.new('RGBA', (150, 210), (0, 0, 0, 0))
+        cd = ImageDraw.Draw(card)
+        cd.rounded_rectangle((0, 0, 149, 209), 16, fill=(250, 247, 240), outline=col, width=8)
+        cd.text((30, 50), str(n), font=font(96, 'ExtraBold'), fill=col)
+        card = card.rotate(-24 + i * 16, expand=True, resample=Image.BICUBIC)
+        img.paste(card, (110 + i * 72, int(60 + abs(i - 1.5) * 18)), card)
+    d.text((30, 330), 'CARD NIGHT', font=font(46, 'ExtraBold'), fill=(250, 247, 240))
+    return _save(img, path)
+
+
+def lid_board(path: str) -> str:
+    """The lid of a board game: a winding track of coloured squares and a die."""
+    w, h = 400, 280
+    img = Image.new('RGB', (w, h), LINGON)
+    d = ImageDraw.Draw(img)
+    cols = [SUN, (250, 247, 240), SAGE, FJORD]
+    k = 0
+    for row in range(3):
+        y = 40 + row * 62
+        xs = range(30, 330, 52) if row % 2 == 0 else range(290, -10, -52)
+        for x in xs:
+            d.rounded_rectangle((x, y, x + 42, y + 42), 8, fill=cols[k % 4])
+            k += 1
+    d.rounded_rectangle((300, 180, 370, 250), 14, fill=(250, 247, 240))
+    for (cx, cy) in ((318, 198), (352, 232), (335, 215)):
+        d.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), fill=INK)
     return _save(img, path)
 
 
@@ -443,6 +520,9 @@ def make_all(out_dir: str) -> dict:
         'racket': racket(p('racket.jpg')),
         'bib': bib(p('bib.jpg')),
         'matchday': matchday(p('q_matchday.jpg')),
+        'hub': hub(p('q_hub.jpg')),
+        'lid_cards': lid_cards(p('lid_cards.jpg')),
+        'lid_board': lid_board(p('lid_board.jpg')),
         'disc_cover': disc_cover(p('disc_cover.jpg')),
         'disc_label': disc_label(p('disc_label.jpg')),
     }
@@ -450,7 +530,10 @@ def make_all(out_dir: str) -> dict:
         out['dwarf'] = photo_print(p('q_dwarf.jpg'), g('dwarf.jpg'), 'Wroclaw. We counted dwarfs.')
     if os.path.exists(g('padel.jpg')):
         out['padel'] = photo_print(p('q_padel.jpg'), g('padel.jpg'), 'Padel. The glass is in play.')
-    for key in ('crayon', 'dragon', 'rug', 'knit', 'boucle'):
+    still = os.path.join(ROOT, 'media', 'legend', '03_traveller.jpg')
+    if os.path.exists(still):
+        out['poster'] = still
+    for key in ('crayon', 'rug', 'knit', 'boucle'):
         if os.path.exists(g(f'{key}.jpg')):
             out[key] = g(f'{key}.jpg')
     return out

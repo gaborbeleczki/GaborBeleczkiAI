@@ -26,17 +26,21 @@ In the evening it rains on the pane. The drops are procedural: they run down the
 
 ## Side quests
 
-Turn around (press Q, or use *Side quests* in the toolbar) and there is a cork board. None of it was on the roadmap; all of it shipped: a city break with a KPI (dwarfs found), kitchen-table maths puzzles, a scorekeeper for card night, an oven door repaired with a home-written guide, a family travel desk, home-made learning games. Most were built with an AI on a weekend, for an audience of one family. Pick a card and it opens with a sketch of the project's screen, what it does and what it is made of. The policy is pinned to the board: it must ship; see rule one.
+Turn around (press Q, or use *Side quests* in the toolbar) and there is a cork board. None of it was on the roadmap; all of it shipped: a city break with a KPI (dwarfs found), kitchen-table maths puzzles, a scorekeeper for card night, a family hub that reads the school mail, a football analytics course, a family flight planner, home-made learning games, a ski trip planner, and an oven door repaired with a home-written guide. Most were built with an AI on a weekend, for an audience of one family. Pick a card and it opens with a sketch of the project's screen, what it does and what it is made of. The house rules are on the banner: it must ship; see rule one.
 
-![The side-quest wall: a cork board, a poster, a bench](/img/studio-quests.jpg)
+Beside the board hangs a still from the film, the traveller unrolling the roadmap above the Danube at dawn. It plays the film.
 
-## A disc and a ball
+![The side-quest wall: a cork board, a film still, a bench with a tablet, and the console corner](/img/studio-quests.jpg)
+
+## A disc, a ball and a tablet
 
 *Later:* the wall got a console corner. Under the poster stands a low oak cabinet with a small television, rabbit ears and all, and a top-loading console. Its one game is a yellow disc lying in an open case. Put it in and the lid lifts, the disc goes over, the lid shuts and the set warms up from a thin line across the middle: it plays *A day in the role*, the platformer from my portfolio page, where you collect the five deliverables of the job and reach HQ.
 
 It is not a copy. When the site is built, a small plugin opens the portfolio's own export, unpacks the game's module and the five duties it is played with, and the television runs that code as it is (so does the display on the desk, in the Role chapter). Change the game on the portfolio, sync the export, and both play the new one.
 
-By the bench there is a football, for *Matchday Lab*: a course in football analytics you play in the browser, seven levels on open match data, from a first shot map to pitch control, then last weekend's Premier League round and a recruitment game. The card on the board says what is in it. The ball offers one level of it: six chances from the 2022 World Cup final, drawn from StatsBomb's freeze frames. Guess how likely each was to go in, then see what the lab's model said (and what happened). It is scored the way forecasts are, on the squared miss, and the model has an unfair advantage: it learnt from 16,596 shots, and lands within 1.7% of StatsBomb's own model.
+By the bench there is a football, for *Matchday Lab*: a course in football analytics you play in the browser, seven levels on open match data, from a first shot map to pitch control, then last weekend's Premier League round and a recruitment game. The card on the board says what is in it. Kick the ball and you play a level of it: six chances from the 2022 World Cup final, with every player where StatsBomb's freeze frame put them. You have the ball. Shoot for a corner or pass to a ringed team-mate; every option shows its chance of a goal before you choose, and *Show the model* paints the whole pitch. Then the ball and the keeper play it out, and you see your option, the best one on the pitch and the real shot as the lab's model saw it. Goals are luck; the game scores your decisions, and ends with the full-time score against the final.
+
+On the bench stands a tablet with the *Family Hub*: the family mailbox, read every morning, turned into to-dos, calendar blocks and a packed bag. Tap it and you sort a made-up morning: a maths test, lunch money, a podcast, a bill, a tempo run. Swipe right and it does the thing, and the integration it uses lights up: study blocks and a 19:30 reminder in Google Calendar, a payment marked paid, an episode added on Spotify, a run planned in the best weather window from Open-Meteo and ticked off when it comes in from Strava, every action logged in Postgres with an undo. Left dismisses, up stars, down waits.
 
 ## Project Sub-2:55
 
@@ -59,7 +63,7 @@ The script is mine. The voice is a preset text-to-speech voice; the eight pictur
 
 Worth being exact about, on a site about applied AI:
 
-- **Image model** (GPT Image, through Higgsfield): the film's eight stills (one of them, cropped, is the portrait in the Hello dossier), the poster on the wall, the crayon drawing, two photo prints on the cork board, three fabric and rug textures, and the restyled weather in the two window photos.
+- **Image model** (GPT Image, through Higgsfield): the film's eight stills (one of them, cropped, is the portrait in the Hello dossier, another hangs on the side-quest wall), the crayon drawing, a photo print on the cork board, three fabric and rug textures, and the restyled weather in the two window photos.
 - **Video model** (Seedance 2.5, through Higgsfield): all eight scenes of the film, as hyper-realistic live action, each from its still.
 - **Text-to-speech** (a preset voice, through Higgsfield): the film's narration.
 - **Code**: everything else. The room, the cloth, the light, the rain, the pages, the score, and the jokes.

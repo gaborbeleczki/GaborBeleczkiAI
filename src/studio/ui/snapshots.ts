@@ -375,49 +375,123 @@ const DRAW: Record<string, (g: G) => void> = {
   },
 
   // a mountain, a lift, the list and the budget
+  // the ski-trip planner: resorts ranked from Budapest by drive time, and a snow line to drag
   snow(g) {
     const sky = g.createLinearGradient(0, 0, 0, SNAP_H);
-    sky.addColorStop(0, '#CFE4F5');
-    sky.addColorStop(1, '#F5F9FC');
+    sky.addColorStop(0, '#DCE8F3');
+    sky.addColorStop(1, '#F4F8FB');
     g.fillStyle = sky;
     g.fillRect(0, 0, SNAP_W, SNAP_H);
-    g.beginPath();
-    g.moveTo(0, 300);
-    g.lineTo(150, 110);
-    g.lineTo(230, 170);
-    g.lineTo(330, 60);
-    g.lineTo(470, 300);
-    g.closePath();
-    g.fillStyle = '#FFFFFF';
-    g.fill();
-    g.strokeStyle = '#B9C9D6';
-    g.lineWidth = 2;
-    g.stroke();
-    g.strokeStyle = '#3B4A57';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(60, 280);
-    g.lineTo(320, 80);
-    g.stroke();
-    for (let i = 1; i < 6; i++) {
-      const x = 60 + (260 * i) / 6;
-      const y = 280 - (200 * i) / 6;
+    // the resorts as peaks, each its lift range; the snow line across them
+    const peaks: [string, number, number][] = [['Zauberberg', 993, 1322], ['Stuhleck', 777, 1774], ['Hochkar', 1380, 1808], ['Präbichl', 1100, 1608]];
+    const yOf = (m: number) => 300 - ((m - 600) / 1300) * 250;
+    const line = 1200;
+    peaks.forEach(([name, base, top], i) => {
+      const cx = 70 + i * 112;
+      const half = 46;
       g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x, y + 18);
-      g.stroke();
-      fillRR(g, x - 9, y + 18, 18, 10, 3, '#C8432B');
-    }
-    fillRR(g, 500, 24, 316, 282, 14, '#FFFFFF');
-    text(g, 'Packing list · v7', 520, 54, 18, '#1D2D3D', 750);
-    ['Helmets', 'Goggles', 'Mittens (two pairs each)', 'Snacks for the lift queue'].forEach((t, i) => {
-      const y = 92 + i * 38;
-      check(g, 534, y, i < 3, '#2A6FB0');
-      text(g, t, 558, y, 15, '#2E3A44', 560);
+      g.moveTo(cx - half, yOf(base));
+      g.lineTo(cx, yOf(top));
+      g.lineTo(cx + half, yOf(base));
+      g.closePath();
+      g.fillStyle = '#B7C8D8';
+      g.fill();
+      // natural snow above the line
+      if (top > line) {
+        const f = (top - line) / (top - base);
+        g.beginPath();
+        g.moveTo(cx - half * f, yOf(line));
+        g.lineTo(cx, yOf(top));
+        g.lineTo(cx + half * f, yOf(line));
+        g.closePath();
+        g.fillStyle = '#FFFFFF';
+        g.fill();
+      }
+      text(g, name, cx, 316, 12.5, '#3B4A57', 650, 'center');
     });
-    text(g, 'Hot chocolate', 520, 252, 14, '#6E7781', 600);
-    fillRR(g, 520, 266, 276, 12, 6, '#E7EDF2');
-    fillRR(g, 520, 266, 276 * 0.86, 12, 6, '#8A5A3C');
+    g.setLineDash([8, 6]);
+    g.strokeStyle = '#C8432B';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(16, yOf(line));
+    g.lineTo(470, yOf(line));
+    g.stroke();
+    g.setLineDash([]);
+    fillRR(g, 352, yOf(line) - 30, 112, 24, 12, '#C8432B');
+    text(g, 'snow line 1200 m', 408, yOf(line) - 13, 11.5, '#FFFFFF', 700, 'center');
+    // the ranking
+    fillRR(g, 500, 22, 318, 286, 14, '#FFFFFF');
+    text(g, 'Ranked for you', 520, 52, 18, '#16385B', 760);
+    const rows: [string, string, string][] = [['Hochkar', '3½–4 h', 'snow sure'], ['Stuhleck', '≈3 h', 'Hungarian school'], ['Zauberberg', '≈2¾ h', 'lifts 100 m'], ['Mönichkirchen', '≈2¾ h', 'cheapest stays']];
+    rows.forEach(([n, drive, why], i) => {
+      const y = 86 + i * 52;
+      fillRR(g, 516, y - 18, 286, 44, 10, i === 0 ? '#EEF4FA' : '#F7F9FB');
+      text(g, String(i + 1), 532, y + 9, 22, '#2463C8', 800);
+      text(g, n, 560, y, 15, '#16385B', 700);
+      text(g, `${drive} · ${why}`, 560, y + 18, 12.5, '#5A7390', 560);
+    });
+  },
+
+  // the Family Hub: a morning's mail becomes a deck of cards, and each card goes somewhere
+  hub(g) {
+    const bg = g.createLinearGradient(0, 0, SNAP_W, SNAP_H);
+    bg.addColorStop(0, '#F3EEFB');
+    bg.addColorStop(1, '#E8F3F7');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, SNAP_W, SNAP_H);
+    // in: the mailbox
+    fillRR(g, 22, 40, 190, 250, 16, '#FFFFFF');
+    text(g, 'Gmail · read-only', 38, 68, 13, '#EA4335', 760);
+    ['Class 3B: test on Thursday', 'Lunch money for March', 'Swimming moved to 17:00', 'New episode: your podcast'].forEach((t, i) => {
+      fillRR(g, 36, 88 + i * 48, 162, 38, 8, '#F6F4F0');
+      text(g, t, 46, 112 + i * 48, 11.5, '#2E3A44', 580);
+    });
+    // Claude in the middle
+    const cx = 300;
+    g.strokeStyle = 'rgba(29,45,61,0.25)';
+    g.lineWidth = 2;
+    for (const y of [110, 165, 220]) {
+      g.beginPath();
+      g.moveTo(214, y);
+      g.lineTo(cx - 44, 165);
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(cx, 165, 42, 0, Math.PI * 2);
+    g.fillStyle = '#D97757';
+    g.fill();
+    text(g, 'Claude', cx, 162, 15, '#FFFFFF', 780, 'center');
+    text(g, 'sorts & dates', cx, 180, 10.5, '#FFF3EC', 600, 'center');
+    // the deck
+    for (let k = 2; k >= 0; k--) {
+      g.save();
+      g.translate(470 + k * 8, 165 - k * 6);
+      g.rotate((k - 1) * 0.06);
+      fillRR(g, -82, -100, 164, 200, 16, k ? '#FBFAF7' : '#FFFFFF');
+      g.restore();
+    }
+    text(g, 'TEST · Thursday', 470, 98, 11, '#C8432B', 760, 'center');
+    text(g, 'Maths, chapter 4', 470, 124, 15, '#1D2D3D', 760, 'center');
+    text(g, '→ 2 study blocks', 470, 164, 12.5, '#2E3A44', 600, 'center');
+    text(g, '→ pack the bag, 19:30', 470, 186, 12.5, '#2E3A44', 600, 'center');
+    text(g, '← dismiss   ↑ star   ↓ later', 470, 234, 11, '#6E7781', 600, 'center');
+    // out: where things go
+    const outs: [string, string, string][] = [['Calendar', 'time-blocks', '#4285F4'], ['Payments', 'one-tap “paid”', '#E8B93C'], ['Spotify', 'listening list', '#1DB954'], ['Strava', 'runs tick the plan', '#FC5200']];
+    outs.forEach(([n, d, c], i) => {
+      const y = 62 + i * 62;
+      g.strokeStyle = 'rgba(29,45,61,0.2)';
+      g.beginPath();
+      g.moveTo(560, 165);
+      g.lineTo(636, y + 18);
+      g.stroke();
+      fillRR(g, 640, y, 180, 40, 10, '#FFFFFF');
+      g.beginPath();
+      g.arc(660, y + 20, 7, 0, Math.PI * 2);
+      g.fillStyle = c;
+      g.fill();
+      text(g, n, 676, y + 17, 13.5, '#1D2D3D', 740);
+      text(g, d, 676, y + 33, 11, '#6E7781', 560);
+    });
   },
 
   // Matchday Lab: a floodlit scoreboard, the levels as squad numbers, a shot map on the turf
@@ -483,27 +557,6 @@ const DRAW: Record<string, (g: G) => void> = {
       fillRR(g, 640, y - 6, ((0.29 - v) / 0.04) * 104, 12, 6, c);
       text(g, v.toFixed(4), 796, y, 12, '#EEF4EA', 650, 'right');
     });
-  },
-
-  // the policy, typed and pinned
-  policy(g) {
-    g.fillStyle = '#C9A36A';
-    g.fillRect(0, 0, SNAP_W, SNAP_H);
-    g.save();
-    g.translate(420, 168);
-    g.rotate(-0.025);
-    fillRR(g, -230, -130, 460, 260, 4, '#FBF7EC');
-    text(g, 'SIDE-QUEST POLICY', 0, -84, 20, '#1D2D3D', 800, 'center');
-    g.font = `500 26px ui-monospace, Menlo, monospace`;
-    g.fillStyle = '#1D2D3D';
-    g.textAlign = 'left';
-    g.fillText('1. It must ship.', -170, -20);
-    g.fillText('2. See rule 1.', -170, 30);
-    g.beginPath();
-    g.arc(0, -118, 12, 0, Math.PI * 2);
-    g.fillStyle = '#C8432B';
-    g.fill();
-    g.restore();
   },
 
   // the board itself

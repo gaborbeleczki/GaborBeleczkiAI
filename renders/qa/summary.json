@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10T09:37:54.640Z",
-  "seconds": 271,
+  "generated": "2026-12-10T11:47:28.785Z",
+  "seconds": 294,
   "screenshots": {
     "shots": [
       "page-original-desktop",
@@ -56,18 +56,18 @@
   "perf": {
     "errors": [],
     "page": {
-      "loadMs": 628,
-      "lcpMs": 180,
-      "transferKB": 2356
+      "loadMs": 606,
+      "lcpMs": 160,
+      "transferKB": 2170
     },
     "studio": {
-      "domLoadMs": 212,
-      "readyMs": 20634,
-      "transferKB": 17289,
-      "frames": 8,
+      "domLoadMs": 242,
+      "readyMs": 23004,
+      "transferKB": 17486,
+      "frames": 9,
       "frameMs": {
-        "median": 733.2,
-        "p95": 966.6
+        "median": 683.3,
+        "p95": 783.3
       },
       "renderer": {
         "focus": "home",
@@ -83,10 +83,10 @@
       "note": "software WebGL (SwiftShader) in headless Chromium"
     },
     "dist": {
-      "totalKB": 39410,
-      "modelsKB": 1496,
-      "texturesKB": 13492,
-      "jsKB": 965
+      "totalKB": 39712,
+      "modelsKB": 1519,
+      "texturesKB": 13739,
+      "jsKB": 989
     }
   },
   "pixeldiff": {
@@ -101,8 +101,8 @@
     "errors": []
   },
   "adversarial": {
-    "passed": 20,
-    "total": 20,
+    "passed": 21,
+    "total": 21,
     "checks": [
       {
         "name": "no WebGL → the original page",
@@ -269,8 +269,8 @@
         "name": "music: 16 s offline render, no clipping, not silent",
         "pass": true,
         "detail": {
-          "peak": 0.541,
-          "rms": 0.105
+          "peak": 0.562,
+          "rms": 0.104
         },
         "errors": []
       },
@@ -310,8 +310,17 @@
             "focus": "crt"
           },
           "paused": "paused",
-          "fullTime": "The model wins this one",
-          "adoption": 21
+          "picks": [
+            5,
+            6,
+            6,
+            6,
+            6,
+            6
+          ],
+          "fullTime": "Full time: Academy prospect",
+          "quality": 0.678839845734696,
+          "adoption": 20
         },
         "errors": []
       },
@@ -320,10 +329,20 @@
         "pass": true,
         "detail": {
           "wall": 8,
-          "board": 12,
-          "card": "Home repairs",
+          "board": 11,
+          "card": "Oven door repair",
           "parts": 5,
           "log": 4
+        },
+        "errors": []
+      },
+      {
+        "name": "family hub: sort the morning deck",
+        "pass": true,
+        "detail": {
+          "lit": 7,
+          "title": "Morning sorted in 0:03",
+          "adoption": 13
         },
         "errors": []
       },
@@ -347,7 +366,7 @@
         "name": "adoption: counted once, remembered",
         "pass": true,
         "detail": {
-          "percent": 21,
+          "percent": 20,
           "done": [
             "lights",
             "sphere",

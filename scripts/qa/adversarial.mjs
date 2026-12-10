@@ -346,18 +346,22 @@ export async function adversarial(base) {
     await page.keyboard.press('Escape'); // the console -> the wall
     await step(40);
     const backTwo = await focus();
-    // the football: Matchday Lab's card, and its xG game
+    // the football kicks off Matchday Lab's game: six chances, a shot or a pass each, then full time
     await page.evaluate(() => window.__studio.use('ball'));
     await step(5);
-    const ballCaption = await page.locator('.hud__caption.is-on h3').textContent().catch(() => null);
-    await page.locator('.hud__caption.is-on [data-act="x:xg"]').click();
     const open = await page.evaluate(() => window.__studio.xg());
+    const picks = [];
     for (let i = 0; i < 6; i++) {
-      await page.locator('#xg-range').fill(String(10 + i * 12));
-      await page.locator('.xg [data-x="lock"]').click();
+      await page.waitForFunction(() => window.__studio.xg()?.phase === 'pick', null, { timeout: 10000 });
+      const opts = await page.locator('.xg__opt').count();
+      // shots and passes, in turn
+      await page.locator('.xg__opt').nth(i % opts).click();
+      await page.waitForFunction(() => window.__studio.xg()?.phase === 'reveal', null, { timeout: 10000 });
+      picks.push(opts);
       await page.locator('.xg__next').click();
     }
     const fullTime = await page.locator('.xg__title').textContent();
+    const score = await page.evaluate(() => window.__studio.xg());
     await page.screenshot({ path: path.join(OUT, 'xg-full-time.png') });
     const adoption = await page.evaluate(() => window.__studio.adoption());
     await page.keyboard.press('Escape');
@@ -367,9 +371,9 @@ export async function adversarial(base) {
     if (corner.focus !== 'console' || !corner.spots.some((x) => /Yellow disc/.test(x)) || corner.caption !== 'The console corner') throw new Error(`console: ${JSON.stringify(corner)}`);
     if (!inserted.discIn || inserted.focus !== 'crt') throw new Error(`insert: ${JSON.stringify(inserted)}`);
     if (paused !== 'paused' || backOne !== 'console' || backTwo !== 'quests') throw new Error(`Escape: ${paused}, ${backOne}, ${backTwo}`);
-    if (ballCaption !== 'Matchday Lab' || !open || !/model/.test(fullTime) || !closed) throw new Error(`xG: ${ballCaption}, ${open}, ${fullTime}, ${closed}`);
+    if (!open || picks.some((n) => n < 2) || !/^Full time/.test(fullTime) || score?.phase !== 'final' || !closed) throw new Error(`xG: ${JSON.stringify({ open, picks, fullTime, score, closed })}`);
     if (!adoption.done.includes('console') || !adoption.done.includes('xg')) throw new Error(`adoption: ${JSON.stringify(adoption)}`);
-    return { wall: wall.length, inserted, paused, fullTime, adoption: adoption.percent };
+    return { wall: wall.length, inserted, paused, picks, fullTime, quality: score.quality, adoption: adoption.percent };
   });
 
   // The side quests: the wall behind the visitor, the cork board, a card; Escape steps back
@@ -438,7 +442,10 @@ export async function adversarial(base) {
     if (!wall.some((x) => /Back to the desk/.test(x))) throw new Error(`no way back from the wall: ${wall.join(', ')}`);
     if (detail.parts < 3 || !detail.snap) throw new Error(`card detail: ${JSON.stringify(detail)}`);
     if (board.focus !== 'board' || board.spots.length < 9) throw new Error(`board: ${JSON.stringify(board)}`);
-    if (card !== 'Home repairs') throw new Error(`card caption: ${card}`);
+    if (card !== 'Oven door repair') throw new Error(`card caption: ${card}`);
+    // every board dot names a different card, and the wall has no leftover from the old board
+    if (new Set(board.spots).size !== board.spots.length) throw new Error(`duplicate board names: ${board.spots.join(', ')}`);
+    if (!wall.some((x) => /Family Hub/.test(x)) || wall.some((x) => /Dragon|The bench/.test(x))) throw new Error(`wall dots: ${wall.join(', ')}`);
     if (backOne !== 'quests' || backTwo !== 'home') throw new Error(`Escape: ${backOne}, ${backTwo}`);
     if (run.focus !== 'run' || run.spots.length < 3) throw new Error(`runner's corner: ${JSON.stringify(run)}`);
     if (!log || log.id !== 'runlog' || log.open < 0.95 || log.total < 4) throw new Error(`log: ${JSON.stringify(log)}`);
@@ -446,6 +453,40 @@ export async function adversarial(base) {
     if (turned.left !== 2 || turned.right !== 3) throw new Error(`after one turn: ${JSON.stringify(turned)}`);
     if (down) throw new Error(`still in hand: ${JSON.stringify(down)}`);
     return { wall: wall.length, board: board.spots.length, card, parts: detail.parts, log: log.total };
+  });
+
+  // The Family Hub on the bench: the tablet opens the morning deck; the arrow keys and the
+  // buttons sort all eight cards, each lights the integration it uses; Escape closes it.
+  await run('family hub: sort the morning deck', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.goto(`${base}/?studio&capture`, { waitUntil: 'load' });
+    await waitForStudio(page);
+    const step = (n) => page.evaluate((n) => window.__studio.step(1 / 30, n), n);
+    await step(110);
+    await page.evaluate(() => window.__studio.use('quests'));
+    await step(110);
+    await page.evaluate(() => window.__studio.use('hub'));
+    const open = await page.evaluate(() => window.__studio.hub());
+    const keys = ['ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowDown'];
+    for (const k of keys) {
+      await page.keyboard.press(k);
+      await page.waitForTimeout(320);
+    }
+    const end = await page.evaluate(() => window.__studio.hub());
+    const lit = await page.locator('.hub__wires li.is-on').count();
+    const title = await page.locator('.hub__title').textContent();
+    await page.screenshot({ path: path.join(OUT, 'hub-sorted.png') });
+    const adoption = await page.evaluate(() => window.__studio.adoption());
+    await page.keyboard.press('Escape');
+    const closed = !(await page.evaluate(() => window.__studio.hub()));
+    await ctx.close();
+    if (!open || open.left !== 8) throw new Error(`open: ${JSON.stringify(open)}`);
+    if (!end?.done || end.log !== 8 || !/^Morning sorted/.test(title)) throw new Error(`end: ${JSON.stringify(end)}, ${title}`);
+    if (lit < 6) throw new Error(`integrations lit: ${lit}`);
+    if (!adoption.done.includes('hub') || !closed) throw new Error(`adoption ${JSON.stringify(adoption)}, closed ${closed}`);
+    return { lit, title, adoption: adoption.percent };
   });
 
   // The film on the display: it starts from the menu, plays, and Escape ends it without leaving

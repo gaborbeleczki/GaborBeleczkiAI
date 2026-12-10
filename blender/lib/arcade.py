@@ -139,23 +139,38 @@ def television(coll, coll_dyn) -> dict:
     sy_c, sz_c = t['y'] + SCREEN_DY, zc + SCREEN_DZ
     # the dark surround the glass sits in
     parts.append(box('tv_bezel', (0.003, SCREEN_W + 0.03, SCREEN_H + 0.03), (x_front - 0.001, sy_c, sz_c), coll, dark, bevel=0.008, segments=3))
-    # the speaker: vertical slots right of the screen (towards -y)
+    # the speaker: a cloth panel in a thin frame right of the screen (towards -y)
     gy = t['y'] - t['w'] / 2 + 0.035
-    for k in range(7):
-        parts.append(box(f'tv_grille_{k}', (0.003, 0.0045, 0.13), (x_front - 0.001, gy + k * 0.0085 - 0.026, sz_c + 0.02), coll, dark, bevel=0.0015, segments=2))
-    # buttons under the speaker; the standby light is live
-    for k in range(3):
-        parts.append(box(f'tv_btn_{k}', (0.006, 0.014, 0.009), (x_front - 0.002, gy + (k - 1) * 0.022, sz_c - 0.085), coll, dark, bevel=0.002, segments=2))
+    parts.append(box('tv_grille_frame', (0.003, 0.058, 0.148), (x_front - 0.001, gy, sz_c + 0.02), coll, dark, bevel=0.004, segments=3))
+    parts.append(box('tv_grille_cloth', (0.003, 0.05, 0.14), (x_front - 0.0022, gy, sz_c + 0.02), coll, M.wool('#55575C', 'tv_cloth', 900.0), bevel=0.003, segments=2))
+    # two knobs under the speaker, channel and volume, with a pointer line
+    for k, turn in enumerate((-35.0, 50.0)):
+        ky, kz = gy + (k - 0.5) * 0.026, sz_c - 0.082
+        knob = cylinder(f'tv_knob_{k}', 0.0105, 0.012, (0, 0, 0), coll, dark, segs=28, bevel=0.0025)
+        knob.matrix_basis = Matrix.Translation(Vector((x_front - 0.006, ky, kz))) @ Matrix.Rotation(math.radians(90), 4, 'Y')
+        parts.append(knob)
+        ptr = box(f'tv_knob_ptr_{k}', (0.0012, 0.0016, 0.008), (0, 0, 0), coll, M.matte('#E9E4DA', 'tv_knob_mark', 0.5))
+        ptr.matrix_basis = Matrix.Translation(Vector((x_front - 0.0122, ky, kz))) @ Matrix.Rotation(math.radians(turn), 4, 'X') @ Matrix.Translation(Vector((0, 0, 0.004)))
+        parts.append(ptr)
     led = sphere('crt_led', 0.0032, (x_front - 0.002, gy, sz_c - 0.115), coll_dyn, M.emission('#FF4A3A', 1.5, 'crt_led_glow'), segs=12, rings=8)
     tag(led, dyn='crt_led')
     # rabbit ears
     top = z0 + t['h']
     ax, ay = x_mid + 0.03, t['y'] - 0.04
-    parts.append(sphere('tv_ear_base', 0.032, (ax, ay, top), coll, dark, segs=28, rings=14, scale=(1, 1.3, 0.55)))
+    chrome = M.metal('#C9CBCF', 'chrome', 0.18)
+    parts.append(cylinder('tv_ear_base', 0.034, 0.012, (ax, ay, top + 0.006), coll, dark, segs=36, bevel=0.004))
+    parts.append(sphere('tv_ear_dome', 0.026, (ax, ay, top + 0.012), coll, dark, segs=32, rings=16, scale=(1, 1, 0.62)))
+    parts.append(sphere('tv_ear_knuckle', 0.0075, (ax, ay, top + 0.03), coll, chrome, segs=18, rings=10))
     for k, (dy, dz, lean) in enumerate(((0.16, 0.25, 0.05), (-0.13, 0.24, 0.07))):
-        tip = (ax + lean, ay + dy, top + dz)
-        parts.append(tube_along(f'tv_ear_{k}', [(ax, ay, top + 0.012), tip], 0.0022, coll, M.metal('#C9CBCF', 'chrome', 0.18), segs=8))
-        parts.append(sphere(f'tv_ear_tip_{k}', 0.0045, tip, coll, M.metal('#C9CBCF', 'chrome', 0.18), segs=12, rings=8))
+        base = Vector((ax, ay, top + 0.03))
+        tip = Vector((ax + lean, ay + dy, top + dz))
+        # three telescoping sections, each a little thinner, with a collar where they meet
+        for j, (r, f0, f1) in enumerate(((0.0032, 0.0, 0.36), (0.0025, 0.34, 0.7), (0.0019, 0.68, 1.0))):
+            a, b = base.lerp(tip, f0), base.lerp(tip, f1)
+            parts.append(tube_along(f'tv_ear_{k}_{j}', [tuple(a), tuple(b)], r, coll, chrome, segs=10))
+            if j:
+                parts.append(sphere(f'tv_ear_collar_{k}_{j}', r + 0.0011, tuple(a), coll, chrome, segs=12, rings=8))
+        parts.append(sphere(f'tv_ear_tip_{k}', 0.005, tuple(tip), coll, chrome, segs=14, rings=8))
     # the glass: dark until the console wakes it (the browser paints it)
     glass = M.matte('#1B2221', 'crt_glass', 0.1)
     screen = screen_mesh('crt_screen', coll_dyn, glass, x_front - 0.004, sy_c, sz_c)

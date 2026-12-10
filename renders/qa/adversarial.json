@@ -3,15 +3,14 @@
   "total": 1,
   "checks": [
     {
-      "name": "adoption: counted once, remembered",
+      "name": "side quests: wall, board, a card, the training log",
       "pass": true,
       "detail": {
-        "percent": 21,
-        "done": [
-          "lights",
-          "sphere",
-          "window"
-        ]
+        "wall": 8,
+        "board": 11,
+        "card": "Oven door repair",
+        "parts": 5,
+        "log": 4
       },
       "errors": []
     }

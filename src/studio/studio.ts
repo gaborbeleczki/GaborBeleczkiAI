@@ -23,6 +23,7 @@ import { Adoption } from './ui/adoption.ts';
 import { Hotspots, type Spot } from './ui/hotspots.ts';
 import { Hud, type HudAction } from './ui/hud.ts';
 import { XgGame } from './ui/xg.ts';
+import { HubDeck, HubScreen } from './ui/hub.ts';
 
 interface StudioMeta {
   poses: Record<string, { pos: number[]; target: number[]; fit: [number, number] }>;
@@ -32,6 +33,10 @@ interface StudioMeta {
   objects: Record<string, number[]>;
   /** the cards on the cork board */
   quests?: Record<string, number[]>;
+  /** each card's width and height on the board */
+  questSize?: Record<string, [number, number]>;
+  /** the Family Hub tablet's screen on the bench */
+  hubScreen?: { center: number[]; size: [number, number] };
   runlog?: { w: number; h: number; cover_t: number; pages_t: number; page_w: number; page_h: number; page_x: number };
   /** where a book is laid open to read: the desk's surface in front of the keyboard */
   reading?: { spot: number[] };
@@ -73,7 +78,7 @@ const HINTS: Record<Focus, string> = {
   window: 'Budapest across the Danube · move to look around · watch for tram 2<br><small>Photos: Wilfredor (CC0) · Yair-haklai (CC BY-SA 4.0), Wikimedia Commons; weather restyled with an image model</small>',
   record: 'Budapest sessions: lounge deep house, generated live · click again to stop',
   quests: 'The side-quest wall: none of it was on the roadmap · pick a card · <kbd>Q</kbd> back to the desk',
-  board: 'Ten things that shipped anyway · pick a card for what it does and what it is made of · <kbd>Q</kbd> back to the desk',
+  board: 'Nine things that shipped anyway · pick a card for what it does and what it is made of · <kbd>Q</kbd> back to the desk',
   run: 'The runner’s corner · the training log is on the sill · <kbd>Esc</kbd> to step back',
   console: 'The console corner · put the yellow disc in to play the game from my portfolio page · <kbd>Esc</kbd> to step back',
   crt: 'A day in the role · <kbd>Enter</kbd> start · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>P</kbd> pause · <kbd>Esc</kbd> step back',
@@ -146,6 +151,8 @@ export class Studio {
   /** the console corner, and Matchday Lab's little xG game */
   private arcade?: Arcade;
   private xg?: XgGame;
+  private hub?: HubDeck;
+  private hubScreen?: HubScreen;
 
   constructor(private readonly host: HTMLElement, private readonly opts: StudioOptions) {
     host.classList.add('studio');
@@ -411,6 +418,20 @@ export class Studio {
       onDone: () => this.adoption.mark('xg'),
       onClose: () => this.renderer.domElement.focus({ preventScroll: true }),
       announce: (t) => this.hud.announce(t),
+      seed: this.capture ? 7 : undefined,
+      reduceMotion: this.reduceMotion,
+    });
+    // the Family Hub: its "Today" page on the tablet, and the morning deck to sort
+    const hubMesh = root.getObjectByName('hub_screen');
+    if (hubMesh instanceof THREE.Mesh) {
+      this.hubScreen = new HubScreen(hubMesh);
+      this.hubScreen.setNight(this.night);
+    }
+    this.hub = new HubDeck(this.host, {
+      onDone: () => this.adoption.mark('hub'),
+      onClose: () => this.renderer.domElement.focus({ preventScroll: true }),
+      announce: (t) => this.hud.announce(t),
+      reduceMotion: this.reduceMotion,
     });
 
     // candle flame
@@ -587,7 +608,8 @@ export class Studio {
       legend: () => this.playLegend(),
       arcade: () => (this.arcade ? { discIn: this.arcade.discIn, phase: this.arcade.phase, collected: this.arcade.collected } : null),
       arcadePng: () => this.arcade?.canvas.toDataURL('image/png') ?? null,
-      xg: () => !!this.xg?.isOpen,
+      xg: () => (this.xg?.isOpen ? this.xg.debug() : null),
+      hub: () => (this.hub?.isOpen ? this.hub.debug() : null),
       intro: () => this.screen.introPlaying,
       adoption: () => ({ percent: this.adoption.percent, done: this.adoption.list().filter((x) => x.done).map((x) => x.a.id) }),
       debugBook: (id: FolioId) => {
@@ -826,6 +848,7 @@ export class Studio {
   private setNight(night: boolean): void {
     if (night !== this.night) this.adoption.mark('lights');
     this.night = night;
+    this.hubScreen?.setNight(night);
     this.pendant?.nudge(0.8);
     this.dayGoal = night ? 0 : 1;
     this.hud.setNight(night);
@@ -1112,7 +1135,8 @@ export class Studio {
       const c = questCards[key];
       if (!c) return;
       this.adoption.card(key);
-      return this.hud.showCaption({ ...c, snap: key, actions: key === 'matchday' ? [{ label: 'Beat the xG model', act: 'xg' }] : undefined });
+      const actions = key === 'matchday' ? [{ label: 'Play the matchday game', act: 'xg' }] : key === 'hub' ? [{ label: 'Sort the morning', act: 'hub' }] : undefined;
+      return this.hud.showCaption({ ...c, snap: key, actions });
     }
     switch (id) {
       case 'shelf':
@@ -1185,13 +1209,16 @@ export class Studio {
         if (this.focus !== 'crt') return this.setFocus('crt');
         return this.arcade.play();
       case 'ball':
-        if (!atWall(this.focus)) this.setFocus('quests');
-        return this.hud.showCaption({ ...captions.ball, snap: 'matchday', actions: [{ label: 'Beat the xG model', act: 'xg' }] });
+        // the football is the Matchday Lab's kick-off: straight into the game
+        this.hud.showCaption(null);
+        return this.xg?.open();
+      case 'hub':
+        this.hud.showCaption(null);
+        return this.hub?.open();
       case 'kettlebell':
       case 'padel':
-      case 'bench':
         if (this.focus !== 'quests' && this.focus !== 'board') this.setFocus('quests');
-        return this.hud.showCaption(captions[id]);
+        return this.hud.showCaption({ ...captions[id], snap: id === 'padel' ? 'padel' : undefined });
       case 'music':
         void this.toggleMusic().then(() => this.hud.showCaption({ ...(this.music.playing ? captions.musicOn : captions.musicOff), actions: [{ label: this.music.playing ? 'Stop' : 'Play', act: 'music' }] }));
         return;
@@ -1228,6 +1255,10 @@ export class Studio {
     if (id === 'xg') {
       this.hud.showCaption(null);
       return this.xg?.open();
+    }
+    if (id === 'hub') {
+      this.hud.showCaption(null);
+      return this.hub?.open();
     }
     if (id === 'arcade:insert') {
       this.hud.showCaption(null);
@@ -1372,7 +1403,8 @@ export class Studio {
     else if (hitId === 'console') label = this.arcade?.discIn ? 'Retro console · to the television' : this.focus === 'console' ? 'Retro console · put the disc in' : 'Retro console · step closer';
     else if (hitId === 'disc') label = this.arcade?.discIn ? 'The disc is in · play' : 'Yellow disc · put it in';
     else if (hitId === 'crt') label = !this.arcade?.discIn ? 'The television · put the disc in first' : this.focus !== 'crt' ? 'The television · play' : this.arcade.playing ? '' : 'Press start';
-    else if (hitId === 'ball') label = 'Football · Matchday Lab';
+    else if (hitId === 'ball') label = 'Football · kick off Matchday Lab';
+    else if (hitId === 'hub') label = 'Family Hub · sort the morning';
     this.renderer.domElement.style.cursor = target ? 'pointer' : 'default';
     this.hud.showTip(target && label && e.pointerType === 'mouse' ? label : null, e.clientX, e.clientY);
   }
@@ -1455,6 +1487,14 @@ export class Studio {
       if (e.key === 'Escape') {
         e.preventDefault();
         this.xg.close();
+      }
+      return;
+    }
+    if (this.hub?.isOpen) {
+      // so is the Family Hub's deck (its arrow keys sort the cards)
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.hub.close();
       }
       return;
     }
@@ -1556,16 +1596,21 @@ export class Studio {
       at('shoes', 0.06) && { id: 'shoes', label: 'Megablasts · Ekiden green', at: at('shoes', 0.06)!, focus: ['run'] },
       at('bib') && { id: 'bib', label: '255', at: at('bib')!, focus: ['run'] },
       at('medal') && { id: 'medal', label: 'Finisher medal', at: at('medal')!, focus: ['run'] },
-      at('board', 0.52) && { id: 'board', label: 'The cork board · step closer', at: at('board', 0.3)!, focus: ['quests'] },
-      at('poster') && { id: 'poster', label: 'The Dragon of Risk', at: at('poster')!, focus: ['quests'] },
+      // between the board's two rows, so it sits on cork rather than on a card
+      at('board') && { id: 'board', label: 'The cork board · step closer', at: at('board', -0.03)!, focus: ['quests'] },
+      at('poster') && { id: 'poster', label: 'Film poster · The roadmap, unrolled', at: at('poster')!, focus: ['quests'] },
       at('kettlebell') && { id: 'kettlebell', label: 'Kettlebell', at: at('kettlebell')!, focus: ['quests'] },
       at('padel') && { id: 'padel', label: 'Padel', at: at('padel')!, focus: ['quests'] },
-      at('bench') && { id: 'bench', label: 'The bench', at: at('bench')!, focus: ['quests'] },
+      at('hub') && { id: 'hub', label: 'Family Hub · sort the morning', at: at('hub', 0.1)!, focus: ['quests'] },
       at('console') && { id: 'console', label: 'Retro console', at: at('console', 0.05)!, focus: ['quests'] },
-      at('ball') && { id: 'ball', label: 'Football · Matchday Lab', at: at('ball', 0.02)!, focus: ['quests'] },
+      at('ball') && { id: 'ball', label: 'Football · kick off Matchday Lab', at: at('ball', 0.02)!, focus: ['quests'] },
       at('disc') && { id: 'disc', label: 'Yellow disc · put it in', at: at('disc', 0.02)!, focus: ['console'], when: () => !this.arcade?.discIn },
       at('crt') && { id: 'crt', label: 'The television · play', at: at('crt', 0.02)!, focus: ['console'], when: () => !!this.arcade?.discIn },
-      ...Object.entries(meta.quests ?? {}).map(([key, pos]) => ({ id: `quest:${key}`, label: questCards[key]?.title ?? key, at: v3(pos), focus: ['board'] })),
+      // a card's dot sits on its bottom edge and its name hangs below, clear of the cards beside it
+      ...Object.entries(meta.quests ?? {}).map(([key, pos]) => {
+        const h = meta.questSize?.[key]?.[1] ?? 0;
+        return { id: `quest:${key}`, label: questCards[key]?.title ?? key, at: v3(pos).add(new THREE.Vector3(0, -h / 2 + 0.012, 0)), focus: ['board'] as Focus[], place: 'below' as const };
+      }),
     ];
     return list.filter((x): x is Spot => !!x);
   }
