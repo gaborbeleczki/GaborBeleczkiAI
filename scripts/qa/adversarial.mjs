@@ -1,6 +1,8 @@
 // Adversarial checks: every hostile situation must land somewhere sensible (usually the original
 // portfolio at /page/), and the studio's things must work with the keyboard and in any order.
-import { browser, serve, waitForStudio, watch, writeJson } from './lib.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { OUT, browser, serve, waitForStudio, watch, writeJson } from './lib.mjs';
 
 export async function adversarial(base) {
   const checks = [];
@@ -239,16 +241,19 @@ export async function adversarial(base) {
     await page.evaluate(() => (window.__studio.focus('desk'), window.__studio.showOnScreen('role')));
     await page.evaluate(() => window.__studio.step(1 / 60, 30));
     await page.keyboard.press('g');
+    // the display plays the portfolio's own game (virtual:portfolio-game), which runs its own frames
+    await page.waitForFunction(() => window.__studio.game()?.phase === 'ready', null, { timeout: 20000 });
     await page.keyboard.press('Enter');
     await page.keyboard.down('ArrowRight');
-    await page.evaluate(() => window.__studio.step(1 / 60, 120));
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => window.__studio.step(1 / 60, 30));
     await page.keyboard.up('ArrowRight');
     const playing = await page.evaluate(() => window.__studio.game());
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.__studio.step(1 / 60, 10));
     const left = await page.evaluate(() => window.__studio.game());
     await ctx.close();
-    if (!playing || playing.phase !== 'playing' || !(playing.x > 80)) throw new Error(`while playing: ${JSON.stringify(playing)}`);
+    if (!playing || playing.phase !== 'playing' || !(playing.taken > 0) || !playing.sha) throw new Error(`while playing: ${JSON.stringify(playing)}`);
     if (left.phase !== 'paused') throw new Error(`after Escape: ${JSON.stringify(left)}`);
     return { playing, left };
   });
@@ -296,6 +301,75 @@ export async function adversarial(base) {
     errors.splice(0, errors.length, ...errors.filter((e) => !/cvHref|%7B%7B|404/.test(e)));
     if (href !== '/?studio') throw new Error(`pill href ${href}`);
     return { title };
+  });
+
+  // The console corner: the disc goes in, the television plays the portfolio's own game (read
+  // from /page/original/ at build time), Escape steps back one view at a time. And Matchday Lab's
+  // xG game, from the football: six shots, then the full-time score.
+  await run('console: the disc, the portfolio game, the xG game', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.goto(`${base}/?studio&capture`, { waitUntil: 'load' });
+    await waitForStudio(page);
+    const step = (n) => page.evaluate((n) => window.__studio.step(1 / 30, n), n);
+    const focus = () => page.evaluate(() => window.__studio.info().focus);
+    const arcade = () => page.evaluate(() => window.__studio.arcade());
+    await step(110);
+    await page.evaluate(() => window.__studio.use('quests'));
+    await step(110);
+    const wall = await page.evaluate(() => window.__studio.spots());
+    await page.evaluate(() => window.__studio.use('console'));
+    await step(60);
+    const corner = { focus: await focus(), spots: await page.evaluate(() => window.__studio.spots()), caption: await page.locator('.hud__caption.is-on h3').textContent().catch(() => null) };
+    await page.locator('.hud__caption.is-on [data-act="x:arcade:insert"]').click();
+    // the lid, the disc, the lid again, the warm-up, the camera: about four seconds
+    for (let i = 0; i < 8; i++) {
+      await step(20);
+      await page.waitForTimeout(150);
+    }
+    await page.waitForFunction(() => window.__studio.arcade()?.phase === 'ready', null, { timeout: 30000 });
+    const inserted = { ...(await arcade()), focus: await focus() };
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__studio.arcade()?.phase === 'playing', null, { timeout: 10000 });
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(1200);
+    await page.keyboard.up('ArrowRight');
+    await step(2);
+    const png = await page.evaluate(() => window.__studio.arcadePng());
+    fs.writeFileSync(path.join(OUT, 'console-tv.png'), Buffer.from(png.split(',')[1], 'base64'));
+    await page.keyboard.press('Escape'); // pauses the game
+    const paused = (await arcade()).phase;
+    await page.keyboard.press('Escape'); // the television -> the console
+    await step(40);
+    const backOne = await focus();
+    await page.keyboard.press('Escape'); // the console -> the wall
+    await step(40);
+    const backTwo = await focus();
+    // the football: Matchday Lab's card, and its xG game
+    await page.evaluate(() => window.__studio.use('ball'));
+    await step(5);
+    const ballCaption = await page.locator('.hud__caption.is-on h3').textContent().catch(() => null);
+    await page.locator('.hud__caption.is-on [data-act="x:xg"]').click();
+    const open = await page.evaluate(() => window.__studio.xg());
+    for (let i = 0; i < 6; i++) {
+      await page.locator('#xg-range').fill(String(10 + i * 12));
+      await page.locator('.xg [data-x="lock"]').click();
+      await page.locator('.xg__next').click();
+    }
+    const fullTime = await page.locator('.xg__title').textContent();
+    await page.screenshot({ path: path.join(OUT, 'xg-full-time.png') });
+    const adoption = await page.evaluate(() => window.__studio.adoption());
+    await page.keyboard.press('Escape');
+    const closed = !(await page.evaluate(() => window.__studio.xg()));
+    await ctx.close();
+    if (!wall.some((x) => /Retro console/.test(x)) || !wall.some((x) => /Matchday/.test(x))) throw new Error(`wall dots: ${wall.join(', ')}`);
+    if (corner.focus !== 'console' || !corner.spots.some((x) => /Yellow disc/.test(x)) || corner.caption !== 'The console corner') throw new Error(`console: ${JSON.stringify(corner)}`);
+    if (!inserted.discIn || inserted.focus !== 'crt') throw new Error(`insert: ${JSON.stringify(inserted)}`);
+    if (paused !== 'paused' || backOne !== 'console' || backTwo !== 'quests') throw new Error(`Escape: ${paused}, ${backOne}, ${backTwo}`);
+    if (ballCaption !== 'Matchday Lab' || !open || !/model/.test(fullTime) || !closed) throw new Error(`xG: ${ballCaption}, ${open}, ${fullTime}, ${closed}`);
+    if (!adoption.done.includes('console') || !adoption.done.includes('xg')) throw new Error(`adoption: ${JSON.stringify(adoption)}`);
+    return { wall: wall.length, inserted, paused, fullTime, adoption: adoption.percent };
   });
 
   // The side quests: the wall behind the visitor, the cork board, a card; Escape steps back
@@ -427,7 +501,7 @@ export async function adversarial(base) {
     await ctx.close();
     if (zero.percent !== 0) throw new Error(`fresh: ${JSON.stringify(zero)}`);
     if (some.done.sort().join() !== 'lights,sphere,window') throw new Error(`after three firsts: ${JSON.stringify(some)}`);
-    if (label !== '25%') throw new Error(`meter: ${label}`);
+    if (label !== `${some.percent}%`) throw new Error(`meter: ${label}, adoption ${some.percent}%`);
     if (kept.percent !== some.percent) throw new Error(`after reload: ${JSON.stringify(kept)}`);
     return some;
   });

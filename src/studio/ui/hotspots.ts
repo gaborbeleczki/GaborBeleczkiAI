@@ -11,6 +11,8 @@ export interface Spot {
   focus: string[];
   /** for something behind the visitor: when out of view, the dot waits on this edge and points */
   edge?: 'left' | 'right';
+  /** shown only while this holds (the disc's dot, once the disc is in, is not) */
+  when?: () => boolean;
 }
 
 export class Hotspots {
@@ -49,7 +51,7 @@ export class Hotspots {
 
   update(cam: THREE.PerspectiveCamera, focus: string, enabled: boolean, w: number, h: number): void {
     for (const it of this.items) {
-      let show = enabled && it.spot.focus.includes(focus);
+      let show = enabled && it.spot.focus.includes(focus) && (!it.spot.when || it.spot.when());
       if (show) {
         this.v.copy(it.spot.at).project(cam);
         const inView = this.v.z < 1 && Math.abs(this.v.x) < 0.96 && Math.abs(this.v.y) < 0.92;

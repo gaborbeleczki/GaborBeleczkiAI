@@ -285,6 +285,147 @@ def bib(path: str) -> str:
     return _save(img, path)
 
 
+# ---------------------------------------------------------------- the football side quest
+
+TURF = (13, 59, 36)
+STANDS = (6, 17, 11)
+CHALK = (238, 244, 234)
+LIME = (200, 255, 46)
+HOME = (47, 154, 232)
+AWAY = (242, 96, 47)
+
+
+def matchday(path: str) -> str:
+    """Matchday Lab's card: a floodlit half pitch, the shots of a final drawn by their xG, and
+    a question for whoever reads it. Colours from the app itself (stands, turf, chalk, lime)."""
+    w, h = 600, 760
+    img = Image.new('RGB', (w, h), STANDS)
+    d = ImageDraw.Draw(img)
+    # floodlight glow
+    glow = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(glow).ellipse((-120, -260, w + 120, 260), fill=60)
+    img = Image.composite(Image.new('RGB', (w, h), (40, 58, 44)), img, glow.filter(ImageFilter.GaussianBlur(70)))
+    d = ImageDraw.Draw(img)
+    title = font(66, 'ExtraBold')
+    d.text((34, 30), 'MATCHDAY', font=title, fill=CHALK)
+    d.text((34, 98), 'LAB', font=title, fill=LIME)
+    d.text((176, 118), 'football analytics, in a browser', font=font(22, 'Medium'), fill=(162, 184, 168))
+    # the half pitch, goal at the top
+    px0, py0, px1, py1 = 34, 178, w - 34, 640
+    d.rectangle((px0, py0, px1, py1), fill=TURF)
+    for i in range(6):   # mowing stripes
+        if i % 2:
+            d.rectangle((px0, py0 + i * (py1 - py0) / 6, px1, py0 + (i + 1) * (py1 - py0) / 6), fill=(16, 66, 41))
+    k = (px1 - px0) / 60.0   # StatsBomb units, uniform: the middle 60 of the 80-wide pitch
+
+    def P(x, y):   # pitch (x towards the goal at 120, y across 0..80) -> card pixels
+        return px0 + (y - 10) * k, py0 + (120 - x) * k
+    lw = 4
+    d.rectangle((px0, py0, px1, py1), outline=CHALK, width=lw)
+    d.rectangle((*P(120, 18), *P(102, 62)), outline=CHALK, width=lw)
+    d.rectangle((*P(120, 30), *P(114, 50)), outline=CHALK, width=lw)
+    cx, cy = P(108, 40)
+    d.ellipse((cx - 5, cy - 5, cx + 5, cy + 5), fill=CHALK)
+    # the D and the goal
+    r = 10 * k
+    d.arc((cx - r, cy - r, cx + r, cy + r), 37, 143, fill=CHALK, width=lw)
+    gx0, gy = P(120, 36)
+    gx1, _ = P(120, 44)
+    d.rectangle((gx0, gy - 14, gx1, gy), outline=CHALK, width=lw)
+    # the final's shots: dot size by expected goals, the goals filled
+    shots = [(111.8, 32.1, 0.32, True), (104.8, 30.1, 0.04, True), (116.6, 43.0, 0.34, True), (108.8, 45.3, 0.33, False),
+             (103.7, 45.1, 0.15, False), (109.7, 46.0, 0.12, False), (93.0, 27.0, 0.03, False), (100.5, 21.0, 0.05, False)]
+    for x, y, xg, goal in shots:
+        px, py = P(x, y)
+        rr_ = 7 + 40 * math.sqrt(xg)
+        col = AWAY if goal else HOME
+        if goal:
+            d.ellipse((px - rr_, py - rr_, px + rr_, py + rr_), fill=col, outline=CHALK, width=2)
+        else:
+            d.ellipse((px - rr_, py - rr_, px + rr_, py + rr_), outline=col, width=5)
+    # "you": a lime dot and a question
+    yx, yy = P(97, 40)
+    d.ellipse((yx - 13, yy - 13, yx + 13, yy + 13), fill=LIME)
+    d.text((yx + 22, yy - 18), 'you?', font=hand(52), fill=LIME)
+    d.text((34, 656), 'xG 0.07?', font=font(48, 'ExtraBold'), fill=CHALK)
+    d.text((262, 652), 'beat the model', font=hand(62), fill=LIME)
+    return _save(img, path)
+
+
+# ---------------------------------------------------------------- the console's disc
+
+GAME = dict(paper=(242, 242, 243), grid=(225, 227, 230), ink=(29, 45, 61), ink2=(65, 97, 128), mid=(89, 128, 166),
+            soft=(148, 188, 227), red=(200, 67, 43), coral=(255, 138, 110), gfill=(227, 232, 238))
+
+
+def _pixel_scene(d, x0, y0, w, h, s=1.0):
+    """A small scene in the style of the portfolio's platformer: squared paper, ground blocks, a
+    question crate, coins, the flag and the little hero."""
+    G = GAME
+    d.rectangle((x0, y0, x0 + w, y0 + h), fill=G['paper'])
+    step = int(16 * s)
+    for gx in range(x0, x0 + w, step):
+        d.line((gx, y0, gx, y0 + h), fill=G['grid'], width=1)
+    for gy in range(y0, y0 + h, step):
+        d.line((x0, gy, x0 + w, gy), fill=G['grid'], width=1)
+    t = int(32 * s)
+    gy = y0 + h - t
+    for gx in range(x0, x0 + w, t):
+        d.rectangle((gx, gy, gx + t - 2, y0 + h), fill=G['gfill'], outline=G['ink2'], width=2)
+    # steps up to the flag
+    for i in range(3):
+        for j in range(i + 1):
+            bx = x0 + w - t * (5 - i)
+            d.rectangle((bx, gy - t * (j + 1), bx + t - 2, gy - t * j - 2), fill=G['gfill'], outline=G['ink2'], width=2)
+    fx = x0 + w - int(t * 1.3)
+    d.line((fx, gy - t * 4, fx, gy), fill=G['ink'], width=max(2, int(3 * s)))
+    d.polygon([(fx, gy - t * 4), (fx + int(t * 0.9), gy - int(t * 3.6)), (fx, gy - int(t * 3.2))], fill=G['red'])
+    # a crate with a duty in it, and coins
+    cx, cy = x0 + int(w * 0.32), gy - int(t * 3.2)
+    d.rectangle((cx, cy, cx + t, cy + t), fill=G['soft'], outline=G['ink'], width=2)
+    d.text((cx + t * 0.3, cy + t * 0.12), '?', font=font(int(t * 0.7), 'ExtraBold'), fill=G['ink'])
+    for k in range(3):
+        ox = x0 + int(w * 0.5) + k * int(t * 0.8)
+        oy = gy - int(t * 2.2)
+        d.ellipse((ox, oy, ox + int(t * 0.42), oy + int(t * 0.42)), fill=(232, 185, 60), outline=G['ink'], width=1)
+    # the hero mid-jump: a navy figure with a coral tie
+    hx, hy = x0 + int(w * 0.18), gy - int(t * 2.0)
+    d.rounded_rectangle((hx, hy, hx + int(t * 0.62), hy + int(t * 1.0)), radius=int(t * 0.12), fill=G['ink'])
+    d.ellipse((hx + int(t * 0.08), hy - int(t * 0.5), hx + int(t * 0.54), hy - int(t * 0.04)), fill=(244, 222, 200), outline=G['ink'], width=2)
+    d.polygon([(hx + int(t * 0.31), hy + int(t * 0.12)), (hx + int(t * 0.4), hy + int(t * 0.55)), (hx + int(t * 0.22), hy + int(t * 0.55))], fill=G['coral'])
+    # a bug, waiting
+    bx, by = x0 + int(w * 0.55), gy - int(t * 0.5)
+    d.ellipse((bx, by, bx + int(t * 0.75), by + int(t * 0.5)), fill=G['red'])
+
+
+def disc_cover(path: str) -> str:
+    """The insert of the disc's case: the game's title over a scene from it."""
+    w, h = 720, 640
+    img = Image.new('RGB', (w, h), (29, 45, 61))
+    d = ImageDraw.Draw(img)
+    _pixel_scene(d, 30, 150, w - 60, 400, 1.6)
+    d.text((34, 26), 'A DAY IN THE ROLE', font=font(64, 'ExtraBold'), fill=(244, 200, 74))
+    d.text((38, 100), 'a platformer from the portfolio · 1 player', font=font(26, 'Medium'), fill=(214, 235, 255))
+    d.rectangle((0, 570, w, h), fill=(244, 200, 74))
+    d.text((34, 582), 'INSERT DISC · PRESS START', font=font(34, 'ExtraBold'), fill=(29, 45, 61))
+    return _save(img, path)
+
+
+def disc_label(path: str) -> str:
+    """The yellow disc's printed face (for Blender's stills; the browser draws its own)."""
+    s = 1024
+    img = Image.new('RGB', (s, s), (242, 194, 48))
+    d = ImageDraw.Draw(img)
+    c = s / 2
+    for r in range(470, 140, -26):
+        d.ellipse((c - r, c - r, c + r, c + r), outline=(234, 184, 40), width=3)
+    d.ellipse((c - 128, c - 128, c + 128, c + 128), fill=(226, 226, 222))
+    d.ellipse((c - 62, c - 62, c + 62, c + 62), fill=(120, 120, 120))
+    d.text((c - 300, c - 360), 'A day in the role', font=hand(118), fill=(29, 45, 61))
+    d.text((c - 150, c + 200), 'portfolio edition', font=hand(70, False), fill=(200, 67, 43))
+    return _save(img, path)
+
+
 def make_all(out_dir: str) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     p = lambda n: os.path.join(out_dir, n)
@@ -301,6 +442,9 @@ def make_all(out_dir: str) -> dict:
         'ribbon': ribbon(p('ribbon.jpg')),
         'racket': racket(p('racket.jpg')),
         'bib': bib(p('bib.jpg')),
+        'matchday': matchday(p('q_matchday.jpg')),
+        'disc_cover': disc_cover(p('disc_cover.jpg')),
+        'disc_label': disc_label(p('disc_label.jpg')),
     }
     if os.path.exists(g('dwarf.jpg')):
         out['dwarf'] = photo_print(p('q_dwarf.jpg'), g('dwarf.jpg'), 'Wroclaw. We counted dwarfs.')

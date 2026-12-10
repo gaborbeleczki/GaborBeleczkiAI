@@ -32,6 +32,9 @@ export const LOOKS: Record<string, Look> = {
   quests: { eye: [0.04, 0.02], target: [0.1, 0.05], drift: 0 },
   board: { eye: [0.02, 0.012], target: [0.04, 0.02], drift: 0 },
   run: { eye: [0.04, 0.02], target: [0.08, 0.04], drift: 0 },
+  // the console corner; at the television the picture holds still, like the display
+  console: { eye: [0.02, 0.012], target: [0.04, 0.02], drift: 0 },
+  crt: { eye: [0, 0], target: [0, 0], drift: 0 },
 };
 
 /**

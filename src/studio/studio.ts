@@ -18,9 +18,11 @@ import { CameraRig, LOOKS, type Pose } from './core/rig.ts';
 import { Turntable } from './core/turntable.ts';
 import { WindowView, type VehicleMeta, type WindowMeta, type WindowTextures } from './core/window.ts';
 import { Screen } from './screen/screen.ts';
+import { Arcade, type ArcadeMeta, type GamePhase } from './core/arcade.ts';
 import { Adoption } from './ui/adoption.ts';
 import { Hotspots, type Spot } from './ui/hotspots.ts';
 import { Hud, type HudAction } from './ui/hud.ts';
+import { XgGame } from './ui/xg.ts';
 
 interface StudioMeta {
   poses: Record<string, { pos: number[]; target: number[]; fit: [number, number] }>;
@@ -38,6 +40,8 @@ interface StudioMeta {
   pendantPivot?: number[];
   tonearm?: { pivot: number[] };
   window: { center: number[]; size: [number, number] };
+  /** the console corner: the television, the console's lid, the disc */
+  arcade?: ArcadeMeta;
   atlases: string[];
   bake: Record<string, Record<string, { lmax: number }>>;
 }
@@ -47,7 +51,11 @@ export interface StudioOptions {
   onFatal(reason: string): void;
 }
 
-type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'record' | 'objects' | 'quests' | 'board' | 'run';
+type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'record' | 'objects' | 'quests' | 'board' | 'run' | 'console' | 'crt';
+
+/** One step back from each place: the board and the console corner are on the side-quest wall. */
+const PARENT: Partial<Record<Focus, Focus>> = { board: 'quests', console: 'quests', crt: 'console' };
+const atWall = (f: Focus) => f === 'quests' || f === 'board' || f === 'console' || f === 'crt';
 
 /** What is in the visitor's hands: a dossier or the notebook (a Book), or a card, the CV, the phone. */
 type InHand = { kind: 'book'; book: Book; id: string } | { kind: 'held'; held: Held; id: string } | null;
@@ -67,6 +75,8 @@ const HINTS: Record<Focus, string> = {
   quests: 'The side-quest wall: none of it was on the roadmap · pick a card · <kbd>Q</kbd> back to the desk',
   board: 'Ten things that shipped anyway · pick a card for what it does and what it is made of · <kbd>Q</kbd> back to the desk',
   run: 'The runner’s corner · the training log is on the sill · <kbd>Esc</kbd> to step back',
+  console: 'The console corner · put the yellow disc in to play the game from my portfolio page · <kbd>Esc</kbd> to step back',
+  crt: 'A day in the role · <kbd>Enter</kbd> start · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>P</kbd> pause · <kbd>Esc</kbd> step back',
 };
 
 export class Studio {
@@ -133,6 +143,9 @@ export class Studio {
   /** a line for the reading bar while a dossier is on its way */
   private openingLine = openingLines[0];
   private legendBusy = false;
+  /** the console corner, and Matchday Lab's little xG game */
+  private arcade?: Arcade;
+  private xg?: XgGame;
 
   constructor(private readonly host: HTMLElement, private readonly opts: StudioOptions) {
     host.classList.add('studio');
@@ -158,7 +171,7 @@ export class Studio {
     canvas.setAttribute('aria-label', '3D studio. Use the Chapters button or the number keys 0 to 7 to open chapters.');
     host.appendChild(canvas);
     this.hud = new Hud(host, {
-      back: () => (this.inHand ? this.putDown() : this.setFocus(this.focus === 'board' ? 'quests' : 'home')),
+      back: () => (this.inHand ? this.putDown() : this.setFocus(PARENT[this.focus] ?? 'home')),
       toggleLights: () => this.setNight(!this.night),
       toggleSound: () => this.toggleMusic(),
       pageView: () => this.opts.onExit(),
@@ -386,6 +399,20 @@ export class Studio {
     }
     this.turntable = new Turntable(root.getObjectByName('tt_platter'), root.getObjectByName('tt_record'), arm);
 
+    // the console corner: a disc, a top-loader and a small television that plays the portfolio's game
+    if (meta.arcade) {
+      this.arcade = new Arcade(root, meta.arcade, this.host, {
+        onPhase: (p) => this.onGamePhase(p),
+        onCollect: (d, got) => this.hud.announce(`Deliverable ${d.n} collected: ${d.t}. ${d.d} ${got} of 5.`),
+        announce: (t) => this.hud.announce(t),
+      }, this.reduceMotion);
+    }
+    this.xg = new XgGame(this.host, {
+      onDone: () => this.adoption.mark('xg'),
+      onClose: () => this.renderer.domElement.focus({ preventScroll: true }),
+      announce: (t) => this.hud.announce(t),
+    });
+
     // candle flame
     const flameTex = this.flameTexture();
     this.flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: '#ffc27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
@@ -452,7 +479,7 @@ export class Studio {
     const coarse = matchMedia('(pointer: coarse)').matches;
     const full = mem >= 8 && !coarse && this.renderer.capabilities.maxTextureSize >= 4096;
     // (the walls' albedo is 2K already, and the side-quest wall is small: neither has a smaller sibling)
-    const sharp = (g: string, kind: string) => (full || g === 'quests' || g === 'shoes' || (g === 'walls' && kind === 'albedo') ? `/textures/${g}_${kind}.webp` : `/textures/${g}_${kind}_md.webp`);
+    const sharp = (g: string, kind: string) => (full || g === 'quests' || g === 'shoes' || g === 'arcade' || (g === 'walls' && kind === 'albedo') ? `/textures/${g}_${kind}.webp` : `/textures/${g}_${kind}_md.webp`);
     const states: ('evening' | 'day')[] = this.night ? ['evening', 'day'] : ['day', 'evening'];
     try {
       for (const m of this.baked) {
@@ -500,6 +527,7 @@ export class Studio {
     on(window, 'keydown', (e) => this.onKey(e as KeyboardEvent));
     on(window, 'keyup', (e) => {
       if (this.focus === 'desk' && this.screen.keyUp(e as KeyboardEvent)) e.preventDefault();
+      if (this.focus === 'crt') this.arcade?.key(e as KeyboardEvent, false);
     });
     on(document, 'visibilitychange', () => (document.hidden ? this.pause() : this.resume()));
     on(canvas, 'webglcontextlost', (e) => {
@@ -557,6 +585,9 @@ export class Studio {
       spots: () => [...this.host.querySelectorAll<HTMLElement>('.spot:not(.is-hidden)')].map((el) => el.getAttribute('aria-label')),
       showOnScreen: (id: FolioId) => this.showOnScreen(id),
       legend: () => this.playLegend(),
+      arcade: () => (this.arcade ? { discIn: this.arcade.discIn, phase: this.arcade.phase, collected: this.arcade.collected } : null),
+      arcadePng: () => this.arcade?.canvas.toDataURL('image/png') ?? null,
+      xg: () => !!this.xg?.isOpen,
       intro: () => this.screen.introPlaying,
       adoption: () => ({ percent: this.adoption.percent, done: this.adoption.list().filter((x) => x.done).map((x) => x.a.id) }),
       debugBook: (id: FolioId) => {
@@ -681,6 +712,7 @@ export class Studio {
     this.cleanups.forEach((f) => f());
     this.music.dispose();
     this.screen?.dispose();
+    this.arcade?.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -723,6 +755,7 @@ export class Studio {
     }
     this.windowView?.update(dt, this.time, this.rig.camera, this.reduceMotion);
     this.screen.update(dt);
+    this.arcade?.update(dt);
     // the room recedes a little while something is held up to read
     const reading = this.inHand ? 1 : 0;
     this.motion.dim.value += (reading - this.motion.dim.value) * Math.min(1, dt * 4);
@@ -820,18 +853,71 @@ export class Studio {
     if (!this.inHand) this.rig.setLook(LOOKS[f] ?? LOOKS.home);
     this.screen.attention(f === 'desk');
     this.hud.setFocused(f !== 'home');
-    this.hud.atWall(f === 'quests' || f === 'board');
+    this.hud.atWall(atWall(f));
     this.hud.setHint(HINTS[f]);
     this.hud.showCaption(null);
-    if (f === 'home' || f === 'objects' || f === 'quests' || f === 'board' || f === 'run') this.namedUntil = this.time + 1.6 + 3.5;
+    if (f === 'home' || f === 'objects' || f === 'quests' || f === 'board' || f === 'run' || f === 'console') this.namedUntil = this.time + 1.6 + 3.5;
     if (f === 'window') this.windowView?.hurry();
     if (f === 'desk') this.adoption.mark('desk');
     if (f === 'window') this.adoption.mark('window');
-    if (f === 'quests' || f === 'board') this.adoption.mark('quests');
+    if (atWall(f)) this.adoption.mark('quests');
+    // the game runs only while someone is at the console; it waits, paused, at the television
+    this.arcade?.setActive(f === 'console' || f === 'crt');
+    if (f !== 'crt') this.arcade?.pause();
+    if (f === 'crt') this.hud.setHint(this.crtHint());
     // the first time anyone sits down at the desk, the display tells the legend
     if (f === 'desk' && arriving && !this.capture && !this.reduceMotion && !Adoption.legendSeen()) void this.playLegend();
     if (f !== 'desk') this.renderer.domElement.style.cursor = 'default';
     this.shelf?.setHover(null);
+  }
+
+  /** Step up to the console corner. With the disc already in, on to the television. */
+  private atConsole(): void {
+    const a = this.arcade;
+    if (!a) return;
+    if (a.discIn && this.focus === 'console') return this.setFocus('crt');
+    if (this.focus !== 'console') this.setFocus('console');
+    this.hud.showCaption({
+      ...(a.discIn ? captions.consoleOn : captions.console),
+      actions: a.discIn
+        ? [{ label: 'Play', act: 'arcade:play' }, { label: 'Take the disc out', act: 'arcade:eject', quiet: true }]
+        : [{ label: 'Put the disc in', act: 'arcade:insert' }, { label: 'The portfolio page ↗', href: '/page/', quiet: true }],
+    });
+  }
+
+  /** The disc goes in, the lid shuts, the television warms up; then the visitor sits in front of it. */
+  private async insertDisc(): Promise<void> {
+    const a = this.arcade;
+    if (!a) return;
+    if (a.discIn) return this.focus === 'crt' ? a.play() : this.setFocus('crt');
+    if (this.focus !== 'console') this.setFocus('console');
+    this.hud.showCaption(null);
+    // the keys go to the room (and from there to the game), not to the button that was pressed
+    this.renderer.domElement.focus({ preventScroll: true });
+    this.hud.announce('The disc goes into the console. The television warms up.');
+    if (!(await a.insert())) return;
+    if (this.focus === 'console') this.setFocus('crt');
+  }
+
+  private crtHint(): string {
+    const a = this.arcade;
+    if (!a?.discIn) return HINTS.console;
+    if (a.playing) return 'A day in the role · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>P</kbd> or <kbd>Esc</kbd> pause';
+    return HINTS.crt;
+  }
+
+  private onGamePhase(p: GamePhase): void {
+    if (p === 'playing') this.adoption.mark('console');
+    if (this.focus === 'crt') this.hud.setHint(this.crtHint());
+    const got = this.arcade?.collected ?? 0;
+    const say: Partial<Record<GamePhase, string>> = {
+      ready: 'The game from the portfolio page is ready. Press Enter to start.',
+      paused: 'Paused. Press Enter to carry on.',
+      over: `Game over. ${got} of 5 deliverables collected; they stay collected for the next run. Press Enter to try again.`,
+      won: 'Level complete: you reached HQ. Press Enter to play again.',
+      error: 'The disc could not be read. The game is still on the portfolio page.',
+    };
+    if (say[p]) this.hud.announce(say[p]!);
   }
 
   /**
@@ -1026,7 +1112,7 @@ export class Studio {
       const c = questCards[key];
       if (!c) return;
       this.adoption.card(key);
-      return this.hud.showCaption({ ...c, snap: key });
+      return this.hud.showCaption({ ...c, snap: key, actions: key === 'matchday' ? [{ label: 'Beat the xG model', act: 'xg' }] : undefined });
     }
     switch (id) {
       case 'shelf':
@@ -1089,6 +1175,18 @@ export class Studio {
       case 'poster':
         if (this.focus !== 'quests' && this.focus !== 'board') this.setFocus('quests');
         return this.hud.showCaption({ ...captions.poster, actions: [{ label: 'Watch the legend', act: 'legend' }] });
+      // ---- the console corner
+      case 'console':
+        return this.atConsole();
+      case 'disc':
+        return void this.insertDisc();
+      case 'crt':
+        if (!this.arcade?.discIn) return this.atConsole();
+        if (this.focus !== 'crt') return this.setFocus('crt');
+        return this.arcade.play();
+      case 'ball':
+        if (!atWall(this.focus)) this.setFocus('quests');
+        return this.hud.showCaption({ ...captions.ball, snap: 'matchday', actions: [{ label: 'Beat the xG model', act: 'xg' }] });
       case 'kettlebell':
       case 'padel':
       case 'bench':
@@ -1127,6 +1225,24 @@ export class Studio {
       return this.desk?.spinGlobe(1);
     }
     if (id === 'music') return this.use('music');
+    if (id === 'xg') {
+      this.hud.showCaption(null);
+      return this.xg?.open();
+    }
+    if (id === 'arcade:insert') {
+      this.hud.showCaption(null);
+      return void this.insertDisc();
+    }
+    if (id === 'arcade:play') {
+      this.hud.showCaption(null);
+      this.renderer.domElement.focus({ preventScroll: true });
+      return this.setFocus('crt');
+    }
+    if (id === 'arcade:eject') {
+      this.hud.showCaption(null);
+      void this.arcade?.eject().then(() => this.focus === 'console' && this.atConsole());
+      return;
+    }
     if (id === 'legend') {
       this.hud.showCaption(null);
       return void this.playLegend();
@@ -1138,7 +1254,7 @@ export class Studio {
     if (id === 'quests') {
       this.putDown(true);
       // at the wall, the same button turns you back to the desk
-      return this.setFocus(this.focus === 'quests' || this.focus === 'board' ? 'home' : 'quests');
+      return this.setFocus(atWall(this.focus) ? 'home' : 'quests');
     }
     if (id === 'home') {
       this.putDown(true);
@@ -1253,8 +1369,12 @@ export class Studio {
     else if (hitId.startsWith('quest:')) label = this.focus === 'board' ? `${label} · read` : 'Side quests · step closer';
     else if (hitId === 'board') label = this.focus === 'board' ? 'Step back' : 'Side quests · step closer';
     else if (hitId === 'shoes' || hitId === 'bib' || hitId === 'medal') label = this.focus === 'run' ? label : `${label} · the runner’s corner`;
+    else if (hitId === 'console') label = this.arcade?.discIn ? 'Retro console · to the television' : this.focus === 'console' ? 'Retro console · put the disc in' : 'Retro console · step closer';
+    else if (hitId === 'disc') label = this.arcade?.discIn ? 'The disc is in · play' : 'Yellow disc · put it in';
+    else if (hitId === 'crt') label = !this.arcade?.discIn ? 'The television · put the disc in first' : this.focus !== 'crt' ? 'The television · play' : this.arcade.playing ? '' : 'Press start';
+    else if (hitId === 'ball') label = 'Football · Matchday Lab';
     this.renderer.domElement.style.cursor = target ? 'pointer' : 'default';
-    this.hud.showTip(target && e.pointerType === 'mouse' ? label : null, e.clientX, e.clientY);
+    this.hud.showTip(target && label && e.pointerType === 'mouse' ? label : null, e.clientX, e.clientY);
   }
 
   private onPointerDown(e: PointerEvent): void {
@@ -1304,7 +1424,9 @@ export class Studio {
       this.hud.toggleMenu(false);
       return this.hud.toggleAdoption(false);
     }
-    if (this.focus !== 'home') this.setFocus(this.focus === 'board' ? 'quests' : 'home');
+    // a stray click beside the television does not end a game in progress
+    if (this.focus === 'crt' && this.arcade?.playing) return;
+    if (this.focus !== 'home') this.setFocus(PARENT[this.focus] ?? 'home');
   }
 
   private onWheel(e: WheelEvent): void {
@@ -1328,6 +1450,34 @@ export class Studio {
       e.preventDefault();
       return this.screen.skipIntro();
     }
+    if (this.xg?.isOpen) {
+      // the xG game is a dialog: its own controls take the keys, Escape closes it
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.xg.close();
+      }
+      return;
+    }
+    if (this.focus === 'crt' && this.arcade?.discIn && !this.inHand && !this.hud.captionOpen) {
+      const a = this.arcade;
+      if (e.key === 'Escape' && a.playing) {
+        e.preventDefault();
+        return a.pause();
+      }
+      if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        if (a.playing) a.pause();
+        else if (a.phase === 'paused') a.play();
+        return;
+      }
+      if (e.key === 'Enter' || (e.key === ' ' && !a.playing)) {
+        e.preventDefault();
+        return a.play();
+      }
+      if (a.key(e, true)) return;
+      // while the game runs, the studio's own shortcuts wait
+      if (a.playing) return;
+    }
     if (this.inHand) {
       if (e.key === 'Escape') return this.putDown();
       if (this.inHand.kind === 'book' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'PageDown' || e.key === 'PageUp')) {
@@ -1345,9 +1495,8 @@ export class Studio {
         this.hud.toggleMenu(false);
         return this.hud.toggleAdoption(false);
       }
-      // from the cork board, one step back is the wall it hangs on
-      if (this.focus === 'board') this.setFocus('quests');
-      else if (this.focus !== 'home') this.setFocus('home');
+      // one step back: from the cork board or the console to the wall, from the television to the console
+      if (this.focus !== 'home') this.setFocus(PARENT[this.focus] ?? 'home');
       return;
     }
     if (/^[0-7]$/.test(e.key)) {
@@ -1355,7 +1504,7 @@ export class Studio {
       return;
     }
     if (e.key === 'l' || e.key === 'L') return this.setNight(!this.night);
-    if (e.key === 'q' || e.key === 'Q') return this.act(this.focus === 'quests' || this.focus === 'board' ? 'home' : 'quests');
+    if (e.key === 'q' || e.key === 'Q') return this.act(atWall(this.focus) ? 'home' : 'quests');
     if (e.key === 'm' || e.key === 'M') return void this.toggleMusic();
     if (this.inHand) return;
     if (this.focus === 'desk' && this.screen.key(e)) {
@@ -1412,6 +1561,10 @@ export class Studio {
       at('kettlebell') && { id: 'kettlebell', label: 'Kettlebell', at: at('kettlebell')!, focus: ['quests'] },
       at('padel') && { id: 'padel', label: 'Padel', at: at('padel')!, focus: ['quests'] },
       at('bench') && { id: 'bench', label: 'The bench', at: at('bench')!, focus: ['quests'] },
+      at('console') && { id: 'console', label: 'Retro console', at: at('console', 0.05)!, focus: ['quests'] },
+      at('ball') && { id: 'ball', label: 'Football · Matchday Lab', at: at('ball', 0.02)!, focus: ['quests'] },
+      at('disc') && { id: 'disc', label: 'Yellow disc · put it in', at: at('disc', 0.02)!, focus: ['console'], when: () => !this.arcade?.discIn },
+      at('crt') && { id: 'crt', label: 'The television · play', at: at('crt', 0.02)!, focus: ['console'], when: () => !!this.arcade?.discIn },
       ...Object.entries(meta.quests ?? {}).map(([key, pos]) => ({ id: `quest:${key}`, label: questCards[key]?.title ?? key, at: v3(pos), focus: ['board'] })),
     ];
     return list.filter((x): x is Spot => !!x);

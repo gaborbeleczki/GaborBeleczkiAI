@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { header, footer, sections } from './src/site/render.ts';
 import { loadNotes } from './src/site/notes.ts';
 import { SITE_URL, cvPage, faqJsonLd, notePage, notesIndexPage, rss, sitemap } from './src/site/pages.ts';
+import { PORTFOLIO_EXPORT, VIRTUAL_ID, portfolioGameModule } from './src/site/portfolio-game.ts';
 
 // Renders the static page from content/profile.ts into index.html and emits the
 // notes, CV, RSS and sitemap pages next to it. The 3D studio is a separate lazy chunk.
@@ -61,6 +62,23 @@ function sitePages(): Plugin {
   };
 }
 
+// The console in the studio plays the game from the portfolio page: read straight out of the
+// portfolio's export on every build (see src/site/portfolio-game.ts), never copied by hand.
+function portfolioGame(): Plugin {
+  const resolved = '\0' + VIRTUAL_ID;
+  return {
+    name: 'gb-portfolio-game',
+    resolveId: (id) => (id === VIRTUAL_ID ? resolved : null),
+    load(id) {
+      if (id !== resolved) return null;
+      this.addWatchFile(PORTFOLIO_EXPORT);
+      const m = portfolioGameModule();
+      if (!m.ok) this.warn(`the console's game could not be read from ${PORTFOLIO_EXPORT}: ${m.reason}`);
+      return m.code;
+    },
+  };
+}
+
 // One version for the 3D assets (model, metadata, textures): it changes whenever any of them
 // does, and goes on every asset URL, so a returning visitor never mixes an old texture with a
 // new model from the cache.
@@ -77,7 +95,7 @@ function assetVersion(): string {
 process.env.VITE_ASSET_V = assetVersion();
 
 export default defineConfig({
-  plugins: [sitePages()],
+  plugins: [sitePages(), portfolioGame()],
   build: {
     target: 'es2022',
     assetsInlineLimit: 0,

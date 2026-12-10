@@ -420,6 +420,71 @@ const DRAW: Record<string, (g: G) => void> = {
     fillRR(g, 520, 266, 276 * 0.86, 12, 6, '#8A5A3C');
   },
 
+  // Matchday Lab: a floodlit scoreboard, the levels as squad numbers, a shot map on the turf
+  matchday(g) {
+    g.fillStyle = '#06110b';
+    g.fillRect(0, 0, SNAP_W, SNAP_H);
+    // the scoreboard bar
+    g.fillStyle = '#020805';
+    g.fillRect(0, 0, SNAP_W, 54);
+    text(g, 'MATCHDAY', 24, 28, 24, '#EEF4EA', 850);
+    text(g, 'LAB', 24 + g.measureText('MATCHDAY').width + 8, 28, 24, '#C8FF2E', 850);
+    ['1', '2', '3', '4', '5', '6', '7', '8'].forEach((n, i) => {
+      const x = 236 + i * 46;
+      fillRR(g, x, 12, 38, 30, 8, i === 3 ? 'rgba(200,255,46,0.18)' : 'rgba(255,255,255,0.04)');
+      text(g, n, x + 19, 28, 18, i === 3 ? '#EEF4EA' : '#6D8A76', 800, 'center');
+    });
+    fillRR(g, 640, 12, 180, 30, 8, '#0A1A12');
+    text(g, '16.6K shots', 730, 28, 14, '#C8FF2E', 700, 'center');
+    // the pitch, attacking upwards
+    const px = 24;
+    const py = 72;
+    const pw = 440;
+    const ph = 240;
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? '#0F4329' : '#0D3B24';
+      g.fillRect(px, py + (i * ph) / 8, pw, ph / 8);
+    }
+    g.strokeStyle = 'rgba(238,244,234,0.85)';
+    g.lineWidth = 2;
+    g.strokeRect(px, py, pw, ph + 20);
+    g.strokeRect(px + pw * 0.22, py, pw * 0.56, 98);
+    g.strokeRect(px + pw * 0.37, py, pw * 0.26, 34);
+    g.beginPath();
+    g.arc(px + pw / 2, py + 66, 56, Math.PI * 0.2, Math.PI * 0.8);
+    g.stroke();
+    const shots: [number, number, boolean][] = [[0.47, 0.16, true], [0.55, 0.3, false], [0.36, 0.34, true], [0.62, 0.22, false], [0.44, 0.5, false], [0.7, 0.42, false], [0.52, 0.12, true], [0.3, 0.6, false]];
+    for (const [sx, sy, goal] of shots) {
+      g.beginPath();
+      g.arc(px + sx * pw, py + sy * ph, goal ? 9 : 7, 0, Math.PI * 2);
+      if (goal) {
+        g.fillStyle = '#F2602F';
+        g.fill();
+      } else {
+        g.strokeStyle = '#2F9AE8';
+        g.lineWidth = 2.5;
+        g.stroke();
+      }
+    }
+    g.beginPath();
+    g.arc(px + 0.58 * pw, py + 0.36 * ph, 10, 0, Math.PI * 2);
+    g.fillStyle = '#C8FF2E';
+    g.fill();
+    // the coach panel
+    fillRR(g, 486, 72, 330, 240, 14, '#0A1A12');
+    text(g, 'LEVEL 4 · EXPECTED GOALS', 506, 98, 13, '#C8FF2E', 750);
+    text(g, 'How likely was that goal?', 506, 126, 19, '#EEF4EA', 700);
+    line(g, 506, 156, 270, 'rgba(238,244,234,0.16)');
+    line(g, 506, 176, 230, 'rgba(238,244,234,0.16)');
+    const rows: [string, number, string][] = [['Distance + angle', 0.273, '#6D8A76'], ['+ context', 0.2631, '#2F9AE8'], ['+ freeze frame', 0.2567, '#C8FF2E'], ['StatsBomb', 0.2525, '#EEF4EA']];
+    rows.forEach(([name, v, c], i) => {
+      const y = 208 + i * 26;
+      text(g, name, 506, y, 13, '#A2B8A8', 600);
+      fillRR(g, 640, y - 6, ((0.29 - v) / 0.04) * 104, 12, 6, c);
+      text(g, v.toFixed(4), 796, y, 12, '#EEF4EA', 650, 'right');
+    });
+  },
+
   // the policy, typed and pinned
   policy(g) {
     g.fillStyle = '#C9A36A';

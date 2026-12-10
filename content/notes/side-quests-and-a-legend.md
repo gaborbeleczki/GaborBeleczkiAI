@@ -30,6 +30,14 @@ Turn around (press Q, or use *Side quests* in the toolbar) and there is a cork b
 
 ![The side-quest wall: a cork board, a poster, a bench](/img/studio-quests.jpg)
 
+## A disc and a ball
+
+*Later:* the wall got a console corner. Under the poster stands a low oak cabinet with a small television, rabbit ears and all, and a top-loading console. Its one game is a yellow disc lying in an open case. Put it in and the lid lifts, the disc goes over, the lid shuts and the set warms up from a thin line across the middle: it plays *A day in the role*, the platformer from my portfolio page, where you collect the five deliverables of the job and reach HQ.
+
+It is not a copy. When the site is built, a small plugin opens the portfolio's own export, unpacks the game's module and the five duties it is played with, and the television runs that code as it is (so does the display on the desk, in the Role chapter). Change the game on the portfolio, sync the export, and both play the new one.
+
+By the bench there is a football, for *Matchday Lab*: a course in football analytics you play in the browser, seven levels on open match data, from a first shot map to pitch control, then last weekend's Premier League round and a recruitment game. The card on the board says what is in it. The ball offers one level of it: six chances from the 2022 World Cup final, drawn from StatsBomb's freeze frames. Guess how likely each was to go in, then see what the lab's model said (and what happened). It is scored the way forecasts are, on the squared miss, and the model has an unfair advantage: it learnt from 16,596 shots, and lands within 1.7% of StatsBomb's own model.
+
 ## Project Sub-2:55
 
 The marathon gets its own corner: racing shoes under the window, a race number that is really a target, a medal on the window handle, and a training log on the sill. The log opens like the dossiers do, and it is written the way I would write up any programme, kept short: a baseline (Milan, 3:10, lost at the start line), the plan in four phases, and a status report with eighteen weeks of distance from Strava.

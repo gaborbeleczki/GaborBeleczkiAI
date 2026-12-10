@@ -545,7 +545,8 @@ CARDS = [
     ('travel', 0.215, 1.335, (0.2, 0.085), 2.0),
     ('games', 0.49, 1.305, (0.14, 0.14), -5.0),
     ('snow', 0.735, 1.3, (0.13, 0.13), 4.0),
-    ('policy', 0.975, 1.265, (0.085, 0.085), -6.0),
+    ('policy', 0.94, 1.265, (0.085, 0.085), -6.0),
+    ('matchday', 1.085, 1.255, (0.15, 0.19), -3.0),
 ]
 PIN_COLORS = ['#C8432B', '#1D2D3D', '#E8B93C', '#416180', '#A9B8A4']
 
@@ -597,7 +598,7 @@ def build_quest_wall(coll, coll_dyn, arts) -> dict:
     if 'dragon' in arts:
         parts += framed('poster', coll, arts['dragon'], poster, '-x', group='quests')
     # a kettlebell on the floor
-    kx, ky = x - 0.2, 0.02
+    kx, ky = x - 0.2, 0.14   # clear of the console's stand
     iron = M.matte('#1E1F22', 'cast_iron', 0.75)
     parts.append(sphere('kb_ball', 0.1, (kx, ky, 0.096), coll, iron, segs=40, rings=24, scale=(1, 1, 0.95)))
     parts.append(tube_along('kb_handle', [(kx, ky + 0.064 * math.cos(a), 0.166 + 0.086 * math.sin(a)) for a in [math.pi * k / 16 for k in range(17)]], 0.0155, coll, iron, segs=14))

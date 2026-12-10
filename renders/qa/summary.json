@@ -1,6 +1,6 @@
 {
-  "generated": "2026-11-18T09:33:44.982Z",
-  "seconds": 820,
+  "generated": "2026-12-10T09:37:54.640Z",
+  "seconds": 271,
   "screenshots": {
     "shots": [
       "page-original-desktop",
@@ -56,18 +56,18 @@
   "perf": {
     "errors": [],
     "page": {
-      "loadMs": 557,
-      "lcpMs": 224,
-      "transferKB": 2170
+      "loadMs": 628,
+      "lcpMs": 180,
+      "transferKB": 2356
     },
     "studio": {
-      "domLoadMs": 264,
-      "readyMs": 20102,
-      "transferKB": 16360,
-      "frames": 2,
+      "domLoadMs": 212,
+      "readyMs": 20634,
+      "transferKB": 17289,
+      "frames": 8,
       "frameMs": {
-        "median": 14382.7,
-        "p95": 14382.7
+        "median": 733.2,
+        "p95": 966.6
       },
       "renderer": {
         "focus": "home",
@@ -83,32 +83,26 @@
       "note": "software WebGL (SwiftShader) in headless Chromium"
     },
     "dist": {
-      "totalKB": 36193,
-      "modelsKB": 1366,
-      "texturesKB": 12707,
-      "jsKB": 928
+      "totalKB": 39410,
+      "modelsKB": 1496,
+      "texturesKB": 13492,
+      "jsKB": 965
     }
   },
   "pixeldiff": {
     "results": {
       "evening": {
-        "mismatchPct": 18.57,
-        "meanAbsLuma": 15.89,
-        "meanLumaWebGL": 102.6,
-        "meanLumaCycles": 103.8
+        "skipped": "no Cycles reference yet"
       },
       "day": {
-        "mismatchPct": 18.48,
-        "meanAbsLuma": 15.07,
-        "meanLumaWebGL": 125.5,
-        "meanLumaCycles": 133.4
+        "skipped": "no Cycles reference yet"
       }
     },
     "errors": []
   },
   "adversarial": {
-    "passed": 19,
-    "total": 19,
+    "passed": 20,
+    "total": 20,
     "checks": [
       {
         "name": "no WebGL → the original page",
@@ -258,11 +252,15 @@
         "detail": {
           "playing": {
             "phase": "playing",
-            "x": 504.25000000000193
+            "time": "0:00",
+            "taken": 2,
+            "sha": "208a4b87fd"
           },
           "left": {
             "phase": "paused",
-            "x": 504.25000000000193
+            "time": "0:01",
+            "taken": 2,
+            "sha": "208a4b87fd"
           }
         },
         "errors": []
@@ -271,8 +269,8 @@
         "name": "music: 16 s offline render, no clipping, not silent",
         "pass": true,
         "detail": {
-          "peak": 0.558,
-          "rms": 0.103
+          "peak": 0.541,
+          "rms": 0.105
         },
         "errors": []
       },
@@ -301,11 +299,28 @@
         "errors": []
       },
       {
+        "name": "console: the disc, the portfolio game, the xG game",
+        "pass": true,
+        "detail": {
+          "wall": 8,
+          "inserted": {
+            "discIn": true,
+            "phase": "ready",
+            "collected": 0,
+            "focus": "crt"
+          },
+          "paused": "paused",
+          "fullTime": "The model wins this one",
+          "adoption": 21
+        },
+        "errors": []
+      },
+      {
         "name": "side quests: wall, board, a card, the training log",
         "pass": true,
         "detail": {
-          "wall": 6,
-          "board": 11,
+          "wall": 8,
+          "board": 12,
           "card": "Home repairs",
           "parts": 5,
           "log": 4
@@ -332,7 +347,7 @@
         "name": "adoption: counted once, remembered",
         "pass": true,
         "detail": {
-          "percent": 25,
+          "percent": 21,
           "done": [
             "lights",
             "sphere",

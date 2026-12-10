@@ -1,5 +1,5 @@
 import { duties, kpis, profile } from '../../../../content/profile.ts';
-import { mount as mountGame, type GameApi, type GameDuty } from '../game/roleGame.js';
+import { HostedGame } from '../../core/hosted-game.ts';
 import { C, MONO, button, card, easeOut, eyebrow, font, inRect, para, rr, segmented, setTracking, title, type Rect } from '../kit.ts';
 import type { ModuleContext } from '../types.ts';
 import { BaseModule } from './base.ts';
@@ -12,11 +12,7 @@ function parseCount(v: string): { n: number; fmt: (x: number) => string } | null
   return { n, fmt: (x) => Math.round(x).toLocaleString('en-US') + suffix };
 }
 
-// the duties as the original game knows them: a glyph each, placed on the role map
-const SHAPES: GameDuty['s'][] = ['circle', 'diamond', 'hex', 'square', 'tri'];
-const SPOTS: [number, number][] = [[175, 199], [500, 66], [825, 199], [701, 413], [299, 413]];
-const GAME_DUTIES: GameDuty[] = duties.map((d, i) => ({ n: d.n, t: d.title, d: d.text, s: SHAPES[i % 5], x: SPOTS[i % 5][0], y: SPOTS[i % 5][1] }));
-
+// the game's size in CSS pixels (it fits the level to the height; the width shows more of it)
 const GAME_W = 1440;
 const GAME_H = 560;
 
@@ -25,8 +21,9 @@ export class Role extends BaseModule {
   readonly title = 'Role';
   private duty = 0;
   private view: 'role' | 'play' = 'role';
-  private game: GameApi | null = null;
-  private gameCanvas: HTMLCanvasElement | null = null;
+  /** the portfolio's own game, read from its export when the site is built (the console plays it too) */
+  private game: HostedGame | null = null;
+  private failed = '';
   private held = new Set<'left' | 'right' | 'jump'>();
   private pads: { k: 'left' | 'right' | 'jump'; r: Rect }[] = [];
   private viewport: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -37,10 +34,8 @@ export class Role extends BaseModule {
   }
 
   protected tick(dt: number): boolean {
-    if (this.view === 'play' && this.game) {
-      this.game.tick(dt);
-      return true;
-    }
+    // the game runs its own frames; the display only has to keep showing them
+    if (this.view === 'play' && this.game) return true;
     return this.animating && this.age < 2.2;
   }
 
@@ -52,40 +47,45 @@ export class Role extends BaseModule {
 
   attention(on: boolean): void {
     this.attended = on;
-    if (!on) this.game?.pause();
+    this.game?.show(this.view === 'play' && on);
   }
 
   private setView(v: 'role' | 'play'): void {
     if (v === this.view) return;
     this.view = v;
-    if (v === 'play') {
-      if (!this.game) {
-        this.gameCanvas = document.createElement('canvas');
-        this.game = mountGame(null, {
-          duties: GAME_DUTIES,
-          reduce: this.ctx.reduceMotion,
-          canvas: this.gameCanvas,
-          size: { w: GAME_W, h: GAME_H },
-          manual: true,
-          onCollect: (i) => this.ctx.announce(`Deliverable ${duties[i].n}: ${duties[i].title}.`),
-          onPhase: (ph, st) => {
-            if (ph === 'won') this.ctx.announce(`Strategy delivered. ${st.got} of 5 deliverables, ${st.coins} use cases, ${st.stomps} blockers cleared, in ${st.time}.`);
-            if (ph === 'over') this.ctx.announce('Out of lives. Press Enter to try again.');
-          },
-        });
-      }
-      this.ctx.announce('A day in the role: a platformer. Arrow keys to move, Space to jump, Shift to run, Enter to start.');
-    } else this.game?.pause();
+    if (v === 'play' && !this.game) {
+      const game = new HostedGame({
+        w: GAME_W,
+        h: GAME_H,
+        reduce: this.ctx.reduceMotion,
+        onCollect: (i) => this.ctx.announce(`Deliverable ${game.duties[i].n}: ${game.duties[i].t}.`),
+        onPhase: (ph, st) => {
+          if (ph === 'won') this.ctx.announce(`Strategy delivered. ${st.got} of ${game.duties.length} deliverables, ${st.coins} use cases, ${st.stomps} blockers cleared, in ${st.time}.`);
+          if (ph === 'over') this.ctx.announce('Out of lives. Press Enter to try again.');
+        },
+      });
+      this.game = game;
+      game.load().then(
+        () => game.show(this.view === 'play' && this.attended),
+        (e) => {
+          this.failed = e instanceof Error ? e.message : String(e);
+          console.warn('The display could not load the portfolio game:', this.failed);
+        },
+      );
+    }
+    this.game?.show(v === 'play' && this.attended);
+    if (v === 'play') this.ctx.announce('A day in the role: the platformer from the portfolio page. Arrow keys to move, Space to jump, Shift to run, Enter to start.');
   }
 
-  /** QA hook: the game's phase and the player's position. */
-  debug(): { phase: string; x: number } | null {
-    return this.game ? { phase: this.game.phase, x: this.game.player().x } : null;
+  /** QA hook: the game's phase, its clock, and how many keys it has acted on. */
+  debug(): { phase: string; time: string; taken: number; sha: string } | null {
+    const g = this.game;
+    return g?.loaded ? { phase: g.phase, time: g.stats.time, taken: g.taken, sha: g.sha } : null;
   }
 
   keyUp(e: KeyboardEvent): boolean {
     if (this.view !== 'play' || !this.game) return false;
-    return this.game.key(e, false);
+    return this.game.send(e, false);
   }
 
   pointer(x: number, y: number, type: 'move' | 'down' | 'up' | 'leave'): boolean {
@@ -93,15 +93,14 @@ export class Role extends BaseModule {
     if (type === 'down') {
       const pad = this.pads.find((p) => inRect(x, y, p.r));
       if (pad) {
-        if (this.game.phase !== 'playing') this.game.start();
+        if (!this.game.playing) this.game.play();
         this.held.add(pad.k);
         this.game.press(pad.k, true);
         return true;
       }
       // a tap on the game itself starts or resumes it
-      if (inRect(x, y, this.viewport) && this.game.phase !== 'playing') {
-        if (this.game.phase === 'paused') this.game.resume();
-        else this.game.start();
+      if (inRect(x, y, this.viewport) && !this.game.playing) {
+        this.game.play();
         return true;
       }
     }
@@ -116,7 +115,12 @@ export class Role extends BaseModule {
 
   key(e: KeyboardEvent): boolean {
     if (this.view === 'play' && this.game) {
-      if (this.game.key(e, true)) return true;
+      // Esc and P pause and resume a game in progress; otherwise Esc leaves the desk
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        const live = this.game.playing || this.game.phase === 'paused';
+        if (live) this.game.send(e, true);
+        if (live || e.code === 'KeyP') return true;
+      } else if (this.game.send(e, true)) return true;
       if (e.key === 'Tab') return false;
     }
     if (e.key === 'g' || e.key === 'G') {
@@ -146,10 +150,16 @@ export class Role extends BaseModule {
 
   private drawPlay(g: CanvasRenderingContext2D, a: Rect, ctx: ModuleContext): void {
     const game = this.game;
-    if (!game || !this.gameCanvas) return;
+    if (!game) return;
     eyebrow(g, '02', 'A day in the role', a.x, a.y + 10);
-    const st = game.stats();
-    // HUD: deliverables, use cases, time
+    if (!game.loaded) {
+      g.font = font(24, 500);
+      g.fillStyle = C.muted;
+      g.fillText(this.failed ? 'The game could not be read from the portfolio page. It is still there, at /page/.' : 'Loading the game from the portfolio page…', a.x, a.y + 120);
+      return;
+    }
+    const st = game.stats;
+    // HUD: deliverables, use cases, lives, time (the game keeps its own read-outs up to date)
     let hx = a.x + 330;
     const hy = a.y + 14;
     g.font = font(18, 600);
@@ -159,22 +169,23 @@ export class Role extends BaseModule {
     for (let i = 0; i < 5; i++) {
       g.beginPath();
       g.arc(hx + i * 26, hy + 11, 8, 0, Math.PI * 2);
-      g.fillStyle = i < st.got ? C.lingon : 'rgba(29,29,31,0.12)';
+      g.fillStyle = game.collected.has(i) ? C.lingon : 'rgba(29,29,31,0.12)';
       g.fill();
     }
     hx += 150;
     g.fillStyle = C.muted;
-    g.fillText(`Use cases ${String(st.coins).padStart(3, '0')}`, hx, hy);
-    g.fillText(`Blockers cleared ${st.stomps}`, hx + 170, hy);
+    g.fillText(`Use cases ${game.read('coins') || '000'}`, hx, hy);
+    g.fillText(`Lives ${game.read('lives') || '3'}`, hx + 170, hy);
     g.font = font(18, 600, MONO);
-    g.fillText(st.time, hx + 380, hy);
+    g.fillText(game.read('time') || '0:00', hx + 380, hy);
     // the game
     const v: Rect = { x: a.x, y: a.y + 62, w: a.w, h: (a.w * GAME_H) / GAME_W };
     this.viewport = v;
     g.save();
     rr(g, v.x, v.y, v.w, v.h, 22);
     g.clip();
-    g.drawImage(this.gameCanvas, v.x, v.y, v.w, v.h);
+    const cv = game.canvas;
+    if (cv && cv.width > 1) g.drawImage(cv, v.x, v.y, v.w, v.h);
     // phase overlays
     const ph = game.phase;
     if (ph === 'ready' || ph === 'paused' || ph === 'over' || ph === 'won') {
@@ -201,7 +212,7 @@ export class Role extends BaseModule {
       g.font = font(26, 500);
       const bw = g.measureText(label).width + 56;
       const b = button(g, label, cx - bw / 2, v.y + v.h / 2 + 18, ctx.hover === 'game:go');
-      ctx.regions.add({ id: 'game:go', rect: b, label, onClick: () => (ph === 'paused' ? game.resume() : game.start()) });
+      ctx.regions.add({ id: 'game:go', rect: b, label, onClick: () => game.play() });
       g.font = font(18, 500, MONO);
       g.fillStyle = C.faint;
       g.textAlign = 'center';
@@ -231,8 +242,7 @@ export class Role extends BaseModule {
     }
     g.font = font(17, 500);
     g.fillStyle = C.faint;
-    g.fillText('From the original portfolio: the platformer, now on the studio display.', a.x + size * 2.8 + 50, py + 22);
-    if (!this.attended && game.phase === 'playing') game.pause();
+    g.fillText('The platformer from the portfolio page, running its own code.', a.x + size * 2.8 + 50, py + 22);
   }
 
   private drawRole(g: CanvasRenderingContext2D, a: Rect, ctx: ModuleContext): void {

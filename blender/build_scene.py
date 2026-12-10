@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
-from lib import art, cards, cozy as C, furniture as F, lighting as L, materials as M, props as P, room as R  # noqa: E402
+from lib import arcade as A, art, cards, cozy as C, furniture as F, lighting as L, materials as M, props as P, room as R  # noqa: E402
 from lib.util import apply_modifiers, blender_to_three, collection, empty, join, reset_scene, tag, write_sway  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -24,7 +24,7 @@ OUT = os.path.join(ROOT, 'blender', 'out')
 PUBLIC = os.path.join(ROOT, 'public')
 WINDOW_PLATE = os.path.join(ROOT, 'public', 'textures', 'window_evening.webp')
 
-BAKE_GROUPS = ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes']
+BAKE_GROUPS = ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes', 'arcade']
 # materials of draped cloth: their own UVs (ArtUV) are a clean unwrap, kept as the bake islands
 SHEET_MATERIALS = {'knit_throw', 'throw_wool'}
 ATLAS_PRIORITY = {
@@ -54,6 +54,7 @@ def build():
     c_props = collection('BAKE_props')
     c_quests = collection('BAKE_quests')
     c_shoes = collection('BAKE_shoes')
+    c_arcade = collection('BAKE_arcade')
     c_dyn = collection('DYN')
     c_hit = collection('HIT')
     c_meta = collection('META')
@@ -91,6 +92,8 @@ def build():
     runlog_pos = (0.6, R.Y1 + 0.06, R.WIN_Z0)
     C.build_runlog(c_dyn, runlog_pos, math.radians(80))
     quests = C.build_quest_wall(c_quests, c_dyn, arts)
+    # under the poster: a retro console that plays the portfolio's platformer; a football by the bench
+    arc = A.build(c_arcade, c_dyn, c_quests, arts)
 
     # ---- city backdrop: the Budapest photo on an emissive plane behind the window (stills only)
     city_img = WINDOW_PLATE
@@ -154,6 +157,7 @@ def build():
     quest_labels = {
         'banner': 'Side quests', 'dwarf': 'City break', 'maths': 'Kitchen-table maths', 'score': 'Card night', 'padel': 'Padel',
         'oven': 'Home repairs', 'travel': 'Family travel desk', 'games': 'Learning games', 'snow': 'Snow trip', 'policy': 'Side-quest policy',
+        'matchday': 'Matchday Lab',
     }
     for key, card in quests['cards'].items():
         cp, (cw, ch) = card['pos'], card['size']
@@ -166,6 +170,15 @@ def build():
     P.hit_box('hit_bench', (0.36, 1.14, 0.2), (qn[0], qn[1], 0.42), c_hit, 'bench', 'Bench')
     pr = quests['padel']
     P.hit_box('hit_padel', (0.22, 0.4, 0.52), (pr[0] - 0.04, pr[1] - 0.04, 0.26), c_hit, 'padel', 'Padel racket')
+    # the console corner: the console, the television, the disc's case; the ball
+    ct = arc['console_top']
+    P.hit_box('hit_console', (0.21, 0.27, 0.08), (ct[0], ct[1], ct[2] - 0.03), c_hit, 'console', 'Retro console')
+    tvt = arc['tv_top']
+    P.hit_box('hit_tv', (0.3, 0.44, 0.38), (tvt[0] - 0.02, tvt[1], tvt[2] - 0.18), c_hit, 'crt', 'The television')
+    dr = arc['disc_rest']
+    P.hit_box('hit_case', (0.16, 0.27, 0.03), (A.CASE['x'], A.CASE['y'], dr[2]), c_hit, 'disc', 'A yellow disc', rot_z=A.CASE['rot'])
+    bl = arc['ball']
+    P.hit_box('hit_ball', (0.25, 0.25, 0.24), (bl[0], bl[1], bl[2]), c_hit, 'ball', 'Football')
 
     # ---- camera poses (empties in Blender, JSON for the runtime)
     disp_center = Vector((P.DISPLAY_POS[0], P.DISPLAY_POS[1], F.DESK['top'] + 0.33))
@@ -183,10 +196,14 @@ def build():
         # the desk top seen from the chair: phone, cards, CV, notebook, frame, sphere
         'objects': {'pos': (-0.08, 0.9, 1.42), 'target': (-0.06, 1.78, 0.76), 'fit': (1.62, 0.64)},
         # turn around: the side-quest wall, then the cork board up close
-        'quests': {'pos': (-0.42, 0.28, 1.22), 'target': (R.X1, 0.56, 0.98), 'fit': (2.4, 2.2)},
+        'quests': {'pos': (-0.42, 0.28, 1.22), 'target': (R.X1, 0.36, 0.96), 'fit': (2.75, 2.2)},
         # the runner's corner: shoes under the window, the race number, the medal, the log on the sill
         'run': {'pos': (1.32, 0.86, 1.2), 'target': (0.72, R.Y1, 0.72), 'fit': (1.3, 1.62)},
         'board': {'pos': (0.42, C.BOARD['y'], C.BOARD['z']), 'target': (R.X1, C.BOARD['y'], C.BOARD['z']), 'fit': (1.36, 0.94)},
+        # kneeling by the console corner: the stand from above, then the television's screen
+        'console': {'pos': (0.64, -0.36, 1.02), 'target': (1.5, -0.48, 0.6), 'fit': (1.02, 0.68)},
+        'crt': {'pos': (arc['screen_center'][0] - 0.46, arc['screen_center'][1], arc['screen_center'][2] + 0.045),
+                'target': (arc['screen_center'][0], arc['screen_center'][1], arc['screen_center'][2] - 0.004), 'fit': (0.42, 0.31)},
     }
     for name, p in poses.items():
         empty(f'CAM_{name}', p['pos'], c_meta, target=list(p['target']))
@@ -261,10 +278,17 @@ def build():
             'shoes': gear['shoes'], 'medal': medal['anchor'], 'drawing': drawing,
             'throw': throw['hang'], 'pouf': pouf['top'], 'lamp': lamp['top'],
             'board': quests['board'], 'poster': quests['poster'], 'kettlebell': quests['kettlebell'], 'padel': quests['padel'], 'bench': quests['bench'],
+            'console': arc['console_top'], 'crt': arc['tv_top'], 'disc': arc['disc_rest'], 'ball': (arc['ball'][0], arc['ball'][1], arc['ball'][2] * 2),
             **({'bib': gear['bib']} if 'bib' in gear else {}),
         }.items()},
         'quests': {k: blender_to_three(v['pos']) for k, v in quests['cards'].items()},
         'runlog': {k: v for k, v in C.RUNLOG.items()},
+        # the console: where the screen is, the lid's hinge (it lifts about Blender's +y), the disc's two places
+        'arcade': {
+            'screen': {'center': blender_to_three(arc['screen_center']), 'size': list(arc['screen_size'])},
+            'lidHinge': blender_to_three(arc['lid_hinge']), 'lidAxis': blender_to_three((0.0, 1.0, 0.0)),
+            'discRest': blender_to_three(arc['disc_rest']), 'discSlot': blender_to_three(arc['disc_slot']), 'discR': arc['disc_r'],
+        },
         # books are read lying open here, on the desk in front of the keyboard
         'reading': {'spot': blender_to_three((F.DESK['x'], 1.56, F.DESK['top']))},
         'lights': {k: blender_to_three(v) for k, v in anchors.items() if not k.endswith('_aim')},

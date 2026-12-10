@@ -990,3 +990,308 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- the console's touch pad */
+
+.arcade-pad {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.arcade-pad[hidden] {
+  display: none;
+}
+
+.arcade-pad__move {
+  display: flex;
+  gap: 12px;
+}
+
+.arcade-pad button {
+  pointer-events: auto;
+  touch-action: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  border: 1px solid rgba(29, 45, 61, 0.5);
+  background: rgba(251, 251, 252, 0.88);
+  color: #1d2d3d;
+  font: 700 18px ui-monospace, Menlo, monospace;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.arcade-pad .arcade-pad__jump {
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  background: #f2c230;
+  font-size: 15px;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------- Matchday Lab: beat the xG model */
+
+.xg {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(2, 8, 5, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', Inter, 'Segoe UI', Roboto, sans-serif;
+  color: #e6efe8;
+  -webkit-font-smoothing: antialiased;
+}
+
+.xg[hidden] {
+  display: none;
+}
+
+.xg__card {
+  width: min(1000px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 20px 18px;
+  border-radius: 18px;
+  background: #06110b;
+  border: 1px solid rgba(238, 244, 234, 0.14);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+}
+
+.xg__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.xg__logo {
+  font: 800 20px/1 -apple-system, BlinkMacSystemFont, 'Inter Variable', sans-serif;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.xg__logo span,
+.xg__result b.is-goal {
+  color: #c8ff2e;
+}
+
+.xg__count {
+  margin-left: auto;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #020805;
+  border: 1px solid rgba(238, 244, 234, 0.1);
+  font: 600 13px ui-monospace, Menlo, monospace;
+  color: #a2b8a8;
+}
+
+.xg__close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(238, 244, 234, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.xg__body {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.xg__title {
+  margin: 0 0 2px;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+
+.xg__meta {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #a2b8a8;
+}
+
+.xg__pitch {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+.xg__legend {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: #a2b8a8;
+}
+
+.xg__legend[hidden] {
+  display: none;
+}
+
+.xg__legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.xg__legend .is-lime { background: #c8ff2e; }
+.xg__legend .is-blue { background: #2f9ae8; }
+.xg__legend .is-coral { background: #f2602f; }
+.xg__legend .is-keeper { background: #f2602f; box-shadow: 0 0 0 2px #eef4ea inset; }
+
+.xg__guess {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 14px;
+  align-items: center;
+}
+
+.xg__guess[hidden],
+.xg__reveal[hidden] {
+  display: none;
+}
+
+.xg__guess label {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+.xg__guess output {
+  color: #c8ff2e;
+  font: 700 16px ui-monospace, Menlo, monospace;
+  margin-left: 6px;
+}
+
+.xg__guess input[type='range'] {
+  width: 100%;
+  accent-color: #c8ff2e;
+}
+
+.xg__btn {
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(238, 244, 234, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.xg__btn.is-go {
+  background: #c8ff2e;
+  border-color: #c8ff2e;
+  color: #0a1406;
+}
+
+.xg__btn:focus-visible,
+.xg__close:focus-visible,
+.xg__guess input:focus-visible {
+  outline: 2px solid #c8ff2e;
+  outline-offset: 2px;
+}
+
+.xg__reveal {
+  margin-top: 12px;
+}
+
+.xg__nums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.xg__nums span {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(238, 244, 234, 0.1);
+  font-size: 12.5px;
+  color: #a2b8a8;
+}
+
+.xg__nums b {
+  display: block;
+  margin-top: 2px;
+  font: 700 18px ui-monospace, Menlo, monospace;
+  color: #eef4ea;
+}
+
+.xg__result {
+  margin: 10px 0 4px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.xg__why {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #a2b8a8;
+}
+
+.xg__score {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(238, 244, 234, 0.1);
+  font: 500 12.5px ui-monospace, Menlo, monospace;
+  color: #6d8a76;
+}
+
+@media (max-width: 860px) {
+  .xg__body {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .xg__right {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .xg__title {
+    order: -2;
+  }
+}
+
+@media (max-width: 640px) {
+  .xg {
+    padding: 8px;
+  }
+
+  .xg__card {
+    padding: 12px 12px 14px;
+  }
+
+  .xg__title {
+    font-size: 20px;
+  }
+
+  .xg__nums b {
+    font-size: 17px;
+  }
+}

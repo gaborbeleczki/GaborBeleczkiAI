@@ -87,6 +87,18 @@ export const captions = {
     title: '“The Dragon of Risk reviews the checklist”',
     text: 'Oil on GPU, 2026. It read the whole governance framework. It had comments. They were good comments.',
   },
+  console: {
+    title: 'The console corner',
+    text: 'A top-loader, a small television and one yellow disc. The disc holds the game from my portfolio page: the same code, read from the page every time this site is built, so whatever changes there plays here.',
+  },
+  consoleOn: {
+    title: 'The console corner',
+    text: 'The disc is in. Five deliverables are hidden in crates between the desk and HQ.',
+  },
+  ball: {
+    title: 'Matchday Lab',
+    text: 'The ball belongs to the football side quest: an analytics course on real match data. Fancy a shot at its expected-goals model?',
+  },
   kettlebell: { title: 'Strength work', text: 'Twice a week, so the marathon does not get all the attention. It also holds the door open during deep work.' },
   padel: { title: 'Padel', text: 'Like a stakeholder meeting, except the walls are in play and everybody leaves happy.' },
   bench: { title: 'The bench', text: 'Card night lives here. So does anyone who came with a quick question and stayed for the roadmap.' },
@@ -163,6 +175,19 @@ export const questCards: Record<string, QuestCard> = {
     parts: ['A day plan: lessons, lifts and breaks', 'A packing list, on its seventh version', 'A budget, with a line for hot chocolate', 'Snow and weather, checked once too often'],
     built: 'One page, built with Claude. Version eight of the packing list is in review.',
   },
+  matchday: {
+    title: 'Matchday Lab',
+    text: 'Football analytics on real match data, played like a matchday. The expected-goals model lands within 1.7% of the commercial benchmark. My own finishing does not.',
+    what: 'A football analytics course you play in the browser: seven levels on open match data, from a first shot map to pitch control, then last weekend’s Premier League round and a scouting game.',
+    parts: [
+      'Seven levels: event data, team metrics, a warehouse, expected goals, valuing actions, tracking data, the frontier',
+      'Expected goals on 16,596 shots: log loss 0.2567, against StatsBomb’s 0.2525',
+      'Last weekend in the Premier League: xG against the score, expected points',
+      'The Scout Room: a recruitment game with every under-22 in 14 European leagues',
+      '35 exercises that check themselves, and Claude as the coach',
+    ],
+    built: 'A Python library and a web app, built with Claude on StatsBomb and Metrica open data. Try a level of it here: guess six World Cup final chances against the model.',
+  },
   policy: {
     title: 'The side-quest policy',
     text: '1. It must ship. 2. See rule 1. The same policy applies at work, with more approvals and better documentation.',
@@ -207,6 +232,8 @@ export const achievements: Achievement[] = [
   { id: 'quests', title: 'Scope creep', line: 'You found the side-quest wall.', hint: 'Turn around.' },
   { id: 'cards', title: 'Due diligence', line: 'You read five cards on the cork board.', hint: 'Read five cards on the cork board.' },
   { id: 'runlog', title: 'Went the distance', line: 'You opened the training log.', hint: 'Open the training log on the window sill.' },
+  { id: 'console', title: 'Legacy system, still running', line: 'You put the disc in and played the portfolio game.', hint: 'Put the yellow disc in the console.' },
+  { id: 'xg', title: 'Expected goals', line: 'You took on the xG model over six World Cup final chances.', hint: 'Beat the xG model at the side-quest wall.' },
 ];
 
 export const adoptionDone = 'Adoption 100%. You are now an AI Champion of this studio. Certificate: none. Bragging rights: unlimited.';

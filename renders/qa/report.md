@@ -1,6 +1,6 @@
 # QA report
 
-Generated 2026-11-18T09:33:44.982Z in 820s. Headless Chromium with software WebGL (SwiftShader).
+Generated 2026-12-10T09:37:54.640Z in 271s. Headless Chromium with software WebGL (SwiftShader).
 
 ## Screenshots
 
@@ -12,14 +12,14 @@ Console errors: 2
 
 ## Performance
 
-- Page: 2170 KB transferred, load 557 ms, LCP 224 ms
-- Studio: 16360 KB transferred, ready in 20102 ms, frame time median 14382.7 ms / p95 14382.7 ms (software WebGL (SwiftShader) in headless Chromium)
-- dist: 36193 KB total (models 1366 KB, textures 12707 KB, JS 928 KB)
+- Page: 2356 KB transferred, load 628 ms, LCP 180 ms
+- Studio: 17289 KB transferred, ready in 20634 ms, frame time median 733.2 ms / p95 966.6 ms (software WebGL (SwiftShader) in headless Chromium)
+- dist: 39410 KB total (models 1496 KB, textures 13492 KB, JS 965 KB)
 
 ## Pixel difference (WebGL vs Cycles reference, home camera)
 
-- evening: 18.57% pixels differ beyond threshold, mean |Δluma| 15.89 (WebGL 102.6 vs Cycles 103.8)
-- day: 18.48% pixels differ beyond threshold, mean |Δluma| 15.07 (WebGL 125.5 vs Cycles 133.4)
+- evening: no Cycles reference yet
+- day: no Cycles reference yet
 
 ## Adversarial checks
 
@@ -38,6 +38,7 @@ Console errors: 2
 - PASS music: 16 s offline render, no clipping, not silent
 - PASS page: seven animated case figures
 - PASS page view: the original portfolio in a frame, a way back to the studio
+- PASS console: the disc, the portfolio game, the xG game
 - PASS side quests: wall, board, a card, the training log
 - PASS legend: plays on the display, Escape skips it
 - PASS adoption: counted once, remembered
