@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10T11:47:28.785Z",
-  "seconds": 294,
+  "generated": "2026-12-10T12:32:42.874Z",
+  "seconds": 284,
   "screenshots": {
     "shots": [
       "page-original-desktop",
@@ -56,18 +56,18 @@
   "perf": {
     "errors": [],
     "page": {
-      "loadMs": 606,
-      "lcpMs": 160,
-      "transferKB": 2170
+      "loadMs": 616,
+      "lcpMs": 212,
+      "transferKB": 2356
     },
     "studio": {
-      "domLoadMs": 242,
-      "readyMs": 23004,
-      "transferKB": 17486,
-      "frames": 9,
+      "domLoadMs": 226,
+      "readyMs": 18848,
+      "transferKB": 17618,
+      "frames": 10,
       "frameMs": {
-        "median": 683.3,
-        "p95": 783.3
+        "median": 550,
+        "p95": 633.3
       },
       "renderer": {
         "focus": "home",
@@ -83,9 +83,9 @@
       "note": "software WebGL (SwiftShader) in headless Chromium"
     },
     "dist": {
-      "totalKB": 39712,
-      "modelsKB": 1519,
-      "texturesKB": 13739,
+      "totalKB": 39846,
+      "modelsKB": 1529,
+      "texturesKB": 13861,
       "jsKB": 989
     }
   },
@@ -237,7 +237,7 @@
             "Phone",
             "CV",
             "Notebook · build notes",
-            "Global network",
+            "Adoption at scale",
             "Coffee?",
             "Music",
             "Turn around · Side quests"
@@ -269,7 +269,7 @@
         "name": "music: 16 s offline render, no clipping, not silent",
         "pass": true,
         "detail": {
-          "peak": 0.562,
+          "peak": 0.552,
           "rms": 0.104
         },
         "errors": []

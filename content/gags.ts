@@ -54,8 +54,8 @@ export interface Caption {
 /** Things in the room that answer when used. */
 export const captions = {
   globe: {
-    title: 'A global network',
-    text: 'The Global AI Innovator programme: 80+ innovators and ambassadors, a hub-and-spoke network of AI champions across regions. Give the sphere a spin: the only global roll-out with no time-zone conflicts.',
+    title: 'Adoption at scale',
+    text: 'Pilots, enablement and AI embedded in daily Finance operations, across regions, so the tools reach real usage rather than shelfware. Give the sphere a spin: the only global roll-out with no time-zone conflicts.',
   },
   coffee: {
     title: 'Coffee in Budapest?',

@@ -585,10 +585,14 @@ def build_quest_wall(coll, coll_dyn, arts) -> dict:
     # the picture light above the board
     brass = M.metal('#B8955A', 'brass', 0.28)
     lz = b['z'] + b['h'] / 2 + 0.16
-    parts.append(cylinder('ql_rose', 0.03, 0.012, (x - 0.006, b['y'], lz - 0.03), coll, brass, segs=24))
-    parts[-1].rotation_euler.y = math.radians(90)
-    parts.append(tube_along('ql_arm', [(x - 0.01, b['y'], lz - 0.03), (x - 0.06, b['y'], lz - 0.02), (x - 0.115, b['y'], lz + 0.012)], 0.005, coll, brass))
-    parts.append(tube_along('ql_bar', [(x - 0.115, b['y'] - 0.24, lz + 0.012), (x - 0.115, b['y'] + 0.24, lz + 0.012)], 0.013, coll, brass, segs=18))
+    # lit live, not baked: polished brass bakes to near black (a bake keeps only the diffuse
+    # light, and a metal has none), and from a phone's taller view that reads as a dark blob
+    rose = cylinder('ql_rose', 0.03, 0.012, (x - 0.006, b['y'], lz - 0.03), coll_dyn, brass, segs=24)
+    rose.rotation_euler.y = math.radians(90)
+    arm = tube_along('ql_arm', [(x - 0.01, b['y'], lz - 0.03), (x - 0.06, b['y'], lz - 0.02), (x - 0.115, b['y'], lz + 0.012)], 0.005, coll_dyn, brass)
+    bar = tube_along('ql_bar', [(x - 0.115, b['y'] - 0.24, lz + 0.012), (x - 0.115, b['y'] + 0.24, lz + 0.012)], 0.013, coll_dyn, brass, segs=18)
+    for ob in (rose, arm, bar):
+        tag(ob, dyn='fixture')
     strip = box('ql_strip', (0.011, 0.44, 0.003), (x - 0.111, b['y'], lz - 0.0015), coll_dyn, glow('strip_glow', '#FFE2BC', 2.5, '#E9E2D4'))
     strip.rotation_euler.y = math.radians(-30)
     tag(strip, dyn='emitter', glow='#FFE2BC', base='#E9E2D4', strength=2.6, hit='lights', label='Picture light')
