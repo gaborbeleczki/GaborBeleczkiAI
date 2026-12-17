@@ -492,6 +492,7 @@ export function ReviewButtons({ id }: { id: string }) {
 export function SpotifyButton({ id, added, fallbackUrl, enabled }: { id: string; added: boolean; fallbackUrl: string; enabled: boolean }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
+  const [failUrl, setFailUrl] = useState<string | null>(null);
   const [done, setDone] = useState(added);
   if (!enabled) {
     return (
@@ -509,6 +510,7 @@ export function SpotifyButton({ id, added, fallbackUrl, enabled }: { id: string;
           start(async () => {
             const r = await addPodcastToSpotify(id);
             setMsg(r.message);
+            setFailUrl(!r.ok && r.url ? (safeHref(r.url) ?? null) : null);
             if (r.ok) setDone(true);
           })
         }
@@ -521,6 +523,11 @@ export function SpotifyButton({ id, added, fallbackUrl, enabled }: { id: string;
         {done ? "A listán" : "Spotify listához"}
       </button>
       {msg && <span className="text-xs text-muted">{msg}</span>}
+      {failUrl && (
+        <a href={failUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#1DB954] underline">
+          Keresés a Spotify-ban
+        </a>
+      )}
     </span>
   );
 }

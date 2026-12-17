@@ -58,6 +58,23 @@ async function accessToken(): Promise<string> {
   return json.access_token;
 }
 
+/** Spotify's own reason for a refused call, in words a parent can act on. */
+export async function spotifyFailure(res: Response, what: string): Promise<Error> {
+  let reason = "";
+  try {
+    const body = (await res.json()) as { error?: { message?: string } | string; error_description?: string };
+    reason = typeof body.error === "string" ? (body.error_description ?? body.error) : (body.error?.message ?? "");
+  } catch {
+    /* no JSON body */
+  }
+  let hint = "";
+  if (/premium/i.test(reason)) hint = " A Spotify fejlesztői appjai csak akkor működnek, ha az app tulajdonosának Premium-előfizetése van.";
+  else if (/not registered|user may not be registered|developer\.spotify/i.test(reason) || (res.status === 403 && !reason))
+    hint = " A Spotify fejlesztői felületén (developer.spotify.com → az app → User Management) vedd fel a Spotify-fiókod e-mail-címét, majd kapcsold össze újra.";
+  else if (res.status === 401) hint = " Kapcsold össze újra a Spotify-t a Beállításokban.";
+  return new Error(`${what} (${res.status}${reason ? `: ${reason}` : ""}).${hint}`);
+}
+
 async function sfetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await accessToken();
   return fetch(`${API}${path}`, {
@@ -77,7 +94,7 @@ export type EpisodeHit = { uri: string; name: string; url: string | null; showNa
 export async function searchEpisode(query: string, show?: string | null): Promise<EpisodeHit | null> {
   const p = new URLSearchParams({ q: query, type: "episode", limit: "5", market: "HU" });
   const res = await sfetch(`/search?${p}`);
-  if (!res.ok) throw new Error(`Spotify keresés hiba (${res.status})`);
+  if (!res.ok) throw await spotifyFailure(res, "A Spotify elutasította a keresést");
   const json = (await res.json()) as {
     episodes?: { items: ({ uri: string; name: string; duration_ms?: number; external_urls?: { spotify?: string }; show?: { name?: string } } | null)[] };
   };
@@ -132,7 +149,7 @@ async function ensurePlaylist(): Promise<string> {
     const me = (await (await sfetch(`/me`)).json()) as { id: string };
     res = await sfetch(`/users/${encodeURIComponent(me.id)}/playlists`, { method: "POST", body });
   }
-  if (!res.ok) throw new Error(`Nem sikerült lejátszási listát létrehozni (${res.status}). Add meg a lista azonosítóját a Beállításokban.`);
+  if (!res.ok) throw await spotifyFailure(res, "Nem sikerült lejátszási listát létrehozni – a lista azonosítóját a Beállításokban is megadhatod");
   const pl = (await res.json()) as { id: string };
   await savePrefs({ spotifyPlaylistId: pl.id });
   return pl.id;
@@ -145,7 +162,7 @@ export async function addEpisodeToPlaylist(uri: string): Promise<string> {
   if (res.status === 404 || res.status === 405) {
     res = await sfetch(`/playlists/${encodeURIComponent(playlistId)}/tracks`, { method: "POST", body });
   }
-  if (!res.ok) throw new Error(`Spotify: nem sikerült hozzáadni (${res.status}).`);
+  if (!res.ok) throw await spotifyFailure(res, "A Spotify nem engedte a listára tenni");
   return playlistId;
 }
 

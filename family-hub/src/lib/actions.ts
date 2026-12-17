@@ -12,7 +12,7 @@ import { getFamily, getPrefs, saveFamily, savePrefs } from "./kv";
 import { normalizeFamily } from "./family/normalize";
 import { googleConnection, resetGoogleTokenCache } from "./google/oauth";
 import { syncCalendarFor } from "./sync/run";
-import { addEpisodeToPlaylist, findEpisode, parsePlaylistId, playlistUrl, spotifyStatus } from "./spotify";
+import { addEpisodeToPlaylist, findEpisode, parsePlaylistId, playlistUrl, spotifySearchUrl, spotifyStatus } from "./spotify";
 import { episodeQueries } from "./rules/podcast";
 import type { Item } from "./db/schema";
 import { deleteToken } from "./tokens";
@@ -275,7 +275,8 @@ export async function addPodcastToSpotify(id: string): Promise<{ ok: boolean; me
     refreshAll();
     return { ok: true, message: `Hozzáadva: ${r.hit.name}`, url: r.hit.url ?? undefined };
   } catch (e) {
-    return { ok: false, message: (e as Error).message };
+    const meta = (item.meta ?? {}) as { spotifyQuery?: string; show?: string; episodeTitle?: string };
+    return { ok: false, message: (e as Error).message, url: spotifySearchUrl(meta.spotifyQuery || `${meta.show ?? ""} ${meta.episodeTitle || item.title}`.trim()) };
   }
 }
 
@@ -447,7 +448,10 @@ export async function triageItem(
           href: playlistUrl(r.playlistId),
         };
       } catch (e) {
-        return { ok: false, outcome: fail((e as Error).message) };
+        // the card should still get the user to the episode: open Spotify's own search
+        const meta = (item.meta ?? {}) as { spotifyQuery?: string; show?: string; episodeTitle?: string };
+        const q = meta.spotifyQuery || `${meta.show ?? ""} ${meta.episodeTitle || item.title}`.trim();
+        return { ok: false, outcome: { ...fail((e as Error).message), href: spotifySearchUrl(q), lines: [(e as Error).message, "Addig a Spotify-ban kézzel is felteheted: „Megnyitás”."] } };
       }
       break;
     }
