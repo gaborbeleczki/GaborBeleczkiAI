@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { requireUser } from "./auth/session";
 import { getDb, schema } from "./db";
 import { aiConfigured } from "./ai/client";
@@ -12,6 +12,7 @@ import { getFamily, getPrefs, saveFamily, savePrefs } from "./kv";
 import { normalizeFamily } from "./family/normalize";
 import { googleConnection, resetGoogleTokenCache } from "./google/oauth";
 import { syncCalendarFor } from "./sync/run";
+import { findEpisodeInShow, resolveSpotifyLink, spotifyLinksIn } from "./spotify-link";
 import { addEpisodeToPlaylist, findEpisode, parsePlaylistId, playlistUrl, spotifySearchUrl, spotifyStatus } from "./spotify";
 import { episodeQueries } from "./rules/podcast";
 import type { Item } from "./db/schema";
@@ -249,11 +250,50 @@ export async function quickAdd(text: string): Promise<{ ok: boolean; count: numb
   }
 }
 
+type PodcastMeta = { spotifyQuery?: string; spotify_query?: string; show?: string; episodeTitle?: string; spotifyUri?: string; spotifyUrl?: string; emailIds?: string[] };
+
+/** The English "show + episode" phrase the extractor wrote (older items have it as spotify_query). */
+function podcastQuery(item: Item): string {
+  const meta = (item.meta ?? {}) as PodcastMeta;
+  return meta.spotifyQuery || meta.spotify_query || `${meta.show ?? ""} ${meta.episodeTitle || item.title}`.trim();
+}
+
+/**
+ * Where "Megnyitás" should take you when the Spotify API is unavailable: the episode itself, found
+ * through the Spotify link in the newsletter (and, if that's the show, the show's episode list),
+ * else the show, else Spotify's search. The answer is remembered on the item.
+ */
+async function podcastSpotifyUrl(item: Item): Promise<string> {
+  const meta = (item.meta ?? {}) as PodcastMeta;
+  if (meta.spotifyUrl) return meta.spotifyUrl;
+  if (meta.spotifyUri?.startsWith("spotify:episode:")) return `https://open.spotify.com/episode/${meta.spotifyUri.slice(16)}`;
+  const emailIds = [item.sourceEmailId, ...(meta.emailIds ?? [])].filter((x): x is string => Boolean(x));
+  let show: string | null = null;
+  if (emailIds.length) {
+    const rows = await (await getDb()).select({ links: schema.emails.links }).from(schema.emails).where(inArray(schema.emails.id, emailIds));
+    const slug = item.url ? (new URL(item.url).pathname.split("/").filter(Boolean).pop() ?? "").replace(/-/g, " ") : "";
+    for (const href of rows.flatMap((r) => spotifyLinksIn(r.links ?? []))) {
+      const page = await resolveSpotifyLink(href);
+      if (!page) continue;
+      let episode = page.kind === "episode" ? page.url : null;
+      if (!episode) {
+        show ??= page.url;
+        episode = (await findEpisodeInShow(page.id, [meta.episodeTitle ?? "", podcastQuery(item), slug, item.title]))?.url ?? null;
+      }
+      if (episode) {
+        await updateItem(item.id, { meta: { ...item.meta, spotifyUrl: episode } });
+        return episode;
+      }
+    }
+  }
+  return show ?? spotifySearchUrl(podcastQuery(item));
+}
+
 /** Finds a podcast item's episode on Spotify and puts it on the podcast listening list (once). */
 async function putOnSpotifyList(item: Item, extraMeta: Record<string, unknown> = {}) {
-  const meta = (item.meta ?? {}) as { spotifyQuery?: string; show?: string; episodeTitle?: string; spotifyUri?: string };
+  const meta = (item.meta ?? {}) as PodcastMeta;
   const episode = meta.episodeTitle || item.title;
-  const query = meta.spotifyQuery || `${meta.show ?? ""} ${episode}`.trim();
+  const query = podcastQuery(item);
   const hit = await findEpisode(episodeQueries(query, episode), meta.show);
   if (!hit) return null;
   const playlistId = await addEpisodeToPlaylist(hit.uri);
@@ -275,8 +315,7 @@ export async function addPodcastToSpotify(id: string): Promise<{ ok: boolean; me
     refreshAll();
     return { ok: true, message: `Hozzáadva: ${r.hit.name}`, url: r.hit.url ?? undefined };
   } catch (e) {
-    const meta = (item.meta ?? {}) as { spotifyQuery?: string; show?: string; episodeTitle?: string };
-    return { ok: false, message: (e as Error).message, url: spotifySearchUrl(meta.spotifyQuery || `${meta.show ?? ""} ${meta.episodeTitle || item.title}`.trim()) };
+    return { ok: false, message: (e as Error).message, url: await podcastSpotifyUrl(item).catch(() => spotifySearchUrl(podcastQuery(item))) };
   }
 }
 
@@ -448,10 +487,10 @@ export async function triageItem(
           href: playlistUrl(r.playlistId),
         };
       } catch (e) {
-        // the card should still get the user to the episode: open Spotify's own search
-        const meta = (item.meta ?? {}) as { spotifyQuery?: string; show?: string; episodeTitle?: string };
-        const q = meta.spotifyQuery || `${meta.show ?? ""} ${meta.episodeTitle || item.title}`.trim();
-        return { ok: false, outcome: { ...fail((e as Error).message), href: spotifySearchUrl(q), lines: [(e as Error).message, "Addig a Spotify-ban kézzel is felteheted: „Megnyitás”."] } };
+        // the card should still get the user to the episode itself
+        const href = await podcastSpotifyUrl(item).catch(() => spotifySearchUrl(podcastQuery(item)));
+        const what = href.includes("/episode/") ? "Az epizód megnyitható a Spotify-ban" : href.includes("/show/") ? "A műsor megnyitható a Spotify-ban" : "A Spotify keresője megnyitható";
+        return { ok: false, outcome: { ...fail((e as Error).message), href, lines: [(e as Error).message, `${what}: „Megnyitás”.`] } };
       }
       break;
     }

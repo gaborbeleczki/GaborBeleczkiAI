@@ -84,6 +84,8 @@ export type ItemMeta = {
   episodeTitle?: string;
   spotifyQuery?: string;
   spotifyUri?: string;
+  /** open.spotify.com page of the episode (or show), found without the Spotify API */
+  spotifyUrl?: string;
   spotifyAddedAt?: string;
   worthy?: boolean;
   emailIds?: string[];

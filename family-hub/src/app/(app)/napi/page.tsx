@@ -373,7 +373,7 @@ export default async function DigestPage({ searchParams }: { searchParams: Promi
                           id={p.id}
                           added={Boolean(p.meta?.spotifyAddedAt)}
                           enabled={spotify.connected}
-                          fallbackUrl={spotifySearchUrl(String(p.meta?.spotifyQuery ?? p.title))}
+                          fallbackUrl={String(p.meta?.spotifyUrl ?? "") || spotifySearchUrl(String(p.meta?.spotifyQuery ?? p.meta?.spotify_query ?? p.title))}
                         />
                       </div>
                     </li>
