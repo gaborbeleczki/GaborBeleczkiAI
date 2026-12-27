@@ -282,7 +282,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <select name="calendarId" defaultValue={prefs.calendarId} className={field}>
               <option value="primary">Elsődleges naptár</option>
               {calendars
-                .filter((c) => c.accessRole === "owner" || c.accessRole === "writer")
+                .filter((c) => !c.primary && (c.accessRole === "owner" || c.accessRole === "writer"))
                 .map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.summary}

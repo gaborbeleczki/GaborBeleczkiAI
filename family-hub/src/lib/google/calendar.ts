@@ -141,6 +141,20 @@ export async function patchEvent(calendarId: string, eventId: string, ev: Partia
   });
 }
 
+/** Moves an event to another calendar, keeping its id. False when it is no longer in the source calendar. */
+export async function moveEvent(from: string, eventId: string, to: string): Promise<boolean> {
+  try {
+    await gfetch<GEvent>(`${BASE}/calendars/${encodeURIComponent(from)}/events/${encodeURIComponent(eventId)}/move?${new URLSearchParams({ destination: to })}`, {
+      method: "POST",
+    });
+    return true;
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    if (status === 404 || status === 410) return false;
+    throw e;
+  }
+}
+
 export async function deleteEvent(calendarId: string, eventId: string): Promise<void> {
   try {
     await gfetch<void>(`${BASE}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, {

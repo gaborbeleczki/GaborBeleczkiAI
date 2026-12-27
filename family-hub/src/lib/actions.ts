@@ -349,7 +349,11 @@ export async function savePreferencesForm(formData: FormData) {
   if (g("eveningPrepTime")) patch.eveningPrepTime = g("eveningPrepTime");
   if (g("studyBlockMinutes")) patch.studyBlockMinutes = Math.max(10, Math.min(120, Number(g("studyBlockMinutes")) || 30));
   if (formData.has("spotifyPlaylistId")) patch.spotifyPlaylistId = parsePlaylistId(g("spotifyPlaylistId"));
+  const before = await getPrefs();
+  const saved = { ...before, ...patch };
   await savePrefs(patch);
+  // a new target calendar: move what is already placed right away
+  if (saved.calendarId !== before.calendarId && saved.autoCalendar) await syncCalendarFor(undefined);
   refreshAll();
 }
 

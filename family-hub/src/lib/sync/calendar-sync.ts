@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Item } from "../db/schema";
 import type { FamilyConfig, KidColor, Preferences } from "../family/types";
-import { deleteEvent, insertEvent, listEvents, patchEvent, type GEvent } from "../google/calendar";
+import { deleteEvent, insertEvent, listEvents, moveEvent, patchEvent, type GEvent } from "../google/calendar";
 import { gmailUrl } from "../google/gmail";
 import { updateItem } from "../items/repo";
 import { addDaysISO, addMinutesHHMM, formatHuf, localToDate, TZ, todayISO, toLocal, weekdayISO } from "../time";
@@ -91,13 +91,27 @@ function colorFor(item: Item, family: FamilyConfig): string | undefined {
   return "8";
 }
 
-function describe(item: Item, ctx: CalendarContext): string {
+/** Booking / reservation numbers let anyone change or cancel a booking, so they stay out of shared calendars. */
+export function hideBookingNumbers(text: string, reference?: string | null): string {
+  let out = text.replace(
+    /((?:foglalás(?:i)?|visszaigazolás(?:i)?|booking|reservation|confirmation|PNR)(?:\s*(?:szám|kód|azonosító|number|code|no\.?|id))?(?:a|ja)?\s*[:#]*\s*)(?=[\p{L}\p{N}-]*\d)[\p{L}\p{N}][\p{L}\p{N}-]{4,}/giu,
+    (m, label: string) => (/\d{4}-\d{2}-\d{2}$/.test(m) ? m : `${label}(az appban)`),
+  );
+  const ref = reference?.trim();
+  if (ref && ref.length >= 5) out = out.split(ref).join("(az appban)");
+  return out;
+}
+
+export function describe(item: Item, ctx: Pick<CalendarContext, "prefs" | "account" | "appUrl">): string {
+  const shared = ctx.prefs.calendarId !== "primary";
+  // for an event the payment reference is the booking number; bills keep theirs, it is needed to pay
+  const booking = shared && item.type === "event";
   const lines: string[] = [];
-  if (item.details) lines.push(item.details);
+  if (item.details) lines.push(shared ? hideBookingNumbers(item.details, booking ? item.paymentInfo?.reference : null) : item.details);
   if (item.topics) lines.push(`Miből: ${item.topics}`);
   if (item.amount != null) lines.push(`Összeg: ${formatHuf(item.amount, item.currency ?? "HUF")}${item.payee ? ` – ${item.payee}` : ""}`);
   if (item.paymentInfo?.account) lines.push(`Számla/link: ${item.paymentInfo.account}`);
-  if (item.paymentInfo?.reference) lines.push(`Közlemény: ${item.paymentInfo.reference}`);
+  if (item.paymentInfo?.reference && !booking) lines.push(`Közlemény: ${item.paymentInfo.reference}`);
   if (item.sourceContact) lines.push(`Forrás: ${item.sourceContact}`);
   if (item.sourceEmailId) lines.push(`Levél: ${gmailUrl(item.sourceEmailId, ctx.account)}`);
   lines.push(`Family Hub: ${ctx.appUrl}/teendok?item=${item.id}`);
@@ -226,9 +240,10 @@ export function planPrepBlocks(item: Item, ctx: CalendarContext): { date: string
 
 export async function syncItemCalendar(item: Item, ctx: CalendarContext, opts: { force?: boolean } = {}): Promise<Item> {
   const calId = ctx.prefs.calendarId;
+  // where the existing events are – not necessarily the calendar chosen now
+  const home = item.meta?.calendarHome ?? "primary";
   const removeAll = async () => {
-    if (item.calendarEventId) await deleteEvent(calId, item.calendarEventId);
-    for (const id of item.calendarPrepIds ?? []) await deleteEvent(calId, id);
+    for (const id of [item.calendarEventId, ...(item.calendarPrepIds ?? [])]) if (id) await deleteEvent(home, id);
   };
 
   try {
@@ -251,6 +266,15 @@ export async function syncItemCalendar(item: Item, ctx: CalendarContext, opts: {
 
     const key = calendarKey(item, ctx.prefs);
     if (!opts.force && item.calendarEventId && item.meta?.calendarKey === key) return item;
+
+    if (home !== calId && (item.calendarEventId || item.calendarPrepIds?.length)) {
+      // The target calendar changed: take the events along instead of leaving copies behind.
+      // If the event is already gone from the old calendar, the PATCH below finds it in the new one or re-creates it.
+      for (const id of item.calendarPrepIds ?? []) await deleteEvent(home, id);
+      if (item.calendarEventId) await moveEvent(home, item.calendarEventId, calId);
+      const meta = { ...item.meta, calendarHome: calId };
+      item = (await updateItem(item.id, { calendarPrepIds: [], meta })) ?? { ...item, calendarPrepIds: [], meta };
+    }
 
     const main = planMainEvent(item, ctx);
     const ev: GEvent = {
@@ -314,6 +338,7 @@ export async function syncItemCalendar(item: Item, ctx: CalendarContext, opts: {
         meta: {
           ...item.meta,
           calendarKey: key,
+          calendarHome: calId,
           calendarDate: item.date ?? undefined,
           // what was actually written, so the UI can tell the user exactly what landed in the calendar
           calendarPlan: {

@@ -76,6 +76,8 @@ export type PaymentInfo = {
 
 export type ItemMeta = {
   calendarDate?: string; // date the calendar events were computed for
+  /** Google calendar the item's events live in (missing = "primary", from before this was recorded) */
+  calendarHome?: string;
   calendarKey?: string; // hash of fields that affect calendar placement
   readingSource?: string;
   minutes?: number;
