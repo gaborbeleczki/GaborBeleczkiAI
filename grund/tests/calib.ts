@@ -1,5 +1,6 @@
 // headless calibration: node --experimental-strip-types tests/calib.ts [n] [home] [away]
 import { readFileSync } from 'node:fs'; import { parseDb } from '../src/core/db.ts'; import { baseCfg, teamOf } from '../src/sim/setup.ts'; import { Match } from '../src/sim/match.ts';
+import { tune } from '../src/sim/ai.ts'; if (process.env.T) Object.assign(tune, JSON.parse(process.env.T));
 const db = parseDb(JSON.parse(readFileSync(new URL('../public/data/db.json', import.meta.url), 'utf8'))), n = +(process.argv[2] ?? 6), H = process.argv[3], A = process.argv[4], seed0 = +(process.argv[5] ?? 1); const S: any = {}; const add = (k: string, v: number) => (S[k] = (S[k] ?? 0) + v); const t0 = Date.now(); const res: string[] = []; const phases: any = {};
 const pl = db.clubsOf.get('GB1')!;
 for (let i = 0; i < n; i++) {

@@ -1,5 +1,5 @@
 import { clamp, dist2, hyp, lerp, smooth } from '../core/math.ts';
-import { options, value } from './ai.ts';
+import { options, tune, value } from './ai.ts';
 import { NP, PDT, type Match } from './match.ts';
 import type { P } from './types.ts';
 
@@ -31,13 +31,13 @@ export function keeperAct(m: Match, p: P, dt: number) {
   if (o && D < 24 * k) { const cover = m.teams[t].some((q) => !q.off && !q.gk && (q.x - bx) * d < -0.6 && Math.abs(q.z - bz * clamp(hyp(q.x - gx, 0) / D, 0, 1)) < 2.4); if (!cover) { out = clamp(D - 4.6, 1.2, 10 * k); if (dist2(p.x, p.z, bx, bz) < 2 && dist2(o.x, o.z, bx, bz) > 0.75 && m.rng.chance(0.1)) { dive(m, p, 0, Math.sign(bz - p.z) || 1, 0.2, Math.abs(bz - p.z), 0.3); return; } } }
   const l = D || 1, sh = clamp(bz, -m.W2, m.W2); let x = gx + ((bx - gx) / l) * out, z = (sh / l) * out; if (D < 14 * k && Math.abs(bz) > g.goalHalfW) z = clamp(z * 1.25, -g.goalHalfW + 0.3, g.goalHalfW - 0.3); if (D > 60) x = gx + d * Math.min(14, 5 + (D - 60) * 0.3); const far = dist2(p.x, p.z, x, z); go(x, z, far > 4 ? 1 : far > 1 ? 0.62 : 0.4); void value;
 }
-function dive(m: Match, p: P, dx: number, dz: number, y: number, reach: number, T: number) { const v = clamp((reach - 0.95) / Math.max(0.14, T - 0.05), 0.6, 3.4 + 1.9 * p.a('ref')); p.face = Math.atan2(m.dir[p.team], 0); p.act = m.mk(p, 'dive', 0.02, y > 0.9 ? 1.25 : 1.1, dx, dz, { v, y: clamp(y, 0.12, 2.5) }); m.ev('kick', p.team, { v: 2 }); }
+function dive(m: Match, p: P, dx: number, dz: number, y: number, reach: number, T: number) { const v = clamp((reach - 0.95) / Math.max(0.14, T - 0.05), 0.6, (3.4 + 1.9 * p.a('ref')) * tune.dive); p.face = Math.atan2(m.dir[p.team], 0); p.act = m.mk(p, 'dive', 0.02, y > 0.9 ? 1.25 : 1.1, dx, dz, { v, y: clamp(y, 0.12, 2.5) }); m.ev('kick', p.team, { v: 2 }); }
 /** hands sweep out during the dive; anything they meet is a save */
 function hands(p: P) { const a = p.act!, e = smooth(0, 0.34, a.t); return { x: p.x + a.dx * (0.2 + 0.98 * e), z: p.z + a.dz * (0.2 + 0.98 * e), y: lerp(1.05, a.y, smooth(0, 0.3, a.t)) }; }
 function diveHands(m: Match, p: P) { const b = m.ball, a = p.act!; if (m.held || p.cool > 0 || a.t > 0.95) return; const h = hands(p); let bd = 9, bf = 0; for (let i = 0; i <= 5; i++) { const f = i / 5, x = lerp(p.x, h.x, f), y = lerp(0.85, h.y, f), z = lerp(p.z, h.z, f), e = Math.hypot(b.p.x - x, b.p.y - y, b.p.z - z); if (e < bd) { bd = e; bf = f; } } if (bd < 0.36 + b.speed * 0.003) save(m, p, bf); }
 function save(m: Match, p: P, stretch: number) {
-  const b = m.ball, v = b.speed, d = m.dir[p.team], hot = v > 9 && m.last?.team !== p.team, shot = m.last?.kind === 'shot' && m.last.team !== p.team; const c = clamp(p.a('han') * 1.25 - (v - 12) * 0.036 - stretch * 0.38, 0.03, 0.97); if (hot || shot) { p.s.saves++; m.stat[p.team].saves++; if (m.last && !m.last.shotOn && shot) { m.last.shotOn = true; m.last.p.s.onT++; m.stat[m.last.team].onT++; } m.ev('save', p.team, { p, p2: m.last?.p, v }); } if (m.last) { m.last.counted = true; m.last.off.clear(); }
-  m.lastTouch = p; if (m.rng.chance(c)) { hold(m, p); return; } const side = Math.sign(b.p.z - p.z || m.rng.next() - 0.5), k = 0.22 + m.rng.next() * 0.2; b.v.x = d * Math.abs(b.v.x) * k * (stretch > 0.75 ? -0.35 : 0.8); b.v.z = side * (2.5 + v * 0.22 + m.rng.next() * 3); b.v.y = Math.abs(b.v.y) * 0.3 + m.rng.next() * 3.2 + (b.p.y > 1.6 ? 3 : 0); b.w.x = b.w.y = b.w.z = 0; p.cool = 0.5; m.owner = null; m.predict(); m.assess();
+  const b = m.ball, v = b.speed, d = m.dir[p.team], hot = v > 9 && m.last?.team !== p.team, shot = m.last?.kind === 'shot' && m.last.team !== p.team; const c = clamp(tune.gk + p.a('han') * 1.25 - (v - 12) * 0.036 - stretch * 0.38, 0.03, 0.97); if (hot || shot) { p.s.saves++; m.stat[p.team].saves++; if (m.last && !m.last.shotOn && shot) { m.last.shotOn = true; m.last.p.s.onT++; m.stat[m.last.team].onT++; } m.ev('save', p.team, { p, p2: m.last?.p, v }); } if (m.last) { m.last.counted = true; m.last.off.clear(); }
+  m.lastTouch = p; if (m.rng.chance(c)) { hold(m, p); return; } const side = Math.sign(b.p.z - p.z || m.rng.next() - 0.5), k = 0.22 + m.rng.next() * 0.2; b.v.x = d * Math.abs(b.v.x) * k * (stretch > 0.55 ? -0.4 : 0.7); b.v.z = side * (2.5 + v * 0.22 + m.rng.next() * 3); b.v.y = Math.abs(b.v.y) * 0.3 + m.rng.next() * 3.2 + (b.p.y > 1.6 ? 3 : 0); b.w.x = b.w.y = b.w.z = 0; p.cool = 0.5; m.owner = null; m.predict(); m.assess();
 }
 function hold(m: Match, p: P) { if (m.shoot) { m.held = p; return; } m.owner = null; m.held = p; m.heldT = 0; m.lastTouch = p; m.recv = null; m.ev('catch', p.team, { p }); if (m.cfg.human === p.team && m.cfg.lockId === undefined) m.ctrl = p; for (const q of m.ps) q.run = null; }
 /** body and hands when standing; returns true if handled */
