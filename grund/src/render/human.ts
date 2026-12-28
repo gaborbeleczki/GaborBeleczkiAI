@@ -62,20 +62,21 @@ function skinMaterial(lib: HumanLib, l: Look, sleeve: THREE.Color | null) {
   const s = l.skin, map = s < 0 ? lib.tex.skin_asian : s > 0.55 ? lib.tex.skin_dark : lib.tex.skin_light; const m = new THREE.MeshStandardMaterial({ map, roughness: 0.52, metalness: 0 });
   const t = new THREE.Color(1, 1, 1); if (s >= 0) { if (s <= 0.55) t.setRGB(1 - s * 0.62, 1 - s * 0.86, 1 - s * 1.05); else { const k = (1 - s) / 0.45; t.setRGB(0.82 + k * 0.75, 0.8 + k * 0.62, 0.78 + k * 0.52); } } else t.setRGB(1, 0.97, 0.92);
   m.color.copy(t); const hc = new THREE.Color(HAIR_COL[l.hairColor] ?? HAIR_COL.black);
-  const u = { uMask: { value: lib.tex.mask }, uHair: { value: hc }, uAmt: { value: new THREE.Vector3(l.hair === 'bald' ? 0.12 : l.hair === 'buzz' ? 0.82 : 0.55, l.beard === 0 ? 0.07 : l.beard === 1 ? 0.42 : 0.82, l.female ? 0.55 : 0.8) }, uSleeve: { value: sleeve ?? noColor }, uSl: { value: sleeve ? 1 : 0 }, uWet: { value: 0 } };
+  const u = { uMask: { value: lib.tex.mask }, uHair: { value: hc }, uAmt: { value: new THREE.Vector3(l.hair === 'bald' ? 0.12 : l.hair === 'buzz' ? 0.82 : 0.55, l.beard === 0 ? 0.07 : l.beard === 1 ? 0.42 : 0.82, l.female ? 0.55 : 0.8) }, uSleeve: { value: sleeve ?? noColor }, uSl: { value: sleeve ? 1 : 0 }, uWet: { value: 0 }, uSh: { value: 1 } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vArm;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vArm=0.; for(int i=0;i<4;i++){ float b=skinIndex[i]; if((b>5.5&&b<7.5)||(b>13.5&&b<15.5)) vArm+=skinWeight[i]; }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vArm; uniform sampler2D uMask; uniform vec3 uHair,uAmt,uSleeve; uniform float uSl,uWet;').replace('#include <map_fragment>', `#include <map_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vArm; uniform sampler2D uMask; uniform vec3 uHair,uAmt,uSleeve; uniform float uSl,uWet,uSh;').replace('#include <map_fragment>', `#include <map_fragment>
       vec3 mk=texture2D(uMask,vMapUv).rgb*uAmt; float eye=step(.822,vMapUv.x)*step(.825,vMapUv.y); mk*=1.-eye;
       diffuseColor.rgb=mix(diffuseColor.rgb,uHair*(.75+.5*texture2D(map,vMapUv*1.7).g),clamp(max(max(mk.r,mk.g),mk.b),0.,.93));
       float slv=uSl*smoothstep(.45,.55,vArm); diffuseColor.rgb=mix(diffuseColor.rgb,uSleeve,slv);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(roughness,.08,eye),.85,slv)-uWet*.18*(1.-eye);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;
       { float ndv=saturate(dot(normal,normalize(vViewPosition))); reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.10,.025,.012)*pow(1.-ndv,2.)*(1.-slv)*(1.-eye)*dot(reflectedLight.directDiffuse,vec3(.8)); }`);
-  }; m.customProgramCacheKey = () => 'skin1'; return m;
+  }; m.customProgramCacheKey = () => 'skin2'; return m;
 }
 /** tileable fold map: ridged, warped noise stored as a normal-map gradient */
 let wrTex: THREE.DataTexture | null = null;
@@ -87,18 +88,18 @@ function wrinkles() {
   wrTex = new THREE.DataTexture(d, N, N); wrTex.wrapS = wrTex.wrapT = THREE.RepeatWrapping; wrTex.magFilter = THREE.LinearFilter; wrTex.minFilter = THREE.LinearMipmapLinearFilter; wrTex.generateMipmaps = true; wrTex.needsUpdate = true; return wrTex;
 }
 export function clothMaterial(map: THREE.Texture, rough = 0.78, flutter = 1) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: 0, side: THREE.DoubleSide }), u = { uT: sharedTime, uFl: { value: 0 }, uWet: { value: 0 }, uWr: { value: wrinkles() } }; m.userData.u = u;
+  const m = new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: 0, side: THREE.DoubleSide }), u = { uT: sharedTime, uFl: { value: 0 }, uWet: { value: 0 }, uSh: { value: 1 }, uWr: { value: wrinkles() } }; m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tag; uniform float uT,uFl; varying float vTag; varying vec3 vRest;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vTag=tag; vRest=position; if(tag<1.5){ float hang=tag<.5?smoothstep(1.32,.92,position.y):smoothstep(.95,.6,position.y); float w=sin(position.y*31.+uT*19.+position.x*9.)*.55+sin(position.x*27.-uT*23.+position.z*17.)*.45; transformed+=normal*w*uFl*hang*.011*${flutter.toFixed(1)}; }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTag; varying vec3 vRest; uniform float uWet; uniform sampler2D uWr;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTag; varying vec3 vRest; uniform float uWet,uSh; uniform sampler2D uWr;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vTag>2.5&&vTag<3.5?.34:roughness; roughnessFactor-=uWet*.25; ')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if(vTag<1.5){ vec2 q=vRest.xy*vec2(2.1,1.35)+vec2(vRest.z>0.?.0:.37,0.); float amt=vTag<.5?mix(.16,.5,smoothstep(1.38,.95,vRest.y)+smoothstep(.2,.42,abs(vRest.x))*.8):.45; vec2 g=(texture2D(uWr,q).rg-.5)*2.+(texture2D(uWr,q*2.7+.3).rg-.5)*.9; vec3 tx=normalize(dFdx(vViewPosition)*dFdy(vRest.x)-dFdy(vViewPosition)*dFdx(vRest.x)+1e-6); vec3 ty=normalize(cross(normal,tx)+1e-6); normal=normalize(normal+(tx*g.y+ty*g.x)*amt); }
       if(vTag<2.5){ vec2 k=vRest.xy*vec2(1400.,1400.); float f=length(fwidth(k)); float a=.10*smoothstep(2.6,.5,f); normal=normalize(normal+a*vec3(sin(k.x)*cos(k.y),cos(k.x)*sin(k.y),0.)); }`)
       .replace('#include <opaque_fragment>', `{ float ndv=saturate(dot(normal,normalize(vViewPosition))); if(vTag<2.5) outgoingLight+=diffuseColor.rgb*pow(1.-ndv,3.)*.10*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse); }\n#include <opaque_fragment>`);
-  }; m.customProgramCacheKey = () => 'cloth' + flutter; return m;
+  }; m.customProgramCacheKey = () => 'cloth2' + flutter; return m;
 }
 function hairMaterial(map: THREE.Texture, color: string, seed: number) {
   const c = new THREE.Color(HAIR_COL[color] ?? HAIR_COL.black).multiplyScalar(1.25); c.offsetHSL(0, 0, ((seed % 17) - 8) * 0.002);
@@ -129,6 +130,8 @@ export class Human {
     const h = HAIR_PART[l.hair]; if (h) { const hm = hairMaterial(lib.tex[h[1]], l.hairColor, l.seed); this.mats.push(hm); add(lib.part(h[0], 0, w), hm, [], false); }
     this.setLod(0);
   }
+  /** 1 in the sun, 0 under the stadium roof's shadow */
+  shade(k: number) { this.skinU.uSh.value = k; if (this.clothU) this.clothU.uSh.value = k; }
   setLod(n: number) { if (!this.lod1.length) return; for (const m of this.lod0) m.visible = n === 0; for (const m of this.lod1) m.visible = n > 0; }
   place(x: number, y: number, z: number, heading: number) { this.group.position.set(x, y, z); this.group.rotation.y = heading; }
   dispose() { this.group.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); }); for (const m of this.mats) m.dispose(); this.skel.dispose(); }

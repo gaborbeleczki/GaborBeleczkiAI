@@ -1,0 +1,14 @@
+import '@fontsource/saira-extra-condensed/800.css';
+import '@fontsource/saira-extra-condensed/700.css';
+import '@fontsource-variable/archivo';
+import './ui/style.css';
+import { parseDb } from './core/db.ts';
+import { app } from './game/app.ts';
+import { h } from './ui/dom.ts';
+import { t } from './ui/i18n.ts';
+import { home } from './ui/home.ts';
+(async () => {
+  const cv = document.getElementById('gl') as HTMLCanvasElement, ui = document.getElementById('ui')!; const bar = h('i'), boot = h('div.boot', null, h('b', null, 'GRUND'), h('div.ld-bar', null, bar)); ui.append(boot); const p = (f: number) => (bar.style.transform = `scaleX(${f})`);
+  try { app.init(cv, ui); p(0.1); const [j] = await Promise.all([fetch('data/db.json').then((r) => r.json()), app.lib.load('human/', (f) => p(0.2 + f * 0.6)), document.fonts.load("800 40px 'Saira Extra Condensed'", 'Őű').catch(() => {}), document.fonts.load("800 40px 'Archivo Variable'", 'Őű').catch(() => {})]); app.db = parseDb(j); p(0.9); await home(); p(1); boot.classList.add('out'); setTimeout(() => boot.remove(), 600); (window as any).ready = true; if (location.hash === '#dev') (window as any).app = app; }
+  catch (e) { console.error(e); boot.append(h('p', { style: { maxWidth: '40ch', textAlign: 'center' } }, t('loading') === 'Betöltés' ? 'A játék nem tudott elindulni. WebGL 2-re és friss böngészőre van szükség.' : 'The game could not start. It needs WebGL 2 and an up-to-date browser.'), h('small', null, String((e as Error).message ?? e))); }
+})();

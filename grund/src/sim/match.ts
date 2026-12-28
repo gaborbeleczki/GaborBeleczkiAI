@@ -102,7 +102,7 @@ export class Match {
       if (a.k === 'dive') { ux = a.dx * a.v * smooth(0.95, 0.35, a.t); uz = a.dz * a.v * smooth(0.95, 0.35, a.t); p.vx = ux; p.vz = uz; }
       else if (a.k === 'slide') { const v = a.v * smooth(0.85, 0.2, a.t); ux = p.vx = a.dx * v; uz = p.vz = a.dz * v; }
       else if (a.k === 'fall' || a.k === 'getup') { ux = p.vx * 0.9; uz = p.vz * 0.9; }
-      else if (a.k === 'celebrate') { ux = a.dx * a.v; uz = a.dz * a.v; }
+      else if (a.k === 'celebrate') { const v = a.v * (a.clip === 'kneeslide' ? 1 - smooth(1.5, 2.6, a.t) : 1); ux = a.dx * v; uz = a.dz * v; }
       else if (a.k === 'header') { ux = p.vx; uz = p.vz; }
       else if (a.t < a.hit) { const v = Math.min(sp, 4.6); ux = sp > 0.2 ? (p.vx / sp) * v : 0; uz = sp > 0.2 ? (p.vz / sp) * v : 0; if (!has && this.phase === 'play') { const T = Math.max(0.05, a.hit - a.t); ux = clamp((this.ball.p.x + this.ball.v.x * T - a.dx * 0.42 - p.x) / T, -5, 5); uz = clamp((this.ball.p.z + this.ball.v.z * T - a.dz * 0.42 - p.z) / T, -5, 5); } }
       else { ux = p.vx * 0.85; uz = p.vz * 0.85; }

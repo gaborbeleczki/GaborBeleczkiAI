@@ -63,7 +63,7 @@ export class Animator {
       for (let b = 0; b < NB; b++) { const lower = b === HIPS || (b >= L.thigh && b <= L.toe) || b >= Rr.thigh; if (act.upper && lower) continue; qblend(this.q, b * 4, pose2, b * 4, act.upper && b === SPINE ? w * 0.6 : w); }
       if (!act.upper) { this.root[1] = this.root[1] * (1 - w) + root2[1] * w; const xz = act.rootXZ ? 1 : 0; this.root[0] = this.root[0] * (1 - w) + root2[0] * w * xz; this.root[2] = this.root[2] * (1 - w) + root2[2] * w * xz; }
       this.leanF *= 1 - w; this.leanS *= 1 - w;
-    } else { this.actW = 0; this.lastAct = ''; }
+    } else { if (this.actW > 0.08) { this.frozen.set(this.last); this.frozenR.set(this.lastR); this.inert = 1; } this.actW = 0; this.lastAct = ''; }
     if (this.inert > 0) { this.inert = Math.max(0, this.inert - dt / 0.16); const w = this.inert * this.inert; for (let b = 0; b < NB; b++) qblend(this.q, b * 4, this.frozen, b * 4, w); for (let i = 0; i < 3; i++) this.root[i] = this.root[i] * (1 - w) + this.frozenR[i] * w; }
     this.last.set(this.q); this.lastR.set(this.root);
     if (Math.abs(this.leanS) + Math.abs(this.leanF) > 0.004) { qaxis(tq, 0, 0, 0, 1, -this.leanS); qaxis(tq, 4, 1, 0, 0, this.leanF); qmul(tq, 8, tq, 0, tq, 4); qmul(tq, 0, tq, 8, this.q, 0); this.q.set(tq.subarray(0, 4), 0); }
