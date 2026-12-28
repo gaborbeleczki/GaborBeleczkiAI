@@ -1,0 +1,55 @@
+import { clamp, Rng } from '../core/math.ts';
+import { FORMATIONS, familiarity } from '../sim/formation.ts';
+import type { PlayerDef, Tactics } from '../sim/types.ts';
+
+/** what the statistical engine needs to know about a side */
+export interface QTeam { id: number; xi: PlayerDef[]; bench: PlayerDef[]; tac: Tactics; home: boolean }
+export type QKind = 'goal' | 'save' | 'miss' | 'post' | 'block' | 'corner' | 'yellow' | 'red' | 'sub' | 'injury' | 'penmiss' | 'foul' | 'offside';
+export interface QEvent { min: number; add: number; t: QKind; team: 0 | 1; p?: PlayerDef; q?: PlayerDef; pen?: boolean; own?: boolean; hdr?: boolean; far?: boolean }
+export interface QStat { shots: number; onT: number; xg: number; corners: number; fouls: number; offs: number; saves: number; poss: number; pass: number; passOk: number; tackles: number; yellow: number; red: number }
+export interface QLine { def: PlayerDef; team: 0 | 1; slot: number; on: number; off: number; goals: number; assists: number; yellow: number; red: boolean; saves: number; st: number; mark: number; inj: number; e: number }
+const zero = (): QStat => ({ shots: 0, onT: 0, xg: 0, corners: 0, fouls: 0, offs: 0, saves: 0, poss: 50, pass: 0, passOk: 0, tackles: 0, yellow: 0, red: 0 });
+/** strength of attack, midfield and defence for whoever is on the pitch right now */
+export function strength(on: QLine[], tac: Tactics) {
+  const sl = FORMATIONS[tac.formation]; let a = 0, aw = 0, m = 0, mw = 0, d = 0, dw = 0, gk = 40; let n = 0;
+  for (const l of on) { const s = sl[l.slot], p = l.def; if (!s) continue; const q = p.ovr * familiarity(p.pos, s.pos) * (0.86 + 0.14 * clamp(l.st * 1.25, 0, 1)) * (0.97 + 0.06 * (p.morale ?? 0.5)); if (s.pos === 'GK') { gk = q; continue; } n++; const wa = clamp((s.d - 0.25) * 1.4, 0.05, 1), wd = clamp(1 - s.d * 1.25, 0.08, 1), wm = 1 - Math.abs(s.d - 0.45) * 1.3; a += q * wa; aw += wa; d += q * wd; dw += wd; if (wm > 0) { m += q * wm; mw += wm; } }
+  const short = (10 - n) * 4.2; return { att: a / (aw || 1) - short, mid: m / (mw || 1) - short, def: d / (dw || 1) - short, gk };
+}
+/** Minute by minute match. Calibrated on the real 2025/26 results with tests/quickcal.ts. */
+export class QuickMatch {
+  min = 0; add = 0; half = 1; score: [number, number] = [0, 0]; done = false; stat: [QStat, QStat] = [zero(), zero()]; lines: QLine[] = []; on: [QLine[], QLine[]] = [[], []]; events: QEvent[] = []; subs: [number, number] = [0, 0]; bench: [PlayerDef[], PlayerDef[]]; T: [QTeam, QTeam]; rng: Rng; auto: [boolean, boolean] = [true, true]; opt: { inj?: boolean }; private extra = 0; private s: ReturnType<typeof strength>[] = []; swing = 0; private dirty = true;
+  constructor(T: [QTeam, QTeam], seed: number, opt: { inj?: boolean } = {}) { this.opt = opt; this.T = T; this.rng = new Rng(seed); this.bench = [T[0].bench.slice(), T[1].bench.slice()]; for (const t of [0, 1] as const) T[t].xi.forEach((def, slot) => { if (def) this.on[t].push(this.enter(def, t, slot, 0)); }); this.swing = this.rng.gauss() * 0.13; }
+  private enter(def: PlayerDef, team: 0 | 1, slot: number, min: number): QLine { const l: QLine = { def, team, slot, on: min, off: -1, goals: 0, assists: 0, yellow: 0, red: false, saves: 0, st: def.fit ?? 1, mark: 0, inj: 0, e: this.rng.gauss() * 0.42 }; this.lines.push(l); this.dirty = true; return l; }
+  refresh() { this.dirty = true; }
+  sub(team: 0 | 1, out: PlayerDef, inn: PlayerDef, forced = false) { const o = this.on[team].find((l) => l.def.id === out.id); if (!o || this.subs[team] >= 5) return false; this.subs[team]++; o.off = this.min; this.on[team] = this.on[team].filter((l) => l !== o); this.on[team].push(this.enter(inn, team, o.slot, this.min)); this.bench[team] = this.bench[team].filter((b) => b.id !== inn.id); this.push({ t: 'sub', team, p: inn, q: out }); void forced; return true; }
+  private push(e: Omit<QEvent, 'min' | 'add'>) { this.events.push({ min: this.min, add: this.add, ...e }); }
+  private who(t: 0 | 1, f: (l: QLine) => number): QLine { const a = this.on[t], w = a.map(f), sum = w.reduce((x, y) => x + y, 0); let r = this.rng.next() * sum; for (let i = 0; i < a.length; i++) { r -= w[i]; if (r <= 0) return a[i]; } return a[a.length - 1]; }
+  /** plays one minute; returns the events of that minute */
+  step(): QEvent[] {
+    if (this.done) return []; const n0 = this.events.length, R = this.rng; if (this.extra > 0) { this.extra--; this.add++; } else { this.min++; this.add = 0; }
+    if (this.dirty || this.min % 5 === 0) { this.s = [strength(this.on[0], this.T[0].tac), strength(this.on[1], this.T[1].tac)]; this.dirty = false; } const [A, B] = this.s;
+    const mid = (A.mid - B.mid) * 0.034 + (this.T[0].home ? 0.06 : 0); this.stat[0].poss = clamp(50 + mid * 70 + (this.T[0].tac.tempo - this.T[1].tac.tempo) * -4, 24, 76); this.stat[1].poss = 100 - this.stat[0].poss;
+    for (const t of [0, 1] as const) {
+      const o = (1 - t) as 0 | 1, me = this.s[t], op = this.s[o], tac = this.T[t].tac, ot = this.T[o].tac, st = this.stat[t]; const lead = this.score[t] - this.score[o], late = this.min > 70 ? 1 : 0; const ment = tac.mentality + (this.auto[t] ? (lead < 0 ? 0.5 + late * 0.6 : lead > 1 ? -0.4 : lead === 1 && late ? -0.6 : 0) : 0), om = ot.mentality + (this.auto[o] && lead > 0 ? 0.4 + late * 0.5 : 0);
+      const k = Math.exp((me.att - op.def) * 0.03 + (me.mid - op.mid) * 0.023 + (this.T[t].home ? 0.12 : -0.08) + (t ? -1 : 1) * this.swing * 0.5 + ment * 0.09 + om * 0.075 + (ot.line - 0.5) * 0.1 * (me.att > op.def ? 1 : -0.3) + (tac.press - 0.5) * 0.08 + (tac.tempo - 0.5) * 0.05);
+      st.pass += Math.round((st.poss / 100) * 9.6 * (0.8 + R.next() * 0.4)); if (R.chance(0.17)) st.tackles++; if (R.chance(0.115 + tac.press * 0.03)) { st.fouls++; const f = this.who(t, (l) => (l.slot ? (20 + l.def.a.agg) * (l.yellow ? 0.35 : 1) : 2)); if (R.chance(0.135 + f.def.a.agg * 0.0006)) this.card(f, R.chance(0.012)); }
+      if (R.chance(0.02)) st.offs++; if (R.chance(0.122 * Math.sqrt(k) * (0.86 + 0.0028 * this.min))) this.shot(t, me, op, k); if (R.chance(0.0016 * k)) this.penalty(t);
+      for (const l of this.on[t]) l.st = Math.max(0.05, l.st - (0.0046 + tac.press * 0.0018) * (1.45 - l.def.a.sta / 100) * (l.slot ? 1 : 0.25));
+      if (this.opt.inj && R.chance(0.0011)) { const l = this.who(t, (q) => 1.4 - q.st * 0.6); l.inj = R.chance(0.5) ? 4 + R.int(10) : R.chance(0.75) ? 14 + R.int(30) : 45 + R.int(140); this.push({ t: 'injury', team: t, p: l.def }); this.replace(t, l); }
+      if (this.auto[t] && this.min > 56 && this.subs[t] < 5 && this.add === 0 && R.chance(this.min > 75 ? 0.17 : 0.1)) { const c = this.on[t].filter((l) => l.slot && l.on === 0).sort((a, b) => a.st + a.yellow * -0.1 - (b.st + b.yellow * -0.1))[0]; if (c) this.replace(t, c); }
+    }
+    if (this.extra === 0 && this.add >= 0 && (this.min === 45 || this.min === 90)) { if (this.add === 0) { this.extra = (this.min === 90 ? 3 : 1) + R.int(4); } else { if (this.min === 90) this.finish(); else { this.half = 2; for (const l of [...this.on[0], ...this.on[1]]) l.st = Math.min(1, l.st + 0.06); } } }
+    return this.events.slice(n0);
+  }
+  private replace(t: 0 | 1, l: QLine) { const s = FORMATIONS[this.T[t].tac.formation][l.slot]; const b = this.bench[t].filter((q) => (q.pos === 'GK') === (s.pos === 'GK')).sort((a, c) => c.ovr * familiarity(c.pos, s.pos) - a.ovr * familiarity(a.pos, s.pos))[0]; if (b && this.subs[t] < 5) this.sub(t, l.def, b); else if (l.inj) { l.off = this.min; this.on[t] = this.on[t].filter((q) => q !== l); this.dirty = true; } }
+  private card(l: QLine, straight: boolean) { const t = l.team; l.yellow++; if (straight || l.yellow > 1) { l.red = true; this.stat[t].red++; l.off = this.min; this.on[t] = this.on[t].filter((q) => q !== l); this.dirty = true; this.push({ t: 'red', team: t, p: l.def }); if (l.slot === 0 && this.on[t].length) { const g = this.bench[t].find((q) => q.pos === 'GK'), o = this.on[t][this.on[t].length - 1]; if (g && this.subs[t] < 5) { this.sub(t, o.def, g); const e = this.on[t][this.on[t].length - 1]; e.slot = 0; } } } else { this.stat[t].yellow++; this.push({ t: 'yellow', team: t, p: l.def }); } }
+  private scorer(t: 0 | 1, hdr: boolean) { const sl = FORMATIONS[this.T[t].tac.formation]; return this.who(t, (l) => { const s = sl[l.slot]; if (!s || l.slot === 0) return 0.004; return (hdr ? 0.12 + Math.max(0, s.d) * 0.9 : 0.05 + Math.max(0, s.d) ** 1.7 * 1.25) * Math.pow((hdr ? l.def.a.hea : l.def.a.fin * 0.8 + l.def.a.pos * 0.2) / 60, 3.2); }); }
+  private assist(t: 0 | 1, not: QLine) { const sl = FORMATIONS[this.T[t].tac.formation]; return this.who(t, (l) => (l === not ? 0 : l.slot === 0 ? 0.02 : (0.22 + Math.max(0, sl[l.slot]?.d ?? 0)) * Math.pow((l.def.a.pas + l.def.a.dri * 0.5 + l.def.a.lng * 0.5) / 120, 3))); }
+  private shot(t: 0 | 1, me: { att: number }, op: { gk: number }, k: number) {
+    const R = this.rng, o = (1 - t) as 0 | 1, st = this.stat[t], hdr = R.chance(0.17), l = this.scorer(t, hdr), far = !hdr && R.chance(0.34); const xg = clamp((far ? 0.028 : hdr ? 0.073 : 0.118) * Math.exp(R.gauss() * 0.6) * Math.pow(k, 0.42), 0.01, 0.8); st.shots++; st.xg += xg; const fin = (hdr ? l.def.a.hea : l.def.a.fin) / 100, gk = this.on[o].find((q) => q.slot === 0); const pg = clamp(xg * (0.62 + 0.55 * fin) * (1.5 - (op.gk / 100) * 0.66), 0.004, 0.9), r = R.next(); void me;
+    if (r < pg) { st.onT++; l.goals++; const as = R.chance(0.74) ? this.assist(t, l) : null; if (as) as.assists++; this.score[t]++; this.push({ t: 'goal', team: t, p: l.def, q: as?.def, hdr, far }); return; } if (r < pg + 0.235) { st.onT++; this.stat[o].saves++; if (gk) gk.saves++; if (R.chance(0.6)) st.corners++; this.push({ t: 'save', team: t, p: l.def, q: gk?.def, hdr, far }); return; } if (r < pg + 0.255) { this.push({ t: 'post', team: t, p: l.def }); return; } if (r < pg + 0.5) { if (R.chance(0.72)) st.corners++; this.push({ t: 'block', team: t, p: l.def }); return; } this.push({ t: 'miss', team: t, p: l.def, far });
+  }
+  private penalty(t: 0 | 1) { const l = this.on[t].slice().sort((a, b) => b.def.a.fin - a.def.a.fin)[0], st = this.stat[t]; if (!l) return; st.shots++; st.xg += 0.77; if (this.rng.chance(0.66 + l.def.a.fin * 0.0015)) { st.onT++; l.goals++; this.score[t]++; this.push({ t: 'goal', team: t, p: l.def, pen: true }); } else this.push({ t: 'penmiss', team: t, p: l.def }); }
+  finish() { if (this.done) return; this.done = true; for (const t of [0, 1] as const) { const st = this.stat[t]; st.passOk = Math.round(st.pass * clamp(0.62 + (this.s[t]?.mid ?? 70) * 0.0025, 0.6, 0.93)); } for (const l of this.lines) { if (l.off < 0) l.off = 90; const t = l.team, gf = this.score[t], ga = this.score[1 - t], s = FORMATIONS[this.T[t].tac.formation][l.slot], back = !s || s.d < 0.2; const share = clamp((l.off - l.on) / 60, 0.25, 1); l.mark = Math.round(clamp(6.45 + l.e + ((gf > ga ? 0.32 : gf < ga ? -0.32 : 0) + (gf - ga) * 0.07 + (back ? (ga === 0 ? 0.5 : -0.16 * ga) : 0)) * share + l.goals * 1.0 + l.assists * 0.6 + l.saves * 0.13 - l.yellow * 0.2 - (l.red ? 1.3 : 0) + (l.def.ovr - 70) * 0.01, 3, 10) * 10) / 10; } }
+  run() { while (!this.done) this.step(); return this; }
+}
