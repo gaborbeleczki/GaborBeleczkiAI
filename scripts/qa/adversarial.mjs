@@ -494,6 +494,49 @@ export async function adversarial(base) {
     return { lit, title, adoption: adoption.percent };
   });
 
+  // The snow globe on the bench: a click on the glass opens its page over the room, a shake counts
+  // as a first, Escape (pressed inside the frame) puts it back, and nothing loads from elsewhere.
+  await run('snow globe: open, shake, put back', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    const elsewhere = [];
+    page.on('request', (r) => !r.url().startsWith(base) && /^http/.test(r.url()) && elsewhere.push(r.url()));
+    await page.goto(`${base}/?studio&capture`, { waitUntil: 'load' });
+    await waitForStudio(page);
+    const step = (n) => page.evaluate((n) => window.__studio.step(1 / 30, n), n);
+    await page.evaluate(() => window.__studio.use('quests'));
+    await step(110);
+    const dot = await page.locator('.spot[aria-label^="Snow globe"] .spot__dot').boundingBox();
+    await page.mouse.click(dot.x + dot.width / 2, dot.y + 50);
+    const open = await page.evaluate(() => window.__studio.snowglobe());
+    if (!open) throw new Error('a click on the glass did not open it');
+    await page.locator('.snowglobe iframe.is-ready').waitFor({ timeout: 60000 });
+    const globe = page.frameLocator('.snowglobe iframe');
+    const clock = await globe.locator('#clock').textContent();
+    // the waiting line must be behind the page, not across it
+    const top = await page.evaluate(() => {
+      const r = document.querySelector('.snowglobe__wait').getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).tagName;
+    });
+    if (top !== 'IFRAME') throw new Error(`over the globe: ${top}`);
+    await globe.locator('#c').focus();
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.__studio.adoption().done.includes('snowglobe'), null, { timeout: 20000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.__studio.snowglobe(), null, { timeout: 20000 });
+    const left = await page.locator('.snowglobe iframe').count();
+    const at = await page.evaluate(() => window.__studio.info().focus);
+    // on its own, at /globe/, there is a way back to the site
+    await page.goto(`${base}/globe/`, { waitUntil: 'load' });
+    const back = await page.locator('.leave').isVisible();
+    await ctx.close();
+    if (clock !== '21:00') throw new Error(`the globe did not take the room's evening: ${clock}`);
+    if (left || at !== 'quests' || !back) throw new Error(`put back: ${left} frames, at ${at}, way back ${back}`);
+    if (elsewhere.length) throw new Error(`requests elsewhere: ${elsewhere.join(', ')}`);
+    return { clock, at };
+  });
+
   // The film on the display: it starts from the menu, plays, and Escape ends it without leaving
   // the desk. (It never starts by itself here: captures and reduced motion are spared.)
   await run('legend: plays on the display, Escape skips it', async (errors) => {
@@ -555,7 +598,7 @@ export async function adversarial(base) {
   // Every generated page and feed responds.
   await run('routes: pages, original, CVs, feeds, assets', async () => {
     const out = {};
-    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/models/studio.json', '/page/', '/page/original/', '/page/original/cv-one-pager/', '/page/original/cv-long/', '/page/cv/', '/page/cv-long/', '/models/studio.glb.gz', '/textures/room_day.hdr.gz', '/textures/room_evening.hdr.gz', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
+    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/globe/', '/globe/main.js', '/globe/fonts/federo.woff2', '/models/studio.json', '/page/', '/page/original/', '/page/original/cv-one-pager/', '/page/original/cv-long/', '/page/cv/', '/page/cv-long/', '/models/studio.glb.gz', '/textures/room_day.hdr.gz', '/textures/room_evening.hdr.gz', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
       const r = await fetch(base + p);
       out[p] = r.status;
       if (r.status !== 200) throw new Error(`${p} → ${r.status}`);

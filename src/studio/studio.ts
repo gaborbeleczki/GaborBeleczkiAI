@@ -25,6 +25,8 @@ import { Hotspots, type Spot } from './ui/hotspots.ts';
 import { Hud, type HudAction } from './ui/hud.ts';
 import { XgGame } from './ui/xg.ts';
 import { HubDeck, HubScreen } from './ui/hub.ts';
+import { SnowGlobe, SNOWGLOBE_AT } from './core/snowglobe.ts';
+import { SnowGlobeView } from './ui/snowglobe.ts';
 
 interface StudioMeta {
   poses: Record<string, { pos: number[]; target: number[]; fit: [number, number] }>;
@@ -163,6 +165,7 @@ export class Studio {
   private xg?: XgGame;
   private hub?: HubDeck;
   private hubScreen?: HubScreen;
+  private snowglobe?: SnowGlobeView;
 
   constructor(private readonly host: HTMLElement, private readonly opts: StudioOptions) {
     host.classList.add('studio');
@@ -496,6 +499,20 @@ export class Studio {
       reduceMotion: this.reduceMotion,
     });
 
+    // the snow globe on the bench, and the full-size one it opens
+    if (meta.objects?.bench) {
+      const globe = new SnowGlobe();
+      this.scene.add(globe.node);
+      this.hitTargets.push(globe.target);
+      this.emitters.push(...globe.emitters);
+      this.snowglobe = new SnowGlobeView(this.host, {
+        onOpen: () => this.hud.announce('The snow globe is off the bench. Press Space to shake it, Escape to put it back.'),
+        onShake: () => this.adoption.mark('snowglobe'),
+        onMusic: () => void (this.music.playing && this.toggleMusic(false)),
+        onClose: () => this.renderer.domElement.focus({ preventScroll: true }),
+      });
+    }
+
     // candle flame
     const flameTex = this.flameTexture();
     this.flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: '#ffc27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
@@ -717,6 +734,7 @@ export class Studio {
       arcadePng: () => this.arcade?.canvas.toDataURL('image/png') ?? null,
       xg: () => (this.xg?.isOpen ? this.xg.debug() : null),
       hub: () => (this.hub?.isOpen ? this.hub.debug() : null),
+      snowglobe: () => !!this.snowglobe?.isOpen,
       intro: () => this.screen.introPlaying,
       adoption: () => ({ percent: this.adoption.percent, done: this.adoption.list().filter((x) => x.done).map((x) => x.a.id) }),
       debugBook: (id: FolioId) => {
@@ -829,10 +847,10 @@ export class Studio {
     const loop = () => {
       if (!this.running) return;
       this.raf = requestAnimationFrame(loop);
-      // behind an open game dialog the room is frosted glass: it holds its last frame, so the
+      // behind an open game dialog the room is frosted glass (or out of sight): it holds its last frame, so the
       // backdrop blur is not recomputed every frame
       // (a resize clears the canvas, so it is drawn once more)
-      const draw = this.stale || !(this.xg?.isOpen || this.hub?.isOpen);
+      const draw = this.stale || !(this.xg?.isOpen || this.hub?.isOpen || this.snowglobe?.isOpen);
       this.stale = false;
       this.frame(undefined, draw);
     };
@@ -847,6 +865,7 @@ export class Studio {
     this.music.dispose();
     this.screen?.dispose();
     this.arcade?.dispose();
+    this.snowglobe?.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -1342,6 +1361,9 @@ export class Studio {
       case 'hub':
         this.hud.showCaption(null);
         return this.hub?.open();
+      case 'snowglobe':
+        this.hud.showCaption(null);
+        return this.snowglobe?.open(this.night);
       case 'kettlebell':
       case 'padel':
         if (this.focus !== 'quests' && this.focus !== 'board') this.setFocus('quests');
@@ -1625,6 +1647,14 @@ export class Studio {
       }
       return;
     }
+    if (this.snowglobe?.isOpen) {
+      // and the snow globe's page (which reads its own keys once it has the focus)
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.snowglobe.close();
+      }
+      return;
+    }
     if (this.focus === 'crt' && this.arcade?.discIn && !this.inHand && !this.hud.captionOpen) {
       const a = this.arcade;
       if (e.key === 'Escape' && a.playing) {
@@ -1729,6 +1759,7 @@ export class Studio {
       at('kettlebell') && { id: 'kettlebell', label: 'Kettlebell', at: at('kettlebell')!, focus: ['quests'] },
       at('padel') && { id: 'padel', label: 'Padel', at: at('padel')!, focus: ['quests'] },
       at('hub') && { id: 'hub', label: 'Family Hub · sort the morning', at: at('hub', 0.1)!, focus: ['quests'] },
+      at('bench') && { id: 'snowglobe', label: 'Snow globe · give it a shake', at: SNOWGLOBE_AT.clone().add(new THREE.Vector3(0, 0.155, 0)), focus: ['quests'], prefer: 'left' },
       at('console') && { id: 'console', label: 'Retro console', at: at('console', 0.05)!, focus: ['quests'] },
       at('ball') && { id: 'ball', label: 'Football · kick off Matchday Lab', at: at('ball', 0.02)!, focus: ['quests'] },
       at('disc') && { id: 'disc', label: 'Yellow disc · put it in', at: at('disc', 0.02)!, focus: ['console'], when: () => !this.arcade?.discIn },

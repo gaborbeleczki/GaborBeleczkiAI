@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Budapest snow globe · Gábor Béleczki</title>
+<meta name="description" content="A miniature Budapest under glass: turn it, shake it, wind the music box, and stay up for midnight. Real refraction and a real fluid simulation, drawn live in the browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:Federo;src:url(/globe/fonts/federo.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Albert Sans";src:url(/globe/fonts/albert-sans.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--ink:#2a0b18;--plate:rgba(255,240,232,.72);--line:rgba(42,11,24,.22);--hot:#8f1226;--hotink:#fff5ee;color-scheme:light}
+:root.night{--ink:#fbeedd;--plate:rgba(6,36,42,.74);--line:rgba(251,238,221,.26);--hot:#f3c063;--hotink:#2a1405;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#ee9c8c;color:var(--ink);font:16px/1.5 "Albert Sans",system-ui,sans-serif;transition:color .5s}
+:root.night body{background:#0f444a}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas:active{cursor:grabbing}
+header{position:fixed;left:clamp(16px,3.4vw,52px);top:clamp(16px,3.4vw,44px);max-width:19rem;pointer-events:none}
+h1{font:400 clamp(32px,4.2vw,52px)/1.03 Federo,"Albert Sans",sans-serif;margin:0 0 .3em;text-wrap:balance}
+header p{margin:0;text-wrap:pretty}
+.bar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;align-items:center;padding:8px;border-radius:18px;background:var(--plate);border:1px solid var(--line);width:max-content;max-width:calc(100vw - 24px)}
+button{font:500 16px/1 "Albert Sans",system-ui,sans-serif;color:inherit;background:none;border:1px solid transparent;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--line)}
+button:active{transform:translateY(1px)}
+button[aria-pressed=true],button[aria-expanded=true]{border-color:currentColor}
+#shake{background:var(--hot);color:var(--hotink);font-weight:600;padding:0 22px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.time{display:flex;align-items:center;gap:10px;padding:0 10px}
+.time output{width:3.1em;font-variant-numeric:tabular-nums;font-weight:500}
+input[type=range]{appearance:none;-webkit-appearance:none;background:none;height:44px;width:clamp(110px,15vw,210px);margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--ink)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;background:var(--hot);border:3px solid var(--hotink);box-shadow:0 0 0 1px var(--ink)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--hot);border:3px solid var(--hotink);box-shadow:0 0 0 1px var(--ink)}
+aside{position:fixed;right:clamp(12px,3.4vw,52px);top:calc(clamp(12px,3.4vw,44px) + 56px);width:min(300px,calc(100vw - 24px));max-height:calc(100% - 240px);overflow:auto;padding:16px 18px;border-radius:18px;background:var(--plate);border:1px solid var(--line);backdrop-filter:blur(14px)}
+aside[hidden]{display:none}
+aside h2{font:400 24px/1.1 Federo,sans-serif;margin:0 0 10px}
+aside section{padding:10px 0;border-top:1px solid var(--line)}
+aside p{margin:2px 0 0;font-size:14px;line-height:1.45}
+aside label{display:flex;justify-content:space-between;align-items:center;font-weight:600;min-height:32px;cursor:pointer}
+aside input[type=range]{width:100%;height:36px}
+aside input[type=checkbox]{width:22px;height:22px;accent-color:var(--hot);margin:0}
+output{font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:0;font-size:14px}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.leave{position:fixed;right:clamp(12px,3.4vw,52px);top:clamp(12px,3.4vw,44px);width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:var(--plate);border:1px solid var(--line);color:inherit;text-decoration:none;font-size:24px;line-height:1}
+.embed .leave{visibility:hidden}
+#fail{position:fixed;inset:auto 16px 45%;text-align:center;font-size:18px}
+@media(max-width:820px){
+ .bar{display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:4px}
+ .time{grid-column:1/-1;order:5}.time input{flex:1}
+ body:has(aside:not([hidden])) header{visibility:hidden}
+ aside{top:68px;max-height:34%}
+}
+@media(max-width:560px){
+ .bar{grid-template-columns:1fr 1fr;width:calc(100vw - 24px)}
+ header p{font-size:15px;max-width:16rem}
+ aside{left:12px;right:12px;width:auto;max-height:27%}
+}
+</style>
+</head>
+<body>
+<script>if (parent !== window) document.documentElement.classList.add("embed")</script>
+<canvas id="c" tabindex="0" role="img" aria-label="A snow globe with a miniature Budapest inside. Drag or use the arrow keys to turn it, press space to shake it."></canvas>
+<header><h1>Budapest snow&nbsp;globe</h1><p>Drag to turn it. Give it a shake and wait for the snow to settle on the roofs.</p></header>
+<a class="leave" href="/" aria-label="Back to the site"><span aria-hidden="true">×</span></a>
+<div class="bar" role="group" aria-label="Snow globe controls">
+ <button id="shake">Shake</button>
+ <button id="music" aria-pressed="false">Wind music box</button>
+ <label class="time"><output id="clock" for="time">16:30</output><input id="time" type="range" min="6" max="24" step="0.05" value="16.5" aria-label="Time of day"></label>
+ <button id="midnight">Midnight</button>
+ <button id="look" aria-expanded="false" aria-controls="panel">Look inside</button>
+</div>
+<aside id="panel" hidden aria-label="How the globe works">
+ <h2>How it works</h2>
+ <section><label for="ior">Liquid <output id="iorv">Water, 1.33</output></label><input id="ior" type="range" min="1" max="1.5" step="0.01" value="1.33">
+ <p>A full globe is a thick lens. Each corner of each building is bent by Snell’s law on its way to your eye. Slide to 1.00 to empty it.</p></section>
+ <section><label for="flow">Show currents <input id="flow" type="checkbox"></label>
+ <p>The water is a fluid simulation. Turning the glass drags it round, and the snow rides on it.</p></section>
+ <section><label for="wire">Show wireframe <input id="wire" type="checkbox"></label>
+ <p>The city is built from code when the page opens. There are no 3D models or photos in it.</p></section>
+ <section><dl><dt>Flakes drifting</dt><dd id="nAir">0</dd><dt>Flakes settled</dt><dd id="nRest">0</dd><dt>Triangles in the city</dt><dd id="nTri">0</dd></dl></section>
+</aside>
+<p id="fail" hidden>This globe needs WebGL 2, which this browser has turned off or doesn’t support.</p>
+<script src="/globe/city.js"></script>
+<script src="/globe/water.js"></script>
+<script src="/globe/shaders.js"></script>
+<script src="/globe/music.js"></script>
+<script src="/globe/main.js"></script>
+</body>
+</html>

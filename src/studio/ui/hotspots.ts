@@ -15,6 +15,8 @@ export interface Spot {
   when?: () => boolean;
   /** where the name goes: beside the dot (the default) or centred under it (cards on the board) */
   place?: 'side' | 'below';
+  /** the side to try first, when the other would cover something worth seeing */
+  prefer?: 'left';
 }
 
 interface Box {
@@ -114,7 +116,7 @@ export class Hotspots {
       right: { x0: x + 12, y0: y - 14, x1: x + 12 + lw, y1: y + 14 },
       left: { x0: x - 12 - lw, y0: y - 14, x1: x - 12, y1: y + 14 },
     };
-    const order = it.spot.place === 'below' ? ['below', 'right', 'left'] : x > w * 0.72 ? ['left', 'right'] : ['right', 'left'];
+    const order = it.spot.place === 'below' ? ['below', 'right', 'left'] : it.spot.prefer === 'left' || x > w * 0.72 ? ['left', 'right'] : ['right', 'left'];
     for (const side of order) {
       const b = boxes[side];
       if (b.x0 < 4 || b.x1 > w - 4) continue;

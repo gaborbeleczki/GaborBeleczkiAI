@@ -239,6 +239,7 @@ export const achievements: Achievement[] = [
   { id: 'console', title: 'Legacy system, still running', line: 'You put the disc in and played the portfolio game.', hint: 'Put the yellow disc in the console.' },
   { id: 'xg', title: 'Expected goals', line: 'You played six World Cup final chances in Matchday Lab.', hint: 'Kick the football at the side-quest wall.' },
   { id: 'hub', title: 'Inbox zero, family edition', line: 'You sorted the morning deck on the Family Hub.', hint: 'Sort the morning on the tablet by the bench.' },
+  { id: 'snowglobe', title: 'Shook things up', line: 'You shook Budapest. It settled, as it always does.', hint: 'Shake the snow globe on the bench.' },
 ];
 
 export const adoptionDone = 'Adoption 100%. You are now an AI Champion of this studio. Certificate: none. Bragging rights: unlimited.';
