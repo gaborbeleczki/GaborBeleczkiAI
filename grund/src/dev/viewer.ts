@@ -1,0 +1,26 @@
+import '@fontsource/saira-extra-condensed/800.css'; import '@fontsource/saira-extra-condensed/700.css'; import '@fontsource-variable/archivo';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { HumanLib, Human } from '../render/human.ts'; import { kitTexture } from '../render/kit.ts';
+const q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.3; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color(0x6b8f5a); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.5; const sun = new THREE.DirectionalLight(0xfff3e0, 3); sun.position.set(3, 6, 5); sun.castShadow = true; sun.shadow.camera.left = -8; sun.shadow.camera.right = 8; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6; sun.shadow.mapSize.set(2048, 2048); s.add(sun);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3f7a2e, roughness: 1 })); fl.receiveShadow = true; s.add(fl);
+const lib = new HumanLib(), cam = new THREE.PerspectiveCamera(+(q.get('fov') || 30), innerWidth / innerHeight, 0.05, 200);
+(async () => {
+  await lib.load('/human/'); await document.fonts.load("800 40px 'Saira Extra Condensed'"); await document.fonts.load("800 40px 'Archivo Variable'"); const mode = q.get('mode') || 'kits'; const H: Human[] = [];
+  const base = { bulk: 0.2, slim: 0, heavy: 0, female: 0 }; const looks = [[0.05, 'side', 'brown', 0], [0.2, 'short', 'blond', 1], [0.45, 'curly', 'black', 0], [0.75, 'buzz', 'black', 1], [0.95, 'afro', 'black', 0], [-0.3, 'short', 'black', 0], [0.15, 'long', 'brown', 2], [0.9, 'braids', 'black', 2], [0.3, 'bald', 'brown', 2]] as const;
+  if (mode === 'clip') { // time strip of one clip
+    const n = +(q.get('n') || 9), clip = q.get('clip')!, c = lib.clips[clip]; const tex = kitTexture({ pattern: 's', c1: 'c8102e', c2: '111111', shorts: '111111', socks: '111111' }, { number: 10, name: 'Szoboszlai', sponsor: 'NIMBUS', code: 'TST' });
+    for (let i = 0; i < n; i++) { const l = looks[i % 3]; const h = new Human(lib, { look: { seed: 5, height: 1.82, skin: l[0], hair: l[1], hairColor: l[2], beard: l[3], ...base }, outfit: clip.startsWith('gk') || clip.startsWith('dive') ? 'keeper' : 'kit', kitTex: tex }); h.place((i - (n - 1) / 2) * +(q.get('dx') || 1.1), 0, 0, +(q.get('ry') || 1.2)); H.push(h); s.add(h.group);
+      if (c.loop && c.speed) { h.anim.phase = i / n; h.anim.update(1e-4, { speed: c.speed, dir: c.dir, turn: 0, accF: 0, accS: 0 }, null); } else h.anim.update(1e-4, { speed: 0, dir: 0, turn: 0, accF: 0, accS: 0 }, { clip, t: ((i + 0.5) / n) * c.dur, out: 0.001, rootXZ: true }); }
+    cam.position.set(0, 1.1, +(q.get('z') || 14)); cam.lookAt(0, 0.95, 0);
+  } else {
+    const pat = ['s', 'p', 'h', 'l', 'd', 'c', 'v', 'q', 'b']; const outs = ['c_tee', 'c_white', 'c_shirt', 'c_jacket', 'c_suit', 'c_fem1', 'c_fem2'] as const; if (mode === 'npc') for (const o of outs) await lib.texture(o + '.jpg'); if (mode === 'npc') await lib.texture('c_shoes.jpg');
+    looks.forEach((l, i) => { const npc = mode === 'npc', o = npc ? outs[i % 7] : i === 8 ? 'keeper' : 'kit', fem = npc && i % 7 >= 5 ? 1 : 0; const h = new Human(lib, { look: { seed: i * 77 + 3, height: fem ? 1.68 : 1.74 + (i % 5) * 0.04, skin: l[0], hair: fem ? (i % 2 ? 'long' : 'bun') : l[1], hairColor: l[2], beard: fem ? 0 : l[3], ...base, bulk: (i % 3) * 0.35, slim: i % 4 === 1 ? 0.6 : 0, female: fem }, outfit: o as any, kitTex: npc ? undefined : kitTexture({ pattern: pat[i], c1: ['c8102e', 'ffffff', '18824a', '1d3fa5', 'ffffff', 'a50044', 'ef0107', 'e8e8e8', '2b2b2b'][i], c2: ['ffffff', '101010', 'ffffff', 'c8102e', 'c8102e', '004d98', 'ffffff', '1d3fa5', 'f5a800'][i], shorts: '101010', socks: 'c8102e' }, { number: i * 3 + 7, name: ['Szoboszlai', 'Haaland', 'Yamal', 'Mbappé', 'Osimhen', 'Kubo', 'Kerkez', 'Vinícius', 'Gulácsi'][i], sponsor: 'NIMBUS', code: 'TST', boots: ['f5f5f5', 'd7ff2f', 'ff4b2e'][i % 3] }), sleeve: i === 8 ? new THREE.Color('#2b2b2b') : null });
+      h.place((i - 4) * 0.95, 0, 0, q.get('back') ? Math.PI : 0.15 * (i % 3 - 1)); h.setLod(+(q.get('lod') || 0)); h.anim.look = null; h.anim.idleT = i; for (let k = 0; k < 3; k++) h.anim.update(0.016, { speed: 0, dir: 0, turn: 0, accF: 0, accS: 0 }, null); H.push(h); s.add(h.group); });
+    if (q.get('face')) { const i = +q.get('face')!; cam.position.set((i - 4) * 0.95 + 0.1, 1.72, 1.6); cam.lookAt((i - 4) * 0.95, 1.6, 0); } else { cam.position.set(0, 1.2, +(q.get('z') || 11)); cam.lookAt(0, 0.95, 0); }
+  }
+  if (q.get('cam')) { const c = q.get('cam')!.split(',').map(Number); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); }
+  if (q.get('rest')) for (const h of H) { for (let i = 0; i < 21; i++) { h.anim.mats.fill(0, i * 16, i * 16 + 16); for (const k of [0, 5, 10, 15]) h.anim.mats[i * 16 + k] = 1; } }
+  r.render(s, cam); (window as any).ready = true; document.title = 'ready ' + r.info.render.triangles;
+})();

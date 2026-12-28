@@ -1,0 +1,154 @@
+# transfermarkt_id;short name;code;pattern;home1;home2;shorts;socks;away1;away2;awayShorts;reputation-city
+# patterns: p plain, s stripes, h hoops, l left/right halves, d sash, c centre band, v sleeves in 2nd colour, q quarters, t thin pinstripes, b chest band
+@GB1;Premier League;Premier League;England;gb-eng
+989;Bournemouth;BOU;s;c8102e;111111;111111;111111;f4f4f4;c8102e;f4f4f4;Bournemouth
+11;Arsenal;ARS;v;db0007;ffffff;ffffff;db0007;16223f;d8b25a;16223f;London
+405;Aston Villa;AVL;v;670e36;95bfe5;ffffff;95bfe5;f3f3f3;670e36;111111;Birmingham
+1148;Brentford;BRE;s;e30613;ffffff;111111;e30613;26364f;f2c14e;26364f;London
+1237;Brighton;BHA;s;0057b8;ffffff;0057b8;ffffff;f2d024;111111;f2d024;Brighton
+1132;Burnley;BUR;v;6c1d45;99d6ea;ffffff;6c1d45;f5f5f5;6c1d45;6c1d45;Burnley
+631;Chelsea;CHE;p;034694;ffffff;034694;ffffff;f1ead8;034694;f1ead8;London
+873;Crystal Palace;CRY;s;1b458f;c4122e;1b458f;1b458f;f6e27a;1b458f;1b458f;London
+29;Everton;EVE;p;003399;ffffff;ffffff;ffffff;efe6d2;1d2b50;1d2b50;Liverpool
+931;Fulham;FUL;p;ffffff;111111;111111;ffffff;c8102e;111111;c8102e;London
+399;Leeds;LEE;p;ffffff;1d428a;ffffff;ffffff;1d2b50;ffcd00;1d2b50;Leeds
+31;Liverpool;LIV;p;c8102e;ffffff;c8102e;c8102e;f3ede0;111111;111111;Liverpool
+281;Man City;MCI;p;6cabdd;ffffff;ffffff;6cabdd;15181d;d7ff4f;15181d;Manchester
+985;Man United;MUN;p;da291c;111111;ffffff;111111;e9e4f3;4b3a78;4b3a78;Manchester
+762;Newcastle;NEW;s;1a1a1a;ffffff;1a1a1a;1a1a1a;0f5f4c;e8e4d2;0f5f4c;Newcastle
+703;Nottm Forest;NFO;p;dd0000;ffffff;ffffff;dd0000;f4f4f4;16223f;16223f;Nottingham
+289;Sunderland;SUN;s;eb172b;ffffff;111111;eb172b;1c3f7c;8ac6e8;1c3f7c;Sunderland
+148;Tottenham;TOT;p;ffffff;132257;132257;ffffff;1a1c22;9aa3b5;1a1c22;London
+379;West Ham;WHU;v;7a263a;1bb1e7;ffffff;ffffff;e9f1f7;1bb1e7;e9f1f7;London
+543;Wolves;WOL;p;fdb913;231f20;231f20;fdb913;2b2f35;fdb913;2b2f35;Wolverhampton
+@ES1;LaLiga;LaLiga;Spain;es
+621;Athletic Club;ATH;s;ee2523;ffffff;111111;111111;1f3b2d;d8c37d;1f3b2d;Bilbao
+13;Atlético Madrid;ATM;s;cb3524;ffffff;262e62;cb3524;1b2a4a;7fb5e6;1b2a4a;Madrid
+331;Osasuna;OSA;p;b3001b;0a346f;0a346f;0a346f;e8e8e8;0a346f;e8e8e8;Pamplona
+940;Celta Vigo;CEL;p;8ac3ee;ffffff;ffffff;8ac3ee;20304d;e5254e;20304d;Vigo
+1108;Alavés;ALA;s;0761af;ffffff;0761af;ffffff;1b1f28;ffd23f;1b1f28;Vitoria
+1531;Elche;ELC;c;ffffff;05642c;ffffff;ffffff;05642c;ffffff;05642c;Elche
+131;Barcelona;BAR;s;004d98;a50044;004d98;004d98;ecc655;29303f;ecc655;Barcelona
+3709;Getafe;GET;p;005999;ffffff;005999;005999;c5272f;ffffff;c5272f;Getafe
+12321;Girona;GIR;s;cd2534;ffffff;cd2534;ffffff;f0d65a;cd2534;f0d65a;Girona
+3368;Levante;LEV;l;005cab;b4053f;005cab;b4053f;f5f5f5;111111;f5f5f5;Valencia
+714;Espanyol;ESP;s;007fc8;ffffff;007fc8;ffffff;db3a3a;1c1c1c;1c1c1c;Barcelona
+237;Mallorca;MLL;p;e20613;111111;111111;111111;f7e14b;111111;f7e14b;Palma
+367;Rayo Vallecano;RAY;d;ffffff;e53027;ffffff;ffffff;1e1e1e;e53027;1e1e1e;Madrid
+150;Betis;BET;s;00954c;ffffff;ffffff;00954c;1c2b1f;d6bb6a;1c2b1f;Sevilla
+418;Real Madrid;RMA;p;ffffff;d3a94c;ffffff;ffffff;1b2442;8fb4ff;1b2442;Madrid
+2497;Oviedo;OVI;p;1d4fa0;ffffff;ffffff;1d4fa0;f3cf3f;1d4fa0;f3cf3f;Oviedo
+681;Real Sociedad;RSO;s;0067b1;ffffff;ffffff;0067b1;17202e;e0a83e;17202e;San Sebastián
+368;Sevilla;SEV;p;ffffff;d8061c;ffffff;111111;d8061c;ffffff;d8061c;Sevilla
+1049;Valencia;VAL;p;ffffff;ee7f00;111111;ffffff;ee7f00;111111;ee7f00;Valencia
+1050;Villarreal;VIL;p;ffe667;005187;ffe667;ffe667;18233f;ffe667;18233f;Villarreal
+@IT1;Serie A;Serie A;Italy;it
+5;Milan;MIL;s;fb090b;111111;ffffff;111111;f7f7f7;b8262b;f7f7f7;Milano
+430;Fiorentina;FIO;p;482e92;ffffff;482e92;482e92;f7f7f7;482e92;f7f7f7;Firenze
+12;Roma;ROM;p;8e1f2f;f0bc42;8e1f2f;111111;f1eee6;8e1f2f;f1eee6;Roma
+800;Atalanta;ATA;s;1e71b8;111111;111111;111111;f4f4f4;1e71b8;f4f4f4;Bergamo
+1025;Bologna;BOL;s;a21c26;1a2f48;ffffff;1a2f48;f5f5f5;a21c26;1a2f48;Bologna
+1390;Cagliari;CAG;l;b01028;002350;002350;002350;f6f6f6;b01028;f6f6f6;Cagliari
+1047;Como;COM;p;005ea6;ffffff;005ea6;005ea6;f4f4f4;005ea6;f4f4f4;Como
+252;Genoa;GEN;l;ab1a2d;002147;002147;002147;f5f5f5;ab1a2d;f5f5f5;Genova
+276;Verona;VER;p;ffde00;003c82;003c82;ffde00;003c82;ffde00;003c82;Verona
+46;Inter;INT;s;0068a8;111111;111111;111111;f5f5f5;0068a8;f5f5f5;Milano
+506;Juventus;JUV;s;ffffff;111111;ffffff;ffffff;203a5e;e4c3cd;203a5e;Torino
+130;Parma;PAR;c;ffffff;1d1d1b;1d1d1b;ffffff;ffd200;1b4094;1b4094;Parma
+4172;Pisa;PIS;s;1c3f94;111111;111111;111111;f6f6f6;1c3f94;f6f6f6;Pisa
+6195;Napoli;NAP;p;12a0d7;ffffff;ffffff;12a0d7;f4f4f4;12a0d7;f4f4f4;Napoli
+398;Lazio;LAZ;p;87d8f7;ffffff;ffffff;87d8f7;1a2238;e9c46a;1a2238;Roma
+416;Torino;TOR;p;8a1e03;ffffff;ffffff;111111;f5f5f5;8a1e03;f5f5f5;Torino
+2239;Cremonese;CRE;s;c8102e;9ea2a2;c8102e;c8102e;f4f4f4;c8102e;f4f4f4;Cremona
+1005;Lecce;LEC;s;ffed00;db052c;0a4ea2;ffed00;f5f5f5;db052c;f5f5f5;Lecce
+6574;Sassuolo;SAS;s;00a752;111111;111111;00a752;f5f5f5;00a752;f5f5f5;Reggio Emilia
+410;Udinese;UDI;s;f7f7f7;111111;111111;111111;f2b705;111111;f2b705;Udine
+@L1;Bundesliga;Bundesliga;Germany;de
+2036;Heidenheim;FCH;p;e2001a;003b79;003b79;e2001a;f4f4f4;e2001a;f4f4f4;Heidenheim
+3;Köln;KOE;p;f7f7f7;ed1c24;f7f7f7;ed1c24;ed1c24;ffffff;ed1c24;Köln
+89;Union Berlin;FCU;p;eb1923;ffd700;ffffff;eb1923;f4f4f4;eb1923;f4f4f4;Berlin
+39;Mainz;M05;p;c3141e;ffffff;c3141e;c3141e;f4f4f4;c3141e;f4f4f4;Mainz
+15;Leverkusen;B04;s;e32221;111111;111111;e32221;f5f5f5;111111;f5f5f5;Leverkusen
+27;Bayern München;FCB;p;dc052d;ffffff;dc052d;dc052d;f6f4ee;111111;f6f4ee;München
+16;Dortmund;BVB;p;fde100;111111;111111;fde100;1b1b1b;fde100;1b1b1b;Dortmund
+18;Gladbach;BMG;p;f8f8f8;111111;f8f8f8;f8f8f8;1b5e3b;111111;1b5e3b;Mönchengladbach
+24;Frankfurt;SGE;s;e1000f;111111;111111;111111;f5f5f5;111111;f5f5f5;Frankfurt
+167;Augsburg;FCA;p;f8f8f8;ba3733;f8f8f8;f8f8f8;46714d;ba3733;46714d;Augsburg
+35;St. Pauli;STP;p;5a3d2b;ffffff;5a3d2b;5a3d2b;f5f5f5;5a3d2b;f5f5f5;Hamburg
+41;Hamburg;HSV;p;f8f8f8;0a3f86;dd1b2c;0a3f86;14305e;f5f5f5;14305e;Hamburg
+23826;Leipzig;RBL;p;f8f8f8;dd0741;dd0741;f8f8f8;0c2043;dd0741;0c2043;Leipzig
+60;Freiburg;SCF;p;d8121b;111111;111111;d8121b;f5f5f5;111111;f5f5f5;Freiburg
+86;Bremen;SVW;p;1d9053;ffffff;ffffff;1d9053;f5f5f5;1d9053;1d9053;Bremen
+533;Hoffenheim;TSG;p;1961b5;ffffff;1961b5;1961b5;f5f5f5;1961b5;f5f5f5;Sinsheim
+79;Stuttgart;VFB;b;f8f8f8;e32219;f8f8f8;f8f8f8;e32219;ffffff;e32219;Stuttgart
+82;Wolfsburg;WOB;p;65b32e;ffffff;65b32e;65b32e;1a2b22;65b32e;1a2b22;Wolfsburg
+@FR1;Ligue 1;Ligue 1;France;fr
+290;Auxerre;AJA;p;f8f8f8;1b64ac;f8f8f8;f8f8f8;1b64ac;ffffff;1b64ac;Auxerre
+162;Monaco;ASM;d;e63031;ffffff;e63031;e63031;1e2230;c9a96a;1e2230;Monaco
+1420;Angers;ANG;s;f4f4f4;111111;111111;111111;c9a14a;111111;c9a14a;Angers
+1158;Lorient;FCL;p;f58113;111111;111111;f58113;f4f4f4;f58113;f4f4f4;Lorient
+347;Metz;FCM;p;6e0f12;ffffff;ffffff;6e0f12;f4f4f4;6e0f12;f4f4f4;Metz
+995;Nantes;FCN;p;fcd405;00853f;fcd405;fcd405;00632f;fcd405;00632f;Nantes
+415;Toulouse;TFC;p;4a2d7f;ffffff;4a2d7f;4a2d7f;f5f5f5;4a2d7f;f5f5f5;Toulouse
+1082;Lille;LIL;p;e01e13;20325f;20325f;e01e13;f5f5f5;20325f;f5f5f5;Lille
+738;Le Havre;HAC;p;79bde8;14213d;14213d;79bde8;f5f5f5;14213d;f5f5f5;Le Havre
+417;Nice;NIC;s;e4002b;111111;111111;111111;f5f5f5;e4002b;f5f5f5;Nice
+1041;Lyon;OL;p;f8f8f8;da001a;f8f8f8;f8f8f8;14387f;da001a;14387f;Lyon
+244;Marseille;OM;p;f8f8f8;2faee0;f8f8f8;f8f8f8;1a3a63;2faee0;1a3a63;Marseille
+10004;Paris FC;PFC;p;14234b;8ecae6;14234b;14234b;f5f5f5;14234b;f5f5f5;Paris
+583;Paris SG;PSG;c;004170;da291c;004170;004170;f6f2ea;004170;f6f2ea;Paris
+826;Lens;RCL;s;ec1c24;ffde00;111111;ec1c24;1c1c1c;ffde00;1c1c1c;Lens
+667;Strasbourg;RCS;p;009fe3;ffffff;ffffff;009fe3;f5f5f5;e30613;f5f5f5;Strasbourg
+3911;Brest;SB;p;ed1c24;ffffff;ffffff;ed1c24;1b2a4a;ffffff;1b2a4a;Brest
+273;Rennes;REN;p;e23a2e;111111;111111;e23a2e;f5f5f5;111111;f5f5f5;Rennes
+@NL1;Eredivisie;Eredivisie;Netherlands;nl
+1090;AZ Alkmaar;AZ;p;db0021;ffffff;ffffff;db0021;1c2541;e8e8e8;1c2541;Alkmaar
+610;Ajax;AJA;c;ffffff;d2122e;ffffff;ffffff;1b2a5a;7fd1e0;1b2a5a;Amsterdam
+798;Excelsior;EXC;s;d8171e;111111;111111;d8171e;f5f5f5;d8171e;f5f5f5;Rotterdam
+202;Groningen;GRO;s;ffffff;009640;ffffff;ffffff;5a2a82;ffffff;5a2a82;Groningen
+317;Twente;TWE;p;e30613;ffffff;e30613;e30613;1d1d1b;e30613;1d1d1b;Enschede
+200;Utrecht;UTR;l;e30613;ffffff;ffffff;e30613;14213d;e30613;14213d;Utrecht
+724;Volendam;VOL;p;f58220;111111;111111;f58220;f5f5f5;f58220;f5f5f5;Volendam
+234;Feyenoord;FEY;l;e2001a;ffffff;111111;111111;1c1c1c;d9b45b;1c1c1c;Rotterdam
+385;Fortuna Sittard;FOR;p;ffe600;00764a;00764a;ffe600;00764a;ffe600;00764a;Sittard
+1435;Go Ahead Eagles;GAE;s;e30613;ffd500;e30613;ffd500;1a3f7a;ffffff;1a3f7a;Deventer
+1304;Heracles;HER;s;ffffff;111111;111111;ffffff;c5272f;111111;c5272f;Almelo
+132;NAC Breda;NAC;d;ffe000;111111;111111;ffe000;f5f5f5;111111;f5f5f5;Breda
+467;NEC Nijmegen;NEC;l;c8102e;00843d;111111;c8102e;f5f5f5;111111;f5f5f5;Nijmegen
+1269;PEC Zwolle;PEC;p;0a4ea2;ffffff;ffffff;0a4ea2;f5f5f5;0a4ea2;f5f5f5;Zwolle
+383;PSV;PSV;s;ed1c24;ffffff;111111;ffffff;16213e;ed1c24;16213e;Eindhoven
+306;Heerenveen;HEE;s;0b4ea2;ffffff;ffffff;0b4ea2;d8262f;ffffff;d8262f;Heerenveen
+1434;Telstar;TEL;p;f8f8f8;111111;f8f8f8;f8f8f8;2a2a2a;ffffff;2a2a2a;Velsen
+468;Sparta Rotterdam;SPA;s;e30613;ffffff;111111;111111;1a2c57;ffffff;1a2c57;Rotterdam
+@PO1;Liga Portugal;Liga Portugal;Portugal;pt
+110302;AVS;AVS;p;c8102e;ffffff;ffffff;c8102e;f5f5f5;c8102e;f5f5f5;Vila das Aves
+982;Nacional;CDN;s;111111;ffffff;111111;111111;f5c400;111111;f5c400;Funchal
+2423;Santa Clara;SCL;p;d2122e;ffffff;d2122e;d2122e;f5f5f5;d2122e;f5f5f5;Ponta Delgada
+7179;Tondela;TON;p;00753a;ffd400;00753a;00753a;ffd400;00753a;ffd400;Tondela
+2431;Estrela Amadora;EST;s;c8102e;00843d;ffffff;c8102e;f5f5f5;00843d;f5f5f5;Amadora
+3268;Casa Pia;CPA;p;111111;ffffff;111111;111111;f5f5f5;111111;f5f5f5;Lisboa
+2521;Alverca;ALV;p;c8102e;0b2a6b;0b2a6b;c8102e;f5f5f5;0b2a6b;f5f5f5;Alverca
+8024;Arouca;ARO;p;ffdd00;004b93;004b93;ffdd00;004b93;ffdd00;004b93;Arouca
+3329;Famalicão;FAM;p;f8f8f8;0a3a7a;0a3a7a;f8f8f8;0a3a7a;ffffff;0a3a7a;Famalicão
+720;Porto;FCP;s;ffffff;00428c;00428c;ffffff;f5a623;1c1c1c;1c1c1c;Porto
+1465;Estoril;ESP;p;ffe600;0061a8;0061a8;ffe600;0061a8;ffe600;0061a8;Estoril
+2424;Gil Vicente;GIL;p;d71920;0b2a6b;0b2a6b;d71920;f5f5f5;d71920;f5f5f5;Barcelos
+979;Moreirense;MOR;s;006b3f;ffffff;ffffff;006b3f;f5f5f5;006b3f;f5f5f5;Moreira de Cónegos
+2425;Rio Ave;RAV;s;008542;ffffff;ffffff;008542;d2122e;ffffff;d2122e;Vila do Conde
+1075;Braga;SCB;v;dc0a17;ffffff;ffffff;dc0a17;1c1c1c;dc0a17;1c1c1c;Braga
+294;Benfica;SLB;p;e10600;ffffff;ffffff;e10600;1a1a1a;e8e8e8;1a1a1a;Lisboa
+336;Sporting CP;SCP;h;008057;ffffff;111111;008057;1c1c1c;008057;1c1c1c;Lisboa
+2420;Vitória SC;VSC;p;f8f8f8;111111;111111;f8f8f8;1c1c1c;ffffff;1c1c1c;Guimarães
+@UNG1;NB I;NB I;Hungary;hu
+6055;ETO Győr;ETO;h;00954a;ffffff;ffffff;00954a;f5f5f5;00954a;f5f5f5;Győr
+279;Ferencváros;FTC;s;00843d;ffffff;ffffff;00843d;f5f5f5;00843d;00843d;Budapest
+12163;Paks;PAK;p;1f8a3b;ffffff;1f8a3b;1f8a3b;f5f5f5;1f8a3b;f5f5f5;Paks
+84;Debrecen;DVSC;p;c8102e;ffffff;ffffff;c8102e;f5f5f5;c8102e;f5f5f5;Debrecen
+1391;Zalaegerszeg;ZTE;s;1f4fa3;ffffff;ffffff;1f4fa3;1c2233;ffffff;1c2233;Zalaegerszeg
+37169;Puskás Akadémia;PAFC;p;f2c300;1c2f6b;1c2f6b;f2c300;1c2f6b;f2c300;1c2f6b;Felcsút
+708;Újpest;UTE;p;5b2a86;ffffff;ffffff;5b2a86;f5f5f5;5b2a86;f5f5f5;Budapest
+30613;Kisvárda;KIS;p;c8102e;ffffff;ffffff;c8102e;f5f5f5;c8102e;f5f5f5;Kisvárda
+6058;Nyíregyháza;NYI;s;c8102e;12409a;12409a;c8102e;f5f5f5;12409a;f5f5f5;Nyíregyháza
+634;MTK;MTK;p;1d3f94;ffffff;ffffff;1d3f94;f5f5f5;1d3f94;f5f5f5;Budapest
+9241;Diósgyőr;DVTK;p;d2122e;ffffff;ffffff;d2122e;f5f5f5;d2122e;f5f5f5;Miskolc
+24031;Kazincbarcika;KBSC;s;ffd200;0a4ea2;0a4ea2;ffd200;0a4ea2;ffd200;0a4ea2;Kazincbarcika

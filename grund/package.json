@@ -1,0 +1,16 @@
+{
+  "name": "grund",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "GRUND – 3D football, manager career and world tour (HU/EN)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types tests/*.test.ts"
+  },
+  "dependencies": { "three": "0.188.0", "@fontsource-variable/archivo": "*", "@fontsource/saira-extra-condensed": "*" },
+  "devDependencies": { "@types/three": "0.188.0", "@types/node": "^22", "typescript": "^5.9", "vite": "8.4.6" }
+}

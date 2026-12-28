@@ -1,0 +1,34 @@
+import type { V3 } from '../core/math.ts';
+export type Pos = 'GK' | 'CB' | 'LB' | 'RB' | 'DM' | 'CM' | 'AM' | 'LM' | 'RM' | 'LW' | 'RW' | 'ST';
+export const ATTRS = ['pac', 'acc', 'fin', 'pow', 'pas', 'lng', 'dri', 'ctl', 'tac', 'mrk', 'hea', 'str', 'sta', 'agg', 'cur', 'ref', 'han', 'pos'] as const;
+export type AttrKey = (typeof ATTRS)[number];
+export type Attrs = Record<AttrKey, number>;
+export interface PlayerDef { id: number; name: string; short: string; num: number; pos: Pos; foot: 'L' | 'R' | 'B'; height: number; ovr: number; a: Attrs; look: { skin: number; hair: string; hairColor: string; beard: number }; /** 0..1 condition at kick-off */ fit?: number; morale?: number }
+/** every slider runs 0..1 except mentality (-2..2) */
+export interface Tactics { formation: string; mentality: number; press: number; line: number; width: number; tempo: number }
+export const defaultTactics = (formation = '4-3-3'): Tactics => ({ formation, mentality: 0, press: 0.5, line: 0.5, width: 0.5, tempo: 0.5 });
+export interface TeamDef { id: string; name: string; code: string; xi: PlayerDef[]; bench: PlayerDef[]; tac: Tactics; captain?: number; /** 0..1 how comfortable: home advantage, morale */ boost?: number }
+export interface PitchCfg { L: number; W: number; goalHalfW: number; goalH: number; goalDepth: number; walls: boolean; /** scales the box: 1 on a full pitch */ box: number }
+export const FULL_PITCH: PitchCfg = { L: 105, W: 68, goalHalfW: 3.66, goalH: 2.44, goalDepth: 2, walls: false, box: 1 };
+export interface MatchCfg {
+  seed: number; teams: [TeamDef, TeamDef]; pitch: PitchCfg; surface: string; wind: V3; /** real seconds per half */ halfSec: number;
+  offside: boolean; fouls: boolean; keepers: boolean; /** 0 easy .. 3 legend: how sharp the side playing against the human is */ difficulty: number; human: 0 | 1 | -1; /** stay on one player all match */ lockId?: number; /** street rules: first to n goals */ firstTo?: number; extraTime?: boolean; penalties?: boolean; subs: number;
+}
+export type ActKind = 'pass' | 'shot' | 'drive' | 'cross' | 'header' | 'volley' | 'poke' | 'slide' | 'throwin' | 'dive' | 'gkcatch' | 'gkhold' | 'gkthrow' | 'gkup' | 'fall' | 'getup' | 'chest' | 'thigh' | 'celebrate' | 'despair' | 'skill';
+export interface KickSpec { kind: 'pass' | 'through' | 'lob' | 'cross' | 'shot' | 'clear' | 'throw'; to?: P; x: number; z: number; y: number; power: number; side: number; low?: boolean; first?: boolean }
+export interface Act { k: ActKind; t: number; hit: number; dur: number; done: boolean; foot: 'L' | 'R'; spec?: KickSpec; dx: number; dz: number; y: number; v: number; clip?: string }
+export interface PStat { goals: number; assists: number; shots: number; onT: number; xg: number; pass: number; passOk: number; tackles: number; inter: number; saves: number; fouls: number; dist: number; touches: number; keyPass: number; dribbles: number }
+export const pstat = (): PStat => ({ goals: 0, assists: 0, shots: 0, onT: 0, xg: 0, pass: 0, passOk: 0, tackles: 0, inter: 0, saves: 0, fouls: 0, dist: 0, touches: 0, keyPass: 0, dribbles: 0 });
+export class P {
+  i: number; team: 0 | 1; def: PlayerDef; slot: number; gk: boolean; x = 0; z = 0; y = 0; vx = 0; vz = 0; h = 0; ax = 0; az = 0;
+  tx = 0; tz = 0; tv = 0.6; face: number | null = null; st = 1; act: Act | null = null; cool = 0; stun = 0; think = 0; run: { t: number; x: number; z: number } | null = null; mark: P | null = null;
+  yellow = 0; off = false; vmax = 8; s: PStat = pstat(); /** seconds since this player last had the ball at his feet */ hold = 0; press = 9; it = 9; ix = 0; iz = 0; iy = 0; nextTouch = 0; sprint = false; wob = 0;
+  constructor(i: number, team: 0 | 1, def: PlayerDef, slot: number) { this.i = i; this.team = team; this.def = def; this.slot = slot; this.gk = slot === 0; this.st = def.fit ?? 1; this.tune(); }
+  tune() { this.vmax = (6.75 + 3.0 * (this.def.a.pac / 100)) * (0.88 + 0.12 * Math.min(1, this.st * 1.25)); }
+  a(k: AttrKey) { return (this.def.a[k] / 100) * (0.9 + 0.1 * Math.min(1, this.st * 1.4)); }
+  get speed() { return Math.sqrt(this.vx * this.vx + this.vz * this.vz); }
+}
+export type EvType = 'goal' | 'shot' | 'save' | 'post' | 'miss' | 'foul' | 'yellow' | 'red' | 'corner' | 'offside' | 'kick' | 'bounce' | 'net' | 'wall' | 'whistle' | 'cut' | 'half' | 'full' | 'sub' | 'tackle' | 'throw' | 'goalkick' | 'freekick' | 'penalty' | 'kickoff' | 'catch' | 'header' | 'touch' | 'inter' | 'chance' | 'block' | 'extra' | 'shootout';
+export interface Ev { t: EvType; min: number; team: 0 | 1; p?: P; p2?: P; v?: number; x?: number; z?: number; own?: boolean }
+export interface Input { mx: number; mz: number; sprint: boolean; close: boolean; pass: boolean; shoot: boolean; lob: boolean; through: boolean; tackle: boolean; slide: boolean; sw: boolean; skill: boolean; press: boolean }
+export const emptyInput = (): Input => ({ mx: 0, mz: 0, sprint: false, close: false, pass: false, shoot: false, lob: false, through: false, tackle: false, slide: false, sw: false, skill: false, press: false });

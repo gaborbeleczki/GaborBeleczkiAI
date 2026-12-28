@@ -1,0 +1,37 @@
+# transfermarkt_id;name en;name hu;code;iso;pattern;home1;home2;shorts;socks;away1;away2;awayShorts
+3468;Hungary;Magyarország;HUN;hu;p;ce2939;ffffff;ffffff;477050;f7f7f7;ce2939;f7f7f7
+3437;Argentina;Argentína;ARG;ar;s;75aadb;ffffff;111111;ffffff;1b2140;75aadb;1b2140
+3375;Spain;Spanyolország;ESP;es;p;c60b1e;ffc400;1b2a5a;1b2a5a;f3efe0;c60b1e;f3efe0
+3377;France;Franciaország;FRA;fr;p;1f3a93;ffffff;ffffff;d2122e;f5f5f5;1f3a93;f5f5f5
+3299;England;Anglia;ENG;gb-eng;p;f7f7f7;14264d;14264d;f7f7f7;c8102e;ffffff;c8102e
+3300;Portugal;Portugália;POR;pt;p;b5121b;0b6b3a;0b6b3a;b5121b;f5f5f5;0b6b3a;f5f5f5
+3439;Brazil;Brazília;BRA;br;p;ffdc02;19804b;193375;ffffff;193375;ffdc02;ffffff
+3575;Morocco;Marokkó;MAR;ma;p;c1272d;006233;006233;c1272d;f5f5f5;c1272d;f5f5f5
+3379;Netherlands;Hollandia;NED;nl;p;f36c21;ffffff;ffffff;f36c21;14213d;f36c21;14213d
+3382;Belgium;Belgium;BEL;be;p;c8102e;111111;c8102e;c8102e;bfe3f5;c8102e;bfe3f5
+3262;Germany;Németország;GER;de;p;f7f7f7;111111;111111;f7f7f7;2c2c34;d2122e;2c2c34
+3556;Croatia;Horvátország;CRO;hr;q;e41e25;ffffff;ffffff;171796;1b2350;e41e25;1b2350
+3376;Italy;Olaszország;ITA;it;p;0066bc;ffffff;ffffff;0066bc;f5f5f5;0066bc;f5f5f5
+3816;Colombia;Kolumbia;COL;co;p;fcd116;003893;003893;ce1126;14213d;fcd116;14213d
+6303;Mexico;Mexikó;MEX;mx;p;006847;ffffff;ffffff;ce1126;f5f5f5;006847;f5f5f5
+3499;Senegal;Szenegál;SEN;sn;p;f7f7f7;00853f;f7f7f7;f7f7f7;00853f;fdef42;00853f
+3449;Uruguay;Uruguay;URU;uy;p;6cb4e4;ffffff;111111;111111;f5f5f5;6cb4e4;f5f5f5
+3505;United States;Egyesült Államok;USA;us;h;f7f7f7;bf0a30;1b2a5a;f7f7f7;14213d;bf0a30;14213d
+3435;Japan;Japán;JPN;jp;p;0b2a78;ffffff;0b2a78;0b2a78;f5f5f5;d2122e;f5f5f5
+3384;Switzerland;Svájc;SUI;ch;p;d52b1e;ffffff;ffffff;d52b1e;f5f5f5;d52b1e;f5f5f5
+3436;Denmark;Dánia;DEN;dk;p;c60c30;ffffff;ffffff;c60c30;f5f5f5;c60c30;f5f5f5
+3381;Türkiye;Törökország;TUR;tr;p;e30a17;ffffff;e30a17;e30a17;f5f5f5;e30a17;f5f5f5
+5750;Ecuador;Ecuador;ECU;ec;p;ffdd00;034ea2;034ea2;ed1c24;14213d;ffdd00;14213d
+3383;Austria;Ausztria;AUT;at;p;d2122e;ffffff;ffffff;d2122e;1c1c1c;8fd0c8;1c1c1c
+3589;South Korea;Dél-Korea;KOR;kr;p;e3183a;111111;111111;e3183a;f5f5f5;e3183a;f5f5f5
+3444;Nigeria;Nigéria;NGA;ng;c;008751;ffffff;008751;008751;f5f5f5;008751;f5f5f5
+3672;Egypt;Egyiptom;EGY;eg;p;c8102e;ffffff;ffffff;111111;f5f5f5;c8102e;f5f5f5
+3440;Norway;Norvégia;NOR;no;p;ba0c2f;ffffff;00205b;ba0c2f;f5f5f5;00205b;f5f5f5
+3557;Sweden;Svédország;SWE;se;p;fecc02;006aa7;006aa7;fecc02;14213d;fecc02;14213d
+3442;Poland;Lengyelország;POL;pl;p;f7f7f7;dc143c;dc143c;f7f7f7;dc143c;ffffff;dc143c
+3438;Serbia;Szerbia;SRB;rs;p;c6363c;ffffff;c6363c;ffffff;f5f5f5;c6363c;f5f5f5
+3380;Scotland;Skócia;SCO;gb-sct;p;14213d;ffffff;14213d;14213d;f3d9e0;14213d;f3d9e0
+3447;Romania;Románia;ROU;ro;p;fcd116;002b7f;fcd116;fcd116;d2122e;ffffff;d2122e
+3503;Slovakia;Szlovákia;SVK;sk;p;0b4ea2;ffffff;0b4ea2;0b4ea2;f5f5f5;0b4ea2;f5f5f5
+3699;Ukraine;Ukrajna;UKR;ua;p;ffd500;005bbb;ffd500;ffd500;005bbb;ffd500;005bbb
+3445;Czechia;Csehország;CZE;cz;p;d7141a;11457e;d7141a;11457e;f5f5f5;11457e;f5f5f5
