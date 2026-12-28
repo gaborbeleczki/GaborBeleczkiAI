@@ -1,0 +1,13 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Match } from '../src/sim/match.ts'; import { box, cyl, SolidSet } from '../src/sim/solids.ts'; import { defaultTactics, type MatchCfg, type PlayerDef } from '../src/sim/types.ts';
+const a = Object.fromEntries(['pac', 'acc', 'fin', 'pow', 'pas', 'lng', 'dri', 'ctl', 'tac', 'mrk', 'hea', 'str', 'sta', 'agg', 'cur', 'ref', 'han', 'pos'].map((k) => [k, 60])) as any;
+const hero: PlayerDef = { id: 1, name: 'H', short: 'H', num: 10, pos: 'ST', foot: 'R', height: 1.8, ovr: 60, a, look: { skin: 0.1, hair: 'short', hairColor: 'brown', beard: 0 } };
+const tm = (xi: PlayerDef[]) => ({ id: 't', name: 'T', code: 'T', xi, bench: [], tac: defaultTactics() });
+export const mk = (sol: SolidSet): MatchCfg => ({ seed: 5, teams: [tm([hero]), tm([])], pitch: { L: 28, W: 16, goalHalfW: 1.5, goalH: 2, goalDepth: 1, walls: true, box: 0.36 }, surface: 'concrete', wind: { x: 0, y: 0, z: 0 }, halfSec: 1e9, offside: false, fouls: false, keepers: false, difficulty: 1, human: 0, lockId: 1, subs: 0, free: true, solids: sol });
+test('free roam: dribble far away, shoot at a wall, stay outside solids', () => {
+  const sol = new SolidSet([box(40, 0, 2, 30, 6, { tag: 'wall' }), cyl(20, 0, 1, 3), box(10, 6, 4, 4, 5, { a: 0.6 })]); const m = new Match(mk(sol)), c = m.ctrl!; c.x = c.z = 0; m.ball.place(0.6, 0); const hits: string[] = []; m.solidHit = (s) => hits.push(s.tag ?? '');
+  let far = 0, own = 0, n = 0; const run = (sec: number, f: () => void) => { for (let i = 0; i < sec * 60; i++) { f(); m.step(); n++; if (m.owner === c) own++; assert.ok(Number.isFinite(m.ball.p.x) && Number.isFinite(c.x)); far = Math.max(far, Math.hypot(m.ball.p.x - c.x, m.ball.p.z - c.z)); assert.ok(sol.free(c.x, c.z, 0.28), 'inside a solid'); } };
+  run(4, () => { m.input.mx = 1; m.input.mz = 0.25; }); assert.ok(c.x > 12, 'moved ' + c.x); assert.ok(own / n > 0.8, 'keeps the ball ' + own / n); run(2, () => { m.input.mx = 0; m.input.mz = 0; }); m.input.mx = 1; m.input.mz = -0.2;
+  run(0.35, () => { m.input.shoot = true; }); run(2.5, () => { m.input.shoot = false; m.input.mx = 0; m.input.mz = 0; }); assert.ok(hits.includes('wall'), 'ball hit the wall ' + hits); console.log('owner share', (own / n).toFixed(2), 'max distance', far.toFixed(1), 'x', c.x.toFixed(1));
+});
+test('ball never tunnels through a wall and rests on a roof', () => { const sol = new SolidSet([box(10, 0, 0.4, 20, 5)]); const m = new Match(mk(sol)); for (let k = 0; k < 40; k++) { m.ball.place(0, 0, 1); m.ball.v.x = 20 + k * 0.4; m.ball.v.y = (k % 5) * 0.8; m.ctrl!.x = -20; for (let i = 0; i < 120; i++) { m.step(); if (m.ball.p.y < 5) assert.ok(m.ball.p.x < 10 || m.ball.p.y > 4.9, 'tunnel at ' + (20 + k * 0.4)); } } });

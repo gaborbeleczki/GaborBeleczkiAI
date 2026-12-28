@@ -1,4 +1,5 @@
 import { clamp, type V3, v3 } from '../core/math.ts';
+import type { Solid, SolidSet } from './solids.ts';
 
 /**
  * Football flight and turf physics (SI units, x = length, y = up, z = width).
@@ -18,7 +19,7 @@ export const SURFACES: Record<string, Surface> = {
   dirt: { restitution: 0.6, friction: 0.55, roll: 0.045 },
 };
 export interface GoalFrame { x: number; halfW: number; h: number; depth: number }
-export interface Bounds { goals: GoalFrame[]; walls?: { x: number; z: number; h: number }; boards?: { x: number; z: number; h: number } }
+export interface Bounds { goals: GoalFrame[]; walls?: { x: number; z: number; h: number }; boards?: { x: number; z: number; h: number }; solids?: SolidSet }
 
 export const dragCoef = (v: number) => 0.19 + 0.26 / (1 + Math.exp((v - 13.5) / 1.6));
 export const liftCoef = (s: number) => 0.36 * (1 - Math.exp(-3.4 * s));
@@ -27,14 +28,14 @@ export class Ball {
   p = v3(0, R, 0); v = v3(); w = v3();
   wind = v3(); surface: Surface = SURFACES.grass;
   /** set when something was hit during the last step */
-  hit: { kind: 'bounce' | 'post' | 'net' | 'wall' | ''; speed: number } = { kind: '', speed: 0 };
+  hit: { kind: 'bounce' | 'post' | 'net' | 'wall' | ''; speed: number; solid: Solid | null; bar: boolean } = { kind: '', speed: 0, solid: null, bar: false };
   inNet = 0; private t = 0; knuckle = 0;
   get speed() { return Math.hypot(this.v.x, this.v.y, this.v.z); }
   place(x: number, z: number, y = R) { this.p.x = x; this.p.y = y; this.p.z = z; this.v.x = this.v.y = this.v.z = 0; this.w.x = this.w.y = this.w.z = 0; this.inNet = 0; this.knuckle = 0; }
   copyFrom(b: Ball) { Object.assign(this.p, b.p); Object.assign(this.v, b.v); Object.assign(this.w, b.w); this.surface = b.surface; Object.assign(this.wind, b.wind); }
 
   step(dt: number, sub: number, bounds?: Bounds) {
-    this.hit.kind = ''; const h = dt / sub; for (let i = 0; i < sub; i++) this.sub(h, bounds);
+    this.hit.kind = ''; this.hit.solid = null; this.hit.bar = false; const h = dt / sub; for (let i = 0; i < sub; i++) this.sub(h, bounds);
   }
   private sub(h: number, bounds?: Bounds) {
     const { p, v, w } = this; this.t += h;
@@ -89,7 +90,7 @@ export class Ball {
         const ex = p.x - (g.x + s * pr), ez = p.z - side * (g.halfW + pr), d = Math.sqrt(ex * ex + ez * ez);
         if (d < rr && p.y < g.h + pr && d > 1e-5) { const vn = this.bounceOff(ex / d, 0, ez / d, rr - d, 0.62); if (vn > 0.8) this.note('post', vn); }
       }
-      { const ex = p.x - (g.x + s * pr), ey = p.y - (g.h + pr), d = Math.sqrt(ex * ex + ey * ey); if (d < rr && Math.abs(p.z) < g.halfW + pr && d > 1e-5) { const vn = this.bounceOff(ex / d, ey / d, 0, rr - d, 0.62); if (vn > 0.8) this.note('post', vn); } }
+      { const ex = p.x - (g.x + s * pr), ey = p.y - (g.h + pr), d = Math.sqrt(ex * ex + ey * ey); if (d < rr && Math.abs(p.z) < g.halfW + pr && d > 1e-5) { const vn = this.bounceOff(ex / d, ey / d, 0, rr - d, 0.62); if (vn > 0.8) { this.note('post', vn); this.hit.bar = true; } } }
       // the net: a soft box behind the line that swallows energy from either side
       const top = g.h - Math.max(0, dx - 0.9) * 0.55, inside = dx > 0.1 && dx < g.depth + 0.25 && Math.abs(p.z) < g.halfW + 0.2 && p.y < top + 0.2;
       if (inside) {
@@ -104,6 +105,13 @@ export class Ball {
         if (was) soft(p.y - (top - 0.12), 0, -1, 0);
       }
       this.wasInside = dx > 0.05 && dx < g.depth + 0.6 && Math.abs(p.z) < g.halfW + 0.4 && p.y < g.h + 0.4 ? this.wasInside || (dx < 0.45 && Math.abs(p.z) < g.halfW && p.y < g.h) : false;
+    }
+    if (b.solids) for (const q of b.solids.near(p.x, p.z)) {
+      if (q.off || p.y > q.y1 + R || p.y < q.y0 - R) continue; const c = Math.cos(q.a ?? 0), n = Math.sin(q.a ?? 0), dx = p.x - q.x, dz = p.z - q.z; let nx = 0, ny = 0, nz = 0, d = 0; const top = q.y1 + R - p.y, bot = p.y - (q.y0 - R);
+      if (q.r) { const l = Math.sqrt(dx * dx + dz * dz); d = q.r + R - l; if (d <= 0) continue; if (l > 1e-5) { nx = dx / l; nz = dz / l; } else nx = 1; }
+      else { const lx = dx * c - dz * n, lz = dx * n + dz * c, ex = q.hx + R - Math.abs(lx), ez = q.hz + R - Math.abs(lz); if (ex <= 0 || ez <= 0) continue; if (ex < ez) { const s = Math.sign(lx) || 1; nx = s * c; nz = -s * n; d = ex; } else { const s = Math.sign(lz) || 1; nx = s * n; nz = s * c; d = ez; } }
+      if (top < d && top < 0.3 && v.y <= 0) { nx = nz = 0; ny = 1; d = top; } else if (bot < d && q.y0 > R * 2 && bot < 0.3 && v.y > 0) { nx = nz = 0; ny = -1; d = bot; }
+      const vn = this.bounceOff(nx, ny, nz, d, q.e ?? 0.55); if (vn > 0.6) { this.note('wall', vn); this.hit.solid = q; }
     }
     const wl = b.walls ?? b.boards;
     if (wl) {
