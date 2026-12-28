@@ -1,0 +1,2003 @@
+.studio canvas.studio__gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+.studio__poster {
+  position: absolute;
+  inset: 0;
+  background: #10151b center / cover no-repeat;
+  filter: blur(18px) saturate(1.1) brightness(0.8);
+  transform: scale(1.06);
+  transition: opacity 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.studio.is-ready .studio__poster {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 2; /* an open card covers the dots behind it */
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', Inter, 'Segoe UI', Roboto, sans-serif;
+  color: #1d1d1f;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.01em;
+}
+
+.hud > * {
+  pointer-events: auto;
+}
+
+/* ---- glass: the material every panel over the room is made of
+   Five layers, back to front: the room itself, blurred, saturated and lifted a touch (backdrop);
+   a tinted body that is denser at the bottom, where text sits; a fine grain, so the blur never
+   bands; a sheen across the top and a soft light that follows the pointer (::after); and a
+   specular rim, bright where the light comes from and fading round the edge (::before). The
+   tint follows the room: cool daylight, warm lamplight in the evening. */
+@property --glow {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+.studio {
+  --g-top: rgba(255, 255, 255, 0.7);
+  --g-bottom: rgba(246, 243, 238, 0.56);
+  --g-blur: 24px;
+  --g-sat: 190%;
+  --g-lift: 1.06;
+  --g-rim: rgba(255, 255, 255, 0.95);
+  --g-rim-mid: rgba(255, 255, 255, 0.18);
+  --g-rim-low: rgba(255, 255, 255, 0.5);
+  --g-shadow: 0 1px 2px rgba(10, 20, 30, 0.06), 0 12px 36px -8px rgba(10, 20, 30, 0.3);
+  --g-light: 255, 255, 255;
+  --g-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.09 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.studio.is-evening {
+  --g-top: rgba(255, 250, 243, 0.66);
+  --g-bottom: rgba(246, 235, 222, 0.54);
+  --g-lift: 1.02;
+  --g-rim: rgba(255, 236, 210, 0.95);
+  --g-light: 255, 226, 188;
+  --g-shadow: 0 1px 2px rgba(20, 10, 0, 0.1), 0 14px 40px -8px rgba(20, 10, 0, 0.42);
+}
+
+.glass {
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(170deg, var(--g-top), var(--g-bottom));
+  -webkit-backdrop-filter: blur(var(--g-blur)) saturate(var(--g-sat)) brightness(var(--g-lift));
+  backdrop-filter: blur(var(--g-blur)) saturate(var(--g-sat)) brightness(var(--g-lift));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -10px 24px -18px rgba(255, 255, 255, 0.7), var(--g-shadow);
+}
+
+/* the specular rim: a 1px gradient ring drawn on the border */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(155deg, var(--g-rim) 0%, var(--g-rim-mid) 32%, rgba(255, 255, 255, 0.06) 58%, var(--g-rim-low) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* grain, the top sheen, and the light that follows the pointer */
+.glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    radial-gradient(220px circle at var(--mx, 50%) var(--my, -60px), rgba(var(--g-light), calc(var(--glow) * 0.5)), transparent 72%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 42%),
+    var(--g-grain);
+  background-size: auto, auto, 160px 160px;
+  pointer-events: none;
+  transition: --glow 0.4s ease;
+}
+
+.glass:hover::after,
+.glass:focus-within::after {
+  --glow: 1;
+}
+
+/* no backdrop blur (older browsers), or a request for less transparency or more contrast: solid */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: rgb(250, 248, 244);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: rgb(250, 248, 244);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass::after {
+    background: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass {
+    background: rgb(252, 251, 249);
+    border-color: rgba(29, 29, 31, 0.4);
+  }
+  .glass::before,
+  .glass::after {
+    display: none;
+  }
+}
+
+.hud__brand {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 7px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.hud__brand .mono {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: #1d2d3d;
+  color: #f5f5f7;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hud__brand small {
+  font-weight: 400;
+  color: #6e6e73;
+  margin-left: 2px;
+}
+
+.hud__controls {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+}
+
+.hud__btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #1d1d1f;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.hud__btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.hud__btn:hover {
+  background: rgba(29, 29, 31, 0.08);
+}
+
+.hud__btn:active {
+  transform: scale(0.96);
+}
+
+.hud__btn[aria-pressed='true'] {
+  background: #1d2d3d;
+  color: #f5f5f7;
+}
+
+.hud__btn:focus-visible,
+.hud__menu button:focus-visible {
+  outline: 3px solid rgba(42, 93, 143, 0.6);
+  outline-offset: 2px;
+}
+
+.hud__back {
+  position: absolute;
+  top: 70px;
+  left: 18px;
+  padding: 0 14px 0 10px;
+  height: 36px;
+  border-radius: 999px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.35s, transform 0.35s;
+  pointer-events: none;
+}
+
+.hud__back.is-on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.hud__hint {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: #3d3d41;
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.4s;
+}
+
+.hud__hint kbd {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(29, 29, 31, 0.08);
+  margin: 0 2px;
+}
+
+.hud__tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 6px 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #f5f5f7;
+  background: linear-gradient(175deg, rgba(44, 46, 52, 0.72), rgba(22, 23, 27, 0.82));
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(14px, 14px);
+  transition: opacity 0.15s;
+  white-space: nowrap;
+}
+
+.hud__tip.is-on {
+  opacity: 1;
+}
+
+.hud__menu {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 16px;
+  transform: translateY(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+.hud__menu:focus-within,
+.hud__menu.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.hud__menu button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 7px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: #1d1d1f;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.hud__menu button:hover,
+.hud__menu button[aria-current='true'] {
+  background: rgba(29, 29, 31, 0.07);
+}
+
+.hud__menu .sw {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.hud__loader {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(340px, calc(100vw - 32px));
+  padding: 26px 26px 22px;
+  border-radius: 24px;
+  text-align: center;
+  transition: opacity 0.6s, transform 0.6s;
+}
+
+.studio.is-ready .hud__loader {
+  opacity: 0;
+  transform: translate(-50%, -46%);
+  pointer-events: none;
+}
+
+.hud__ring {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  display: block;
+}
+
+.hud__ring circle {
+  fill: none;
+  stroke-width: 4;
+}
+
+.hud__ring .bg {
+  stroke: rgba(29, 29, 31, 0.1);
+}
+
+.hud__ring .fg {
+  stroke: #1d2d3d;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s;
+}
+
+.hud__loader h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.hud__loader p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: #6e6e73;
+}
+
+.hud__loader a {
+  font-size: 13px;
+  color: #2a5d8f;
+  cursor: pointer;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* the toolbar and the name badge never share space: as the window narrows the button labels go
+   first (each button keeps its tooltip), then the name (kept for screen readers), then the badge */
+@media (max-width: 920px) {
+  .hud__brand small,
+  .hud__btn .label {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .hud__brand {
+    padding: 7px;
+  }
+  .hud__brand .hud__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 440px) {
+  .hud__controls {
+    gap: 2px;
+  }
+  .hud__btn {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 374px) {
+  .hud__brand {
+    display: none;
+  }
+  .hud__controls {
+    right: 50%;
+    transform: translateX(50%);
+  }
+}
+
+@media (max-width: 640px) {
+  .hud__hint {
+    bottom: 14px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio__poster,
+  .hud__loader,
+  .hud__back,
+  .hud__menu {
+    transition: none;
+  }
+}
+
+/* ---- hotspots: a dot on each thing you can use */
+
+.spots {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.spot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  transition: opacity 0.35s;
+  will-change: transform;
+}
+
+.spot.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.spot__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 0 0 1.5px rgba(29, 45, 61, 0.28), 0 2px 10px rgba(10, 20, 30, 0.35);
+  transition: transform 0.2s;
+}
+
+.spot::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  animation: spot-pulse 2.6s cubic-bezier(0.2, 0.7, 0.2, 1) 3;
+  pointer-events: none;
+}
+
+@keyframes spot-pulse {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+  70%,
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+.spot__label {
+  position: absolute;
+  left: 30px;
+  top: 50%;
+  transform: translate(-4px, -50%);
+  padding: 5px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1d1d1f;
+  background: linear-gradient(175deg, rgba(255, 255, 255, 0.84), rgba(246, 243, 238, 0.7));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.4), 0 1px 2px rgba(10, 20, 30, 0.08), 0 6px 18px -4px rgba(10, 20, 30, 0.28);
+  opacity: 0;
+  /* the blur goes once the fade-out has finished (it is only paid for while a name shows) */
+  transition: opacity 0.18s, transform 0.18s, -webkit-backdrop-filter 0s linear 0.18s, backdrop-filter 0s linear 0.18s;
+  pointer-events: none;
+}
+
+/* a name that shows blurs the room behind it; a hidden one costs nothing */
+.spot:hover .spot__label,
+.spot:focus-visible .spot__label,
+.spot.is-named .spot__label,
+.spot.is-edge .spot__label {
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.05);
+  transition-delay: 0s;
+}
+
+.spot.is-left .spot__label {
+  left: auto;
+  right: 30px;
+  transform: translate(4px, -50%);
+}
+
+.spot:hover .spot__label,
+.spot:focus-visible .spot__label,
+.spot.is-named .spot__label {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.spot:hover .spot__dot,
+.spot:focus-visible .spot__dot {
+  transform: scale(1.25);
+}
+
+/* cards on the board: the name sits centred under the card */
+.spot.is-below .spot__label {
+  left: 50%;
+  top: 28px;
+  transform: translate(-50%, -4px);
+}
+
+.spot.is-below:hover .spot__label,
+.spot.is-below:focus-visible .spot__label,
+.spot.is-below.is-named .spot__label {
+  transform: translate(-50%, 0);
+}
+
+/* no room for this name right now: it waits for the pointer */
+.spot.is-crowded.is-named:not(:hover):not(:focus-visible) .spot__label {
+  opacity: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition-delay: 0s, 0s, 0.18s, 0.18s;
+}
+
+.spot:hover,
+.spot:focus-visible {
+  z-index: 2;
+}
+
+.spot:focus-visible {
+  outline: none;
+}
+
+.spot:focus-visible .spot__dot {
+  box-shadow: 0 0 0 3px rgba(42, 93, 143, 0.7), 0 2px 10px rgba(10, 20, 30, 0.35);
+}
+
+/* ---- reading: page controls under a dossier, actions under the other things you hold */
+
+.hud__reader {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  transform: translate(-50%, 10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s, transform 0.3s;
+  max-width: calc(100vw - 24px);
+}
+
+.hud__reader.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.hud__reader [hidden] {
+  display: none;
+}
+
+.hud__reader .hud__btn[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.hud__reader-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 12px;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.hud__reader-title strong {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 46vw;
+}
+
+.hud__reader-title span {
+  font-size: 11.5px;
+  color: #6e6e73;
+  white-space: nowrap;
+}
+
+.hud__reader-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.hud__reader-actions:empty {
+  display: none;
+}
+
+.hud__link {
+  appearance: none;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #1d2d3d;
+  color: #f5f5f7;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.hud__link.is-quiet {
+  background: rgba(29, 29, 31, 0.08);
+  color: #1d1d1f;
+}
+
+.hud__link:focus-visible {
+  outline: 3px solid rgba(42, 93, 143, 0.6);
+  outline-offset: 2px;
+}
+
+/* ---- a small card about the thing you just touched */
+
+.hud__caption {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  width: min(420px, calc(100vw - 24px));
+  padding: 18px 20px 16px;
+  border-radius: 22px;
+  transform: translate(-50%, 10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.hud__caption.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+.hud__caption h3 {
+  margin: 0 30px 6px 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.hud__caption p {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #3d3d41;
+}
+
+.hud__caption-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* a side quest's card: a snapshot, what it does, what is in it, how it was made */
+.hud__caption.is-wide {
+  width: min(500px, calc(100vw - 24px));
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.hud__caption-snap[hidden] {
+  display: none;
+}
+
+.hud__caption-snap {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 840 / 330;
+  margin: 0 0 14px;
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgba(29, 29, 31, 0.06), 0 6px 18px rgba(29, 29, 31, 0.12);
+}
+
+.hud__caption-what {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #1d1d1f;
+}
+
+.hud__caption-more h4 {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6e6e73;
+}
+
+.hud__caption-parts {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #3d3d41;
+}
+
+.hud__caption-parts li + li {
+  margin-top: 2px;
+}
+
+.hud__caption-built {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #6e6e73;
+}
+
+.hud__caption-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(29, 29, 31, 0.07);
+  color: #3d3d41;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* while reading, the toolbar steps aside so the pages can fill the screen */
+.hud__brand,
+.hud__controls {
+  transition: opacity 0.3s;
+}
+
+.studio.is-reading .hud__hint,
+.studio.is-reading .hud__caption,
+.studio.is-reading .hud__brand,
+.studio.is-reading .hud__controls,
+.studio.is-reading .hud__back,
+.studio.is-reading .hud__menu {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .hud__reader {
+    bottom: 12px;
+  }
+  .hud__reader-title strong {
+    max-width: 38vw;
+  }
+  .hud__caption {
+    bottom: 60px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot::before {
+    animation: none;
+    opacity: 0;
+  }
+  .spot,
+  .hud__reader,
+  .hud__caption {
+    transition: none;
+  }
+}
+
+/* ---- the adoption meter, its list, and the banner for a first */
+
+.hud__menu hr {
+  width: calc(100% - 16px);
+  margin: 4px 8px;
+  border: 0;
+  border-top: 1px solid rgba(29, 29, 31, 0.12);
+}
+
+.hud__menu .ic {
+  width: 12px;
+  height: 12px;
+  display: grid;
+  place-items: center;
+  color: #6e6e73;
+}
+
+.hud__menu .ic svg {
+  width: 14px;
+  height: 14px;
+}
+
+.hud__meter b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud__gauge {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: conic-gradient(#c8432b calc(var(--p, 0) * 1%), rgba(29, 29, 31, 0.14) 0);
+  -webkit-mask: radial-gradient(circle, transparent 42%, #000 46%);
+  mask: radial-gradient(circle, transparent 42%, #000 46%);
+}
+
+.hud__adoption {
+  position: absolute;
+  top: 66px;
+  right: 18px;
+  width: min(330px, calc(100vw - 36px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  padding: 16px 16px 10px;
+  border-radius: 20px;
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+.hud__adoption.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.hud__adoption h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  display: flex;
+  justify-content: space-between;
+}
+
+.hud__adoption h3 b {
+  color: #c8432b;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud__adoption p {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #6e6e73;
+}
+
+.hud__adoption ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hud__adoption li {
+  display: flex;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(29, 29, 31, 0.08);
+  font-size: 13px;
+  color: #9a9aa0;
+}
+
+.hud__adoption li > span {
+  width: 18px;
+  text-align: center;
+}
+
+.hud__adoption li strong {
+  display: block;
+  font-weight: 600;
+}
+
+.hud__adoption li small {
+  font-size: 12px;
+}
+
+.hud__adoption li.is-done {
+  color: #1d1d1f;
+}
+
+.hud__adoption li.is-done > span {
+  color: #3a7d52;
+  font-weight: 700;
+}
+
+.hud__adoption li.is-done small {
+  color: #6e6e73;
+}
+
+.hud__toast {
+  position: absolute;
+  left: 18px;
+  bottom: 22px;
+  max-width: min(360px, calc(100vw - 36px));
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 16px 11px 12px;
+  border-radius: 18px;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: opacity 0.35s, transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.hud__toast.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+.hud__toast-badge {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #1d2d3d;
+  color: #f5f5f7;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hud__toast strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.hud__toast div span {
+  font-size: 12.5px;
+  color: #3d3d41;
+  line-height: 1.35;
+}
+
+.hud__loader .hud__loader-gag {
+  min-height: 1.4em;
+  margin: -6px 0 14px;
+  font-style: italic;
+  color: #3d3d41;
+}
+
+.studio.is-reading .hud__toast {
+  bottom: 84px;
+}
+
+@media (max-width: 640px) {
+  .hud__toast {
+    left: 12px;
+    bottom: 64px;
+  }
+  .hud__meter .label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud__toast,
+  .hud__adoption {
+    transition: none;
+  }
+}
+
+/* ---- a dot for something behind you: it sits on the edge of the view and points */
+
+.spot.is-edge .spot__dot {
+  width: 0;
+  height: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
+  border-left: 12px solid rgba(255, 255, 255, 0.96);
+  filter: drop-shadow(0 2px 6px rgba(10, 20, 30, 0.45));
+}
+
+.spot.is-edge::before {
+  display: none;
+}
+
+.spot.is-edge .spot__label {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+/* ---- round 5: the side quests are easy to find */
+
+.hud__quests svg {
+  color: #c8432b;
+}
+
+.hud__quests.is-back svg {
+  color: inherit;
+}
+
+/* the turn-around button at the screen's edge */
+.spot.is-edge {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+}
+
+.spot.is-edge .spot__dot {
+  border-top-width: 11px;
+  border-bottom-width: 11px;
+  border-left-width: 16px;
+}
+
+.spot.is-edge .spot__label {
+  font-size: 14px;
+  padding: 9px 15px;
+  color: #f5f5f7;
+  background: rgba(29, 45, 61, 0.88);
+  box-shadow: 0 6px 22px rgba(10, 20, 30, 0.35);
+}
+
+.spot.is-edge:not(.is-hidden) {
+  animation: edge-nudge 2.8s ease-in-out 3;
+}
+
+/* on the left edge the arrow points left; the label reads normally to its right */
+.spot.is-edge.is-edge-left .spot__dot {
+  border-left: 0;
+  border-right: 16px solid rgba(255, 255, 255, 0.96);
+}
+
+.spot.is-edge.is-edge-left:not(.is-hidden) {
+  animation-name: edge-nudge-left;
+}
+
+@keyframes edge-nudge-left {
+  0%,
+  70%,
+  100% {
+    translate: 0 0;
+  }
+  80% {
+    translate: -6px 0;
+  }
+  90% {
+    translate: 0 0;
+  }
+}
+
+@keyframes edge-nudge {
+  0%,
+  70%,
+  100% {
+    translate: 0 0;
+  }
+  80% {
+    translate: 6px 0;
+  }
+  90% {
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot.is-edge:not(.is-hidden) {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- the console's touch pad */
+
+.arcade-pad {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.arcade-pad[hidden] {
+  display: none;
+}
+
+.arcade-pad__move {
+  display: flex;
+  gap: 12px;
+}
+
+.arcade-pad button {
+  pointer-events: auto;
+  touch-action: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  border: 1px solid rgba(29, 45, 61, 0.5);
+  background: rgba(251, 251, 252, 0.88);
+  color: #1d2d3d;
+  font: 700 18px ui-monospace, Menlo, monospace;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.arcade-pad .arcade-pad__jump {
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  background: #f2c230;
+  font-size: 15px;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------- Matchday Lab: beat the xG model */
+
+.xg {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(2, 8, 5, 0.3), rgba(2, 8, 5, 0.62));
+  -webkit-backdrop-filter: blur(4px) saturate(120%);
+  backdrop-filter: blur(4px) saturate(120%);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', Inter, 'Segoe UI', Roboto, sans-serif;
+  color: #e6efe8;
+  -webkit-font-smoothing: antialiased;
+}
+
+.xg[hidden] {
+  display: none;
+}
+
+.xg__card {
+  width: min(1000px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 20px 18px;
+  border-radius: 18px;
+  /* smoked floodlit glass: a lime glow follows the pointer across the card */
+  background:
+    radial-gradient(560px circle at var(--mx, 18%) var(--my, -120px), rgba(200, 255, 46, 0.075), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 120px),
+    linear-gradient(165deg, rgba(12, 32, 20, 0.8), rgba(3, 11, 7, 0.88));
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid rgba(238, 244, 234, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(200, 255, 46, 0.03), 0 30px 80px -30px rgba(0, 0, 0, 0.85);
+}
+
+.xg__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.xg__logo {
+  font: 800 20px/1 -apple-system, BlinkMacSystemFont, 'Inter Variable', sans-serif;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.xg__logo span,
+.xg__result b.is-goal {
+  color: #c8ff2e;
+}
+
+.xg__count {
+  margin-left: auto;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #020805;
+  border: 1px solid rgba(238, 244, 234, 0.1);
+  font: 600 13px ui-monospace, Menlo, monospace;
+  color: #a2b8a8;
+}
+
+.xg__close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(238, 244, 234, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.xg__body {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.xg__title {
+  margin: 0 0 2px;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+}
+
+.xg__meta {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #a2b8a8;
+}
+
+.xg__pitch {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+.xg__legend {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: #a2b8a8;
+}
+
+.xg__legend[hidden] {
+  display: none;
+}
+
+.xg__legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.xg__legend .is-lime { background: #c8ff2e; }
+.xg__legend .is-blue { background: #2f9ae8; }
+.xg__legend .is-coral { background: #f2602f; }
+.xg__legend .is-keeper { background: #f2602f; box-shadow: 0 0 0 2px #eef4ea inset; }
+
+.xg__pick[hidden],
+.xg__reveal[hidden],
+.xg__nums[hidden] {
+  display: none;
+}
+
+.xg__how {
+  margin: 10px 0 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #a2b8a8;
+}
+
+.xg__opts {
+  display: grid;
+  gap: 6px;
+}
+
+.xg__opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(200, 255, 46, 0.28);
+  background: rgba(200, 255, 46, 0.06);
+  color: inherit;
+  font: 600 13.5px/1.3 -apple-system, BlinkMacSystemFont, 'Inter Variable', sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.xg__opt b {
+  font: 700 15px ui-monospace, Menlo, monospace;
+  color: #c8ff2e;
+}
+
+.xg__opt.is-pass {
+  border-color: rgba(47, 154, 232, 0.4);
+  background: rgba(47, 154, 232, 0.08);
+}
+
+.xg__opt.is-pass b {
+  color: #9fd3ff;
+}
+
+.xg__opt:hover,
+.xg__opt.is-hover {
+  background: rgba(200, 255, 46, 0.16);
+  transform: translateX(2px);
+}
+
+.xg__opt.is-pass:hover,
+.xg__opt.is-pass.is-hover {
+  background: rgba(47, 154, 232, 0.2);
+}
+
+.xg__opt:focus-visible,
+.xg__heat input:focus-visible {
+  outline: 2px solid #c8ff2e;
+  outline-offset: 2px;
+}
+
+.xg__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: 6px;
+}
+
+.xg__chips span {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #020805;
+  border: 1px solid rgba(238, 244, 234, 0.1);
+  font: 600 12.5px ui-monospace, Menlo, monospace;
+  color: #a2b8a8;
+}
+
+.xg__chips b {
+  color: #eef4ea;
+}
+
+.xg__chips .is-hot {
+  color: #0a1406;
+  background: #c8ff2e;
+  border-color: #c8ff2e;
+  animation: xg-hot 0.6s ease-out;
+}
+
+@keyframes xg-hot {
+  from {
+    transform: scale(1.25);
+  }
+}
+
+.xg__heat {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: #c8ff2e;
+}
+
+.xg__heat input {
+  accent-color: #c8ff2e;
+}
+
+.xg__result.is-goal {
+  color: #c8ff2e;
+  font-weight: 700;
+}
+
+.xg__btn {
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(238, 244, 234, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.xg__btn.is-go {
+  background: #c8ff2e;
+  border-color: #c8ff2e;
+  color: #0a1406;
+}
+
+.xg__btn:focus-visible,
+.xg__close:focus-visible {
+  outline: 2px solid #c8ff2e;
+  outline-offset: 2px;
+}
+
+.xg__reveal {
+  margin-top: 12px;
+}
+
+.xg__nums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.xg__nums span {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(238, 244, 234, 0.1);
+  font-size: 12.5px;
+  color: #a2b8a8;
+}
+
+.xg__nums b {
+  display: block;
+  margin-top: 2px;
+  font: 700 18px ui-monospace, Menlo, monospace;
+  color: #eef4ea;
+}
+
+.xg__nums small {
+  display: block;
+  margin-top: 2px;
+  font: 500 11.5px -apple-system, BlinkMacSystemFont, 'Inter Variable', sans-serif;
+  color: #a2b8a8;
+}
+
+.xg__result {
+  margin: 10px 0 4px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.xg__why {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #a2b8a8;
+}
+
+.xg__score {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(238, 244, 234, 0.1);
+  font: 500 12.5px ui-monospace, Menlo, monospace;
+  color: #6d8a76;
+}
+
+@media (max-width: 860px) {
+  .xg__body {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .xg__right {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .xg__title {
+    order: -2;
+  }
+}
+
+@media (max-width: 640px) {
+  .xg {
+    padding: 8px;
+  }
+
+  .xg__card {
+    padding: 12px 12px 14px;
+  }
+
+  .xg__title {
+    font-size: 20px;
+  }
+
+  .xg__nums b {
+    font-size: 17px;
+  }
+}
+
+/* ---- the Family Hub: the morning deck (a made-up morning; the app's own pastel look) */
+.hub {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(20, 18, 40, 0.24), rgba(20, 18, 40, 0.56));
+  -webkit-backdrop-filter: blur(4px) saturate(120%);
+  backdrop-filter: blur(4px) saturate(120%);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', Inter, 'Segoe UI', Roboto, sans-serif;
+  color: #1d1d1f;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hub[hidden],
+.hub__keys[hidden] {
+  display: none;
+}
+
+.hub__card {
+  width: min(980px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 20px 20px;
+  border-radius: 22px;
+  /* frosted glass, sky at the top like the app's own home screen; a soft light follows the pointer */
+  background:
+    radial-gradient(520px circle at var(--mx, 22%) var(--my, -100px), rgba(255, 255, 255, 0.6), transparent 62%),
+    linear-gradient(180deg, rgba(226, 237, 252, 0.84) 0, rgba(246, 243, 251, 0.8) 180px, rgba(246, 243, 251, 0.84) 100%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%) brightness(1.04);
+  backdrop-filter: blur(30px) saturate(170%) brightness(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(29, 29, 31, 0.05), 0 30px 80px -30px rgba(10, 10, 40, 0.6);
+}
+
+.hub__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hub__logo {
+  font: 800 20px/1 -apple-system, BlinkMacSystemFont, 'Inter Variable', sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.hub__logo span {
+  color: #6b5bd6;
+}
+
+.hub__count {
+  margin-left: auto;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  color: #555b66;
+}
+
+.hub__close {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #1d1d1f;
+  font-family: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hub__close:focus-visible,
+.hub__keys button:focus-visible,
+.hub__end button:focus-visible {
+  outline: 2px solid #6b5bd6;
+  outline-offset: 2px;
+}
+
+.hub__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 22px;
+  margin-top: 14px;
+}
+
+.hub__kicker {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: #6e7781;
+}
+
+.hub__deck {
+  position: relative;
+  height: 300px;
+  touch-action: none;
+  user-select: none;
+}
+
+.hub__item {
+  position: absolute;
+  inset: 0 6px 24px;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 22px 18px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, var(--t) 0, #fff 72%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 14px 30px -18px rgba(30, 30, 60, 0.45);
+  transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.26s;
+  cursor: grab;
+}
+
+.hub__item.is-drag {
+  transition: none;
+  cursor: grabbing;
+}
+
+.hub__item.is-gone {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.hub__chip {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #4b4f58;
+}
+
+.hub__item h3 {
+  margin: 16px 0 6px;
+  font-size: 25px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.hub__when {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: #3b3f48;
+}
+
+.hub__from {
+  margin: auto 0 0;
+  font-size: 13px;
+  color: #6e7781;
+}
+
+.hub__stamp {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  padding: 4px 10px;
+  border: 3px solid currentColor;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: rotate(8deg);
+  transition: opacity 0.12s;
+}
+
+.hub__item[data-dir='right'] .hub__stamp {
+  opacity: 1;
+  color: #1a9a5a;
+  transform: rotate(-8deg);
+}
+
+.hub__item[data-dir='left'] .hub__stamp,
+.hub__item[data-dir='up'] .hub__stamp,
+.hub__item[data-dir='down'] .hub__stamp {
+  opacity: 1;
+}
+
+.hub__item[data-dir='left'] .hub__stamp {
+  color: #c0392b;
+}
+
+.hub__item[data-dir='up'] .hub__stamp {
+  color: #c9a227;
+}
+
+.hub__item[data-dir='down'] .hub__stamp {
+  color: #4a6fa5;
+}
+
+.hub__keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.hub__keys button,
+.hub__end button {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #1d1d1f;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.15;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(30, 30, 60, 0.12);
+}
+
+.hub__keys button:hover {
+  background: #f0edfb;
+}
+
+.hub__keys .is-go,
+.hub__end .is-go {
+  background: #6b5bd6;
+  color: #fff;
+}
+
+.hub__keys .is-go:hover {
+  background: #5a4ac4;
+}
+
+.hub__keys kbd {
+  margin-right: 3px;
+  font: inherit;
+  opacity: 0.6;
+}
+
+.hub__title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.hub__how {
+  margin: 6px 0 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #3b3f48;
+}
+
+.hub__wires {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hub__wires li {
+  display: grid;
+  grid-template-columns: 10px 128px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 12.5px;
+  color: #6e7781;
+  transition: background 0.3s;
+}
+
+.hub__wires li i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #c9ccd2;
+  transition: background 0.3s, box-shadow 0.3s;
+}
+
+.hub__wires li b {
+  color: #1d1d1f;
+  font-size: 13px;
+}
+
+.hub__wires li em {
+  font-style: normal;
+  font-weight: 700;
+  color: #1d1d1f;
+  white-space: nowrap;
+}
+
+.hub__wires li.is-on {
+  background: #fff;
+}
+
+.hub__wires li.is-on i {
+  background: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent);
+}
+
+.hub__wires li.is-ping {
+  animation: hub-ping 0.7s ease-out;
+}
+
+@keyframes hub-ping {
+  0% {
+    background: color-mix(in srgb, var(--c) 22%, #fff);
+  }
+  100% {
+    background: #fff;
+  }
+}
+
+.hub__log {
+  display: grid;
+  gap: 6px;
+  max-height: 168px;
+  overflow: auto;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hub__log li {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.hub__log li span {
+  display: block;
+  margin-top: 2px;
+  color: #555b66;
+}
+
+.hub__end {
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 18px;
+  border-radius: 20px;
+  background: #fff;
+  text-align: center;
+}
+
+.hub__end b {
+  font-size: 22px;
+}
+
+.hub__end p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #3b3f48;
+}
+
+.hub__end button {
+  justify-self: center;
+  padding: 8px 22px;
+}
+
+@media (max-width: 720px) {
+  .hub__body {
+    grid-template-columns: 1fr;
+  }
+
+  .hub__deck {
+    height: 250px;
+  }
+
+  .hub__wires li {
+    grid-template-columns: 10px 110px 1fr;
+  }
+
+  .hub__wires li span {
+    display: none;
+  }
+
+  .hub__item h3 {
+    font-size: 21px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub__item,
+  .hub__wires li.is-ping {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ---- glass fallbacks for the dialogs, labels and tips: solid when there is no backdrop blur,
+   or the visitor asked for less transparency or more contrast (kept last so they win) */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .xg__card {
+    background: #06110b;
+  }
+  .hub__card {
+    background: linear-gradient(180deg, #eaf1fb 0, #f7f4fb 180px, #f7f4fb 100%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .xg__card {
+    background: #06110b;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .hub__card {
+    background: linear-gradient(180deg, #eaf1fb 0, #f7f4fb 180px, #f7f4fb 100%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .spot__label {
+    background: rgb(250, 248, 244);
+  }
+  .hud__tip {
+    background: rgb(29, 29, 31);
+  }
+}

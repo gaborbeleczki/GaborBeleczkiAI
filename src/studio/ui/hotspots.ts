@@ -1,0 +1,140 @@
+import * as THREE from 'three';
+
+// A dot on each thing in the room you can use, so nothing has to be found by accident. The dots
+// are real buttons (reachable with Tab, labelled for screen readers) placed over the 3D view.
+
+export interface Spot {
+  id: string;
+  label: string;
+  at: THREE.Vector3;
+  /** camera focuses in which the dot shows */
+  focus: string[];
+  /** for something behind the visitor: when out of view, the dot waits on this edge and points */
+  edge?: 'left' | 'right';
+  /** shown only while this holds (the disc's dot, once the disc is in, is not) */
+  when?: () => boolean;
+  /** where the name goes: beside the dot (the default) or centred under it (cards on the board) */
+  place?: 'side' | 'below';
+}
+
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+export class Hotspots {
+  readonly root: HTMLDivElement;
+  private readonly items: { spot: Spot; el: HTMLButtonElement; label: HTMLElement; shown: boolean; w: number; x: number; y: number; side: string; tf?: string }[] = [];
+  private readonly v = new THREE.Vector3();
+  private named = false;
+
+  constructor(host: HTMLElement, spots: Spot[], onPick: (id: string) => void) {
+    this.root = document.createElement('div');
+    this.root.className = 'spots';
+    host.appendChild(this.root);
+    for (const spot of spots) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `spot is-hidden${spot.place === 'below' ? ' is-below' : ''}`;
+      el.setAttribute('aria-label', spot.label);
+      el.tabIndex = -1;
+      el.innerHTML = `<span class="spot__dot"></span><span class="spot__label">${spot.label}</span>`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onPick(spot.id);
+      });
+      for (const type of ['pointerdown', 'pointerup', 'pointermove'] as const) el.addEventListener(type, (e) => e.stopPropagation());
+      this.root.appendChild(el);
+      this.items.push({ spot, el, label: el.querySelector('.spot__label')!, shown: false, w: 0, x: 0, y: 0, side: '' });
+    }
+  }
+
+  /** Show every label for a moment (a first-visit hint). */
+  nameAll(on: boolean): void {
+    if (this.named === on) return;
+    this.named = on;
+    for (const it of this.items) it.el.classList.toggle('is-named', on);
+  }
+
+  update(cam: THREE.PerspectiveCamera, focus: string, enabled: boolean, w: number, h: number): void {
+    // first where every dot lands, so that no name is laid over a dot placed after it
+    const placed: Box[] = [];
+    const inView: (typeof this.items)[number][] = [];
+    for (const it of this.items) {
+      let show = enabled && it.spot.focus.includes(focus) && (!it.spot.when || it.spot.when());
+      if (show) {
+        this.v.copy(it.spot.at).project(cam);
+        const visible = this.v.z < 1 && Math.abs(this.v.x) < 0.96 && Math.abs(this.v.y) < 0.92;
+        const edge = !visible && it.spot.edge;
+        show = visible || !!edge;
+        if (visible) {
+          const x = (this.v.x * 0.5 + 0.5) * w;
+          const y = (-this.v.y * 0.5 + 0.5) * h;
+          it.x = x;
+          it.y = y;
+          this.place(it, `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`);
+          placed.push({ x0: x - 9, y0: y - 9, x1: x + 9, y1: y + 9 });
+          inView.push(it);
+        } else if (edge) {
+          const x = edge === 'right' ? w - 30 : 30;
+          this.place(it, `translate3d(${x}px, ${(h * 0.58).toFixed(1)}px, 0)`);
+          this.side(it, edge === 'right' ? 'left' : 'right');
+          it.el.classList.toggle('is-edge-left', edge === 'left');
+        }
+        it.el.classList.toggle('is-edge', !!edge);
+      }
+      if (show !== it.shown) {
+        it.shown = show;
+        it.el.classList.toggle('is-hidden', !show);
+        it.el.tabIndex = show ? 0 : -1;
+      }
+    }
+    // then the names, each where it covers neither a dot nor a name already placed
+    for (const it of inView) this.side(it, this.layout(it, it.x, it.y, w, placed));
+  }
+
+  /** Move a dot; while the view holds still, nothing is written (no style work in that frame). */
+  private place(it: (typeof this.items)[number], tf: string): void {
+    if (it.tf === tf) return;
+    it.tf = tf;
+    it.el.style.transform = tf;
+  }
+
+  /** Where this dot's name fits: its own side first, then the other, without covering a dot or
+   *  a name already placed this frame. When none fits, the name waits for hover or focus. */
+  private layout(it: (typeof this.items)[number], x: number, y: number, w: number, placed: Box[]): string {
+    if (!it.w) it.w = it.label.offsetWidth;
+    const lw = it.w || it.spot.label.length * 7 + 24;
+    const boxes: Record<string, Box> = {
+      below: { x0: x - lw / 2, y0: y + 10, x1: x + lw / 2, y1: y + 38 },
+      right: { x0: x + 12, y0: y - 14, x1: x + 12 + lw, y1: y + 14 },
+      left: { x0: x - 12 - lw, y0: y - 14, x1: x - 12, y1: y + 14 },
+    };
+    const order = it.spot.place === 'below' ? ['below', 'right', 'left'] : x > w * 0.72 ? ['left', 'right'] : ['right', 'left'];
+    for (const side of order) {
+      const b = boxes[side];
+      if (b.x0 < 4 || b.x1 > w - 4) continue;
+      if (placed.some((p) => hit(p, b))) continue;
+      placed.push(b);
+      return side;
+    }
+    return `${order[0]} crowded`;
+  }
+
+  private side(it: (typeof this.items)[number], side: string): void {
+    if (side === it.side) return;
+    it.side = side;
+    const [s, crowded] = side.split(' ');
+    it.el.classList.toggle('is-left', s === 'left');
+    it.el.classList.toggle('is-below', s === 'below');
+    it.el.classList.toggle('is-crowded', !!crowded);
+  }
+
+  dispose(): void {
+    this.root.remove();
+  }
+}
