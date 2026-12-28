@@ -11,6 +11,16 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --experimental-strip-types tests/*.test.ts"
   },
-  "dependencies": { "three": "0.188.0", "@fontsource-variable/archivo": "*", "@fontsource/saira-extra-condensed": "*" },
-  "devDependencies": { "@types/three": "0.188.0", "@types/node": "^22", "typescript": "^5.9", "vite": "8.4.6" }
+  "dependencies": {
+    "@fontsource-variable/archivo": "*",
+    "@fontsource/saira-extra-condensed": "*",
+    "three": "0.188.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/three": "0.188.0",
+    "typescript": "^5.9",
+    "vite": "8.4.6"
+  }
 }

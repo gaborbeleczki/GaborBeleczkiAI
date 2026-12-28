@@ -87,19 +87,20 @@ function wrinkles() {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const gx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)], gy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x], o = (y * N + x) * 4; d[o] = clamp(128 - gx * 300, 0, 255); d[o + 1] = clamp(128 - gy * 300, 0, 255); d[o + 2] = 255; d[o + 3] = 255; }
   wrTex = new THREE.DataTexture(d, N, N); wrTex.wrapS = wrTex.wrapT = THREE.RepeatWrapping; wrTex.magFilter = THREE.LinearFilter; wrTex.minFilter = THREE.LinearMipmapLinearFilter; wrTex.generateMipmaps = true; wrTex.needsUpdate = true; return wrTex;
 }
-export function clothMaterial(map: THREE.Texture, rough = 0.78, flutter = 1) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: 0, side: THREE.DoubleSide }), u = { uT: sharedTime, uFl: { value: 0 }, uWet: { value: 0 }, uSh: { value: 1 }, uWr: { value: wrinkles() } }; m.userData.u = u;
+export function clothMaterial(map: THREE.Texture, rough = 0.78, flutter = 1, tint?: { top: THREE.Color; leg: number; split: number }) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: 0, side: THREE.DoubleSide }), u = { uT: sharedTime, uFl: { value: 0 }, uWet: { value: 0 }, uSh: { value: 1 }, uWr: { value: wrinkles() }, uTint: { value: tint?.top ?? new THREE.Color(1, 1, 1) }, uLeg: { value: new THREE.Vector2(tint?.leg ?? 1, tint?.split ?? 9) } }; m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tag; uniform float uT,uFl; varying float vTag; varying vec3 vRest;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      vTag=tag; vRest=position; if(tag<1.5){ float hang=tag<.5?smoothstep(1.32,.92,position.y):smoothstep(.95,.6,position.y); float w=sin(position.y*31.+uT*19.+position.x*9.)*.55+sin(position.x*27.-uT*23.+position.z*17.)*.45; transformed+=normal*w*uFl*hang*.011*${flutter.toFixed(1)}; }`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTag; varying vec3 vRest; uniform float uWet,uSh; uniform sampler2D uWr;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;')
+      vTag=tag; vRest=position; if(tag<1.5){ float hang=tag<.5?smoothstep(1.32,.92,position.y):smoothstep(.95,.6,position.y); float w=sin(position.y*31.+uT*19.+position.x*9.)*.55+sin(position.x*27.-uT*23.+position.z*17.)*.45; transformed+=normal*w*uFl*hang*.011*${flutter.toFixed(1)}; transformed-=normal*(tag<.5?.007*smoothstep(.2,.3,abs(position.x)):.016*smoothstep(.89,.97,position.y)); }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTag; varying vec3 vRest; uniform float uWet,uSh; uniform vec3 uTint; uniform vec2 uLeg; uniform sampler2D uWr;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vTag>2.5&&vTag<3.5?.34:roughness; roughnessFactor-=uWet*.25; ')
+      .replace('#include <map_fragment>', tint ? '#include <map_fragment>\ndiffuseColor.rgb*=vMapUv.y>.58||vMapUv.x>uLeg.y?uTint:vec3(uLeg.x);' : '#include <map_fragment>')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      if(vTag<1.5){ vec2 q=vRest.xy*vec2(2.1,1.35)+vec2(vRest.z>0.?.0:.37,0.); float amt=vTag<.5?mix(.16,.5,smoothstep(1.38,.95,vRest.y)+smoothstep(.2,.42,abs(vRest.x))*.8):.45; vec2 g=(texture2D(uWr,q).rg-.5)*2.+(texture2D(uWr,q*2.7+.3).rg-.5)*.9; vec3 tx=normalize(dFdx(vViewPosition)*dFdy(vRest.x)-dFdy(vViewPosition)*dFdx(vRest.x)+1e-6); vec3 ty=normalize(cross(normal,tx)+1e-6); normal=normalize(normal+(tx*g.y+ty*g.x)*amt); }
+      if(vTag<1.5){ vec2 q=vRest.xy*vec2(2.1,1.35)+vec2(vRest.z>0.?.0:.37,0.); float amt=.66*(vTag<.5?mix(.16,.5,smoothstep(1.38,.95,vRest.y)+smoothstep(.2,.42,abs(vRest.x))*.8):.45); vec2 g=(texture2D(uWr,q).rg-.5)*2.+(texture2D(uWr,q*2.7+.3).rg-.5)*.9; vec3 tx=normalize(dFdx(vViewPosition)*dFdy(vRest.x)-dFdy(vViewPosition)*dFdx(vRest.x)+1e-6); vec3 ty=normalize(cross(normal,tx)+1e-6); normal=normalize(normal+(tx*g.y+ty*g.x)*amt); }
       if(vTag<2.5){ vec2 k=vRest.xy*vec2(1400.,1400.); float f=length(fwidth(k)); float a=.10*smoothstep(2.6,.5,f); normal=normalize(normal+a*vec3(sin(k.x)*cos(k.y),cos(k.x)*sin(k.y),0.)); }`)
       .replace('#include <opaque_fragment>', `{ float ndv=saturate(dot(normal,normalize(vViewPosition))); if(vTag<2.5) outgoingLight+=diffuseColor.rgb*pow(1.-ndv,3.)*.10*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse); }\n#include <opaque_fragment>`);
-  }; m.customProgramCacheKey = () => 'cloth2' + flutter; return m;
+  }; m.customProgramCacheKey = () => 'cloth3' + flutter + (tint ? 't' : ''); return m;
 }
 function hairMaterial(map: THREE.Texture, color: string, seed: number) {
   const c = new THREE.Color(HAIR_COL[color] ?? HAIR_COL.black).multiplyScalar(1.25); c.offsetHSL(0, 0, ((seed % 17) - 8) * 0.002);
@@ -111,7 +112,8 @@ class PoseSkeleton { boneMatrices: Float32Array; boneTexture: THREE.DataTexture;
   constructor(m: Float32Array) { this.boneMatrices = new Float32Array(12 * 12 * 4); this.boneTexture = new THREE.DataTexture(this.boneMatrices, 12, 12, THREE.RGBAFormat, THREE.FloatType); this.src = m; }
   private src: Float32Array; init() {} calculateInverses() {} pose() {} computeBoneTexture() { return this; } update() { this.boneMatrices.set(this.src); this.boneTexture.needsUpdate = true; } dispose() { this.boneTexture.dispose(); } }
 
-export interface HumanOpts { look: Look; outfit: Outfit; kitTex?: THREE.Texture; sleeve?: THREE.Color | null; shadowLod?: boolean; lods?: boolean }
+const TOPS: Record<string, number> = { c_tee: 9, c_white: 9, c_fem1: 0.73, c_fem2: 0.73 };
+export interface HumanOpts { /** colour of a plain top, brightness of the trousers */ top?: string; leg?: number; look: Look; outfit: Outfit; kitTex?: THREE.Texture; sleeve?: THREE.Color | null; shadowLod?: boolean; lods?: boolean }
 export class Human {
   group = new THREE.Group(); anim: Animator; skel: PoseSkeleton; private lod0: THREE.Object3D[] = []; private lod1: THREE.Object3D[] = []; mats: THREE.Material[] = []; look: Look; clothU: any; skinU: any;
   constructor(lib: HumanLib, o: HumanOpts) {
@@ -126,7 +128,7 @@ export class Human {
     if (kit) { add(kitGeo(0), cloth!, this.lod0, false); if (o.lods !== false) { add(skinGeo(1), skin, this.lod1, false); const k1 = kitGeo(1); add(k1, cloth!, this.lod1, false);
       // one light proxy casts the shadow for the whole body
       const sg = mergeGeometries([lib.part('skin', 1, w), lib.part('shirt', 1, w), lib.part('shorts', 1, w), lib.part('boots', 1, w)])!; const sm = add(sg, shadowOnly, [], true); sm.receiveShadow = false; } else { add(skinGeo(1), shadowOnly, [], true); add(kitGeo(1), shadowOnly, [], true); } }
-    else { const c = HumanLib.tag(lib.part(o.outfit, 0, w), 5), cm = clothMaterial(lib.tex[o.outfit], 0.85); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
+    else { const c = HumanLib.tag(lib.part(o.outfit, 0, w), 5), cm = clothMaterial(lib.tex[o.outfit], 0.85, 1, TOPS[o.outfit] ? { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: o.leg ?? 1, split: TOPS[o.outfit] } : undefined); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
     const h = HAIR_PART[l.hair]; if (h) { const hm = hairMaterial(lib.tex[h[1]], l.hairColor, l.seed); this.mats.push(hm); add(lib.part(h[0], 0, w), hm, [], false); }
     this.setLod(0);
   }

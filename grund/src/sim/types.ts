@@ -13,7 +13,7 @@ export interface PitchCfg { L: number; W: number; goalHalfW: number; goalH: numb
 export const FULL_PITCH: PitchCfg = { L: 105, W: 68, goalHalfW: 3.66, goalH: 2.44, goalDepth: 2, walls: false, box: 1 };
 export interface MatchCfg {
   seed: number; teams: [TeamDef, TeamDef]; pitch: PitchCfg; surface: string; wind: V3; /** real seconds per half */ halfSec: number;
-  offside: boolean; fouls: boolean; keepers: boolean; /** 0 easy .. 3 legend: how sharp the side playing against the human is */ difficulty: number; human: 0 | 1 | -1; /** stay on one player all match */ lockId?: number; /** street rules: first to n goals */ firstTo?: number; extraTime?: boolean; penalties?: boolean; subs: number; /** open world: no rules, no clock, just a player, a ball and a city */ free?: boolean; solids?: SolidSet;
+  offside: boolean; fouls: boolean; keepers: boolean; /** 0 easy .. 3 legend: how sharp the side playing against the human is */ difficulty: number; human: 0 | 1 | -1; /** stay on one player all match */ lockId?: number; /** street rules: first to n goals */ firstTo?: number; extraTime?: boolean; penalties?: boolean; subs: number; /** open world: no rules, no clock, just a player, a ball and a city */ free?: boolean; solids?: SolidSet; /** nothing but a shoot-out */ pensOnly?: boolean;
 }
 export type ActKind = 'pass' | 'shot' | 'drive' | 'cross' | 'header' | 'volley' | 'poke' | 'slide' | 'throwin' | 'dive' | 'gkcatch' | 'gkhold' | 'gkthrow' | 'gkup' | 'fall' | 'getup' | 'chest' | 'thigh' | 'celebrate' | 'despair' | 'skill';
 export interface KickSpec { kind: 'pass' | 'through' | 'lob' | 'cross' | 'shot' | 'clear' | 'throw'; to?: P; x: number; z: number; y: number; power: number; side: number; low?: boolean; first?: boolean }

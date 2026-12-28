@@ -1,0 +1,28 @@
+import { clamp } from '../core/math.ts';
+import { store } from '../game/app.ts';
+import { ATTRS, type AttrKey, type Attrs, type PlayerDef, type Pos } from '../sim/types.ts';
+import type { KitSpec } from '../render/kit.ts';
+import type { LS } from './city.ts';
+
+export interface Pro { club: number; season: number; i: number; opp: number[]; res: { gf: number; ga: number; goals: number; ast: number; mark: number; home: boolean; opp: number }[]; wage: number; need: number; titles: number }
+export interface Tour {
+  v: 1; name: string; look: { skin: number; hair: string; hairColor: string; beard: number; female: boolean }; height: number; foot: 'L' | 'R'; pos: 'ST' | 'AM' | 'CM' | 'CB'; num: number; a: Attrs; xp: number; lvl: number; pts: number; money: number; fame: number; city: string; done: Record<string, number>; stickers: Record<string, number>; boots: string; own: string[]; shirt: string; shirts: string[]; best: Record<string, number>; st: { goals: number; games: number; wins: number; km: number; jug: number }; pro: Pro | null; champion: boolean; seen: Record<string, number>; x?: number; z?: number;
+}
+const BASE: Record<Tour['pos'], Partial<Attrs>> = { ST: { fin: 58, pow: 58, pac: 60, acc: 60, hea: 54 }, AM: { dri: 60, ctl: 60, pas: 57, cur: 56, acc: 58 }, CM: { pas: 60, lng: 57, sta: 62, ctl: 57, tac: 53 }, CB: { tac: 60, mrk: 59, str: 62, hea: 58, agg: 58 } };
+export function newTour(o: Pick<Tour, 'name' | 'look' | 'height' | 'foot' | 'pos' | 'num'>): Tour { const a = {} as Attrs; for (const k of ATTRS) a[k] = k === 'ref' || k === 'han' || k === 'pos' ? 20 : 50 + ((k.charCodeAt(0) + k.charCodeAt(1)) % 5) - 2; Object.assign(a, BASE[o.pos]); return { v: 1, ...o, a, xp: 0, lvl: 1, pts: 2, money: 30, fame: 0, city: 'bud', done: {}, stickers: {}, boots: 'old', own: ['old'], shirt: 'grund', shirts: ['grund'], best: {}, st: { goals: 0, games: 0, wins: 0, km: 0, jug: 0 }, pro: null, champion: false, seen: {} }; }
+export const loadTour = () => { const t = store.get<Tour>('tour'); return t && t.v === 1 ? t : null; }; export const saveTour = (t: Tour) => store.set('tour', t);
+export const need = (lvl: number) => 80 + lvl * 45;
+const W: Record<Tour['pos'], Partial<Record<AttrKey, number>>> = { ST: { fin: 4, pow: 2, pac: 2, acc: 2, dri: 2, ctl: 2, hea: 1.5, str: 1 }, AM: { dri: 3, ctl: 3, pas: 3, fin: 2, acc: 2, cur: 1.5, lng: 1, pac: 1.5 }, CM: { pas: 4, ctl: 3, lng: 2, sta: 2, tac: 2, dri: 1.5, mrk: 1 }, CB: { tac: 4, mrk: 4, str: 2.5, hea: 2, pac: 1.5, agg: 1, pas: 1 } };
+export const ovrOf = (a: Attrs, pos: Tour['pos']) => { let s = 0, w = 0; for (const k in W[pos]) { const q = W[pos][k as AttrKey]!; s += a[k as AttrKey] * q; w += q; } return Math.round(s / w); };
+export interface Boots { id: string; name: string; price: number; color: string; plus: Partial<Attrs>; fame: number }
+export const BOOTLIST: Boots[] = [
+  { id: 'old', name: 'Tornacsuka', price: 0, color: 'd9d2c0', plus: {}, fame: 0 }, { id: 'puli', name: 'Puli Sprint', price: 90, color: 'f5f5f5', plus: { acc: 3, pac: 2 }, fame: 0 }, { id: 'tisza', name: 'Tisza 74', price: 160, color: '1f3f7a', plus: { ctl: 4, pas: 3 }, fame: 25 }, { id: 'volta', name: 'Volta Strike', price: 260, color: 'ff4b2e', plus: { fin: 5, pow: 4 }, fame: 60 }, { id: 'orbis', name: 'Orbis Silk', price: 420, color: '2ee6d6', plus: { dri: 6, ctl: 4, cur: 3 }, fame: 110 }, { id: 'kobalt', name: 'Kobalt Wall', price: 420, color: '1f49ff', plus: { tac: 6, str: 5, mrk: 4 }, fame: 110 }, { id: 'arany', name: 'Aranycsapat 54', price: 1200, color: 'ffd21f', plus: { fin: 6, pas: 6, dri: 6, ctl: 6, pac: 3, acc: 3 }, fame: 220 },
+];
+const K = (pattern: string, c1: string, c2: string, shorts: string, socks: string): KitSpec => ({ pattern, c1, c2, shorts, socks });
+/** shirts are trophies: beat a city's strongest side and theirs is yours */
+export const SHIRTS: Record<string, { name: LS; kit: KitSpec }> = {
+  grund: { name: ['Grund-mez', 'Grund shirt'], kit: K('p', 'ffc400', '23282c', '23282c', 'ffc400') }, red: { name: ['Vörösingesek', 'Redshirts'], kit: K('p', 'a8202a', 'f1f0ea', '2a2422', 'a8202a') }, lon: { name: ['Cage Kings', 'Cage Kings'], kit: K('s', '101418', '6d2bd9', '101418', '101418') }, bcn: { name: ['Els Drags', 'Els Drags'], kit: K('h', 'f2b632', '8a1f2d', '8a1f2d', 'f2b632') }, nap: { name: ['Vicoli Uniti', 'Vicoli Uniti'], kit: K('p', '3aa0dc', 'ffffff', 'ffffff', '3aa0dc') }, mar: { name: ['Atlasz Oroszlánjai', 'Medina Lions'], kit: K('c', '0f6b46', 'c1272d', 'c1272d', '0f6b46') }, rio: { name: ['Maré Alta', 'Maré Alta'], kit: K('v', 'f7d917', '0a7a3c', '1a48a0', 'ffffff') }, bue: { name: ['Los Potreros', 'Los Potreros'], kit: K('d', '1b3f8b', 'f3c02b', '1b3f8b', '1b3f8b') }, tyo: { name: ['Neon Yako', 'Neon Yako'], kit: K('t', '14161f', 'ff3d8b', '14161f', 'ff3d8b') },
+};
+export function heroDef(t: Tour): PlayerDef { const b = BOOTLIST.find((q) => q.id === t.boots)!, a = { ...t.a }; for (const k in b.plus) a[k as AttrKey] = clamp(a[k as AttrKey] + b.plus[k as AttrKey]!, 1, 99); return { id: 1, name: t.name, short: t.name.trim().split(/\s+/).pop() ?? t.name, num: t.num, pos: t.pos as Pos, foot: t.foot, height: t.height, ovr: ovrOf(a, t.pos), a, look: { skin: t.look.skin, hair: t.look.hair, hairColor: t.look.hairColor, beard: t.look.beard }, fit: 1, morale: 0.6 }; }
+/** returns how many levels were gained */
+export function gain(t: Tour, o: { xp?: number; money?: number; fame?: number }) { t.money = Math.max(0, t.money + (o.money ?? 0)); t.fame += o.fame ?? 0; t.xp += o.xp ?? 0; let n = 0; while (t.xp >= need(t.lvl) && t.lvl < 60) { t.xp -= need(t.lvl); t.lvl++; t.pts += 4; n++; } return n; }

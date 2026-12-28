@@ -79,7 +79,7 @@ export class Animator {
   }
   private head(dt: number) { // eyes on the ball
     let ty = 0, tp = 0; const l = this.look ?? AHEAD, k = 1 - this.actW * 0.6;
-    if (l) { const hx = l.x - this.P[HEAD * 3], hy = l.y - this.P[HEAD * 3 + 1] - 0.08, hz = l.z - this.P[HEAD * 3 + 2]; rotv(tv, 0, this.G, CHEST * 4, 0, 0, 1); const cy = Math.atan2(tv[0], tv[2]); ty = angDiff(cy, Math.atan2(hx, hz)); if (Math.abs(ty) > 2.3) ty = 0; ty = clamp(ty, -1.25, 1.25) * k; tp = clamp(-Math.atan2(hy, Math.hypot(hx, hz)), -0.5, 0.62) * k; }
+    if (l) { const hx = l.x - this.P[HEAD * 3], hy = l.y - this.P[HEAD * 3 + 1] - 0.08, hz = l.z - this.P[HEAD * 3 + 2]; rotv(tv, 0, this.G, CHEST * 4, 0, 0, 1); const cy = Math.atan2(tv[0], tv[2]); ty = angDiff(cy, Math.atan2(hx, hz)); if (Math.abs(ty) > 2.3) ty = 0; ty = clamp(ty, -1.25, 1.25) * k; rotv(tv, 0, this.G, HEAD * 4, 0, 0, 1); /* the clip already nods the head: aim from there */ const nod = clamp(-Math.atan2(tv[1], Math.hypot(tv[0], tv[2])), -0.6, 0.6); tp = clamp(clamp(-Math.atan2(hy, Math.hypot(hx, hz)), -0.5, 0.62) - nod * 0.9, -0.75, 0.62) * k; }
     this.yaw = damp(this.yaw, ty, 7, dt); this.pitch = damp(this.pitch, tp, 7, dt); if (Math.abs(this.yaw) + Math.abs(this.pitch) < 0.01) return;
     const parts: [number, number][] = [[CHEST, 0.18], [NECK, 0.38], [HEAD, 0.44]];
     for (const [b, w] of parts) { qaxis(tq, 0, 0, 1, 0, this.yaw * w); qaxis(tq, 4, Math.cos(this.yaw * 0.8), 0, -Math.sin(this.yaw * 0.8), this.pitch * w); qmul(tq, 8, tq, 0, tq, 4); this.preRotate(b, tq, 8); }
