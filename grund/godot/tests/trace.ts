@@ -1,0 +1,5 @@
+// the same as trace.gd in the browser engine, to compare: node --experimental-strip-types godot/tests/trace.ts <seed> <steps> <every>
+import { readFileSync } from 'node:fs'; import { parseDb } from '../../src/core/db.ts'; import { Match } from '../../src/sim/match.ts'; import { baseCfg, teamOf } from '../../src/sim/setup.ts';
+const [seed, n, every] = process.argv.slice(2).map(Number), db = parseDb(JSON.parse(readFileSync(new URL('../data/db.json', import.meta.url), 'utf8'))), lg = db.clubsOf.get('GB1')!; const m = new Match(baseCfg(teamOf(db, lg[0]), teamOf(db, lg[7]), seed, 300)); const f = (x: number) => x.toFixed(5), t0 = performance.now();
+for (let i = 0; i < n; i++) { m.step(); if ((i + 1) % every === 0) console.log(`${i + 1} ball ${f(m.ball.p.x)} ${f(m.ball.p.y)} ${f(m.ball.p.z)} | ${[0, 5, 9, 14, 20].map((k) => `${f(m.ps[k].x)},${f(m.ps[k].z)}`).join(' ')} | ${m.phase} ${m.owner?.i ?? -1} [${m.score.join(', ')}]`); }
+console.log('us per step', Math.round(((performance.now() - t0) * 1000) / n));

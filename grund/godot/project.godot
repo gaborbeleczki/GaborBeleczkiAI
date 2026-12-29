@@ -1,0 +1,13 @@
+config_version=5
+
+[application]
+
+config/name="GRUND"
+config/description="Football with real ball physics: 144 clubs of the 2025/26 season"
+run/main_scene="res://game/main.tscn"
+config/features=PackedStringArray("4.4", "Forward Plus")
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
