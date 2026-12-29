@@ -50,7 +50,7 @@ The manager career and the world tour are only in the browser version for now.
 | `data/` | Clubs, players and all texts (`node --experimental-strip-types godot/tools/bake_text.mjs`) |
 | `tests/` | Scripts that play and measure matches |
 
-Sources and licences of the motion recordings, body model, fonts and statistics are in `grund/CREDITS.md`. Club crests and sponsors are invented. Real club and player names need licences before any public or commercial release.
+Sources and licences of the motion recordings, body model, fonts and statistics are in `CREDITS.md` (one folder up in the repository). Club crests and sponsors are invented. Real club and player names need licences before any public or commercial release.
 
 ## Magyarul
 

@@ -27,6 +27,15 @@ static func pack(path: String) -> Dictionary:
 	var n: int = raw.decode_u32(0)
 	return { "head": JSON.parse_string(raw.slice(4, 4 + n).get_string_from_utf8()), "base": 4 + n, "buf": raw }
 
+## raw numbers as vectors, in a way every Godot since 4.4 knows
+static func vec3s(b: PackedByteArray) -> PackedVector3Array:
+	var head := PackedByteArray()
+	head.resize(8)
+	head.encode_u32(0, TYPE_PACKED_VECTOR3_ARRAY)
+	@warning_ignore("integer_division")
+	head.encode_u32(4, b.size() / 12)
+	return bytes_to_var(head + b)
+
 static func mirror_q(q: Quaternion) -> Quaternion:
 	return Quaternion(q.x, -q.y, -q.z, q.w)
 
@@ -48,7 +57,7 @@ func _init(path: String) -> void:
 		for i in c.n * NB:
 			c.q[i] = Quaternion(buf.decode_s16(o), buf.decode_s16(o + 2), buf.decode_s16(o + 4), buf.decode_s16(o + 6)).normalized()
 			o += 8
-		c.r = buf.slice(int(p.base) + int(h.r), int(p.base) + int(h.r) + c.n * 12).to_vector3_array()
+		c.r = vec3s(buf.slice(int(p.base) + int(h.r), int(p.base) + int(h.r) + c.n * 12))
 		all[k] = c
 		var m := Clip.new()
 		m.name = k + "~"

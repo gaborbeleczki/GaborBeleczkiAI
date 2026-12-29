@@ -96,12 +96,13 @@ func _skin_geo(lib: HumanLib, w: Dictionary, J: PackedVector3Array, d: int, kit:
 		elif leg > 1.02:
 			s = 0.010 * smoothstep(neck - 0.04, neck - 0.12, p.y)
 		elif covered:
-			s = 0.007 * smoothstep(0.37, 0.5, leg) + 0.009 * smoothstep(-0.055, -0.10, leg)
+			s = 0.007 * smoothstep(0.37, 0.5, leg) + 0.009 * smoothstep(-0.055, -0.10, leg) + 0.022 * smoothstep(-0.085, -0.115, leg)
 		if skin.get_shader_parameter("sleeve_on"):
 			s -= 0.0045 * smoothstep(0.4, 0.6, arm)
 		g.pos[i] = p - g.nor[i] * s
-	if kit: # under the shirt there is no need for skin: up to just inside the cuffs and below the collar
-		g.cut(func(x: float, y: float) -> bool: return (y > low - 0.24 and x > ax - 0.066 and ((x - ax) * ux + (y - ay) * uy) / uu < 0.65) or (x < ax - 0.046 and y > low - 0.24 and y < low))
+	if kit: # under the shirt there is no need for skin: up to just inside the cuffs and below the collar; nor inside the socks
+		var sock: float = knee - 0.115 * (hip - knee)
+		g.cut(func(x: float, y: float) -> bool: return y < sock or (y > low - 0.24 and x > ax - 0.066 and ((x - ax) * ux + (y - ay) * uy) / uu < 0.65) or (x < ax - 0.046 and y > low - 0.24 and y < low))
 	else:
 		g.cut(func(x: float, y: float) -> bool: return y < 0.88 and x < 0.4)
 	var blue: bool = look.skin >= 0.0 and look.skin < 0.3 and look.hairColor != "black" and int(look.seed) % 3 != 0

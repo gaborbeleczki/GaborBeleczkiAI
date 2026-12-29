@@ -88,8 +88,8 @@ func _init(path: String, clips: Clips, rig_: Rig) -> void:
 		k.q.resize(k.n * NB)
 		for i in k.n * NB:
 			k.q[i] = Quaternion(raw[i * 4], raw[i * 4 + 1], raw[i * 4 + 2], raw[i * 4 + 3]).normalized()
-		k.r = buf.slice(base + int(h.r), base + int(h.r) + k.n * 12).to_vector3_array()
-		k.t = buf.slice(base + int(h.t), base + int(h.t) + k.n * 12).to_vector3_array()
+		k.r = Clips.vec3s(buf.slice(base + int(h.r), base + int(h.r) + k.n * 12))
+		k.t = Clips.vec3s(buf.slice(base + int(h.t), base + int(h.t) + k.n * 12))
 		k.c = buf.slice(base + int(h.c), base + int(h.c) + k.n)
 		takes.append(k)
 	for x in [["walk", 1], ["jog", 1], ["run", 1], ["sprint", 1], ["back", 2], ["sideL", 2], ["shuffL", 1]]:

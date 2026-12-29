@@ -448,14 +448,20 @@ func _tactics(back: Callable) -> void:
 	var xi: Array = m.teams[T].filter(func(p) -> bool: return not p.off)
 	xi.sort_custom(func(a, b) -> bool: return a.slot < b.slot)
 	var bench: Array = m.cfg.teams[T].bench.filter(func(b) -> bool: return not m.subQ.any(func(x) -> bool: return x.inn.id == b.id))
+	# the list opens at the most tired man and at a fresh outfield player
+	var weary: int = 0
+	for i in xi.size():
+		if not xi[i].gk and (xi[weary].gk or xi[i].st < xi[weary].st):
+			weary = i
+	var fresh: int = maxi(0, bench.find_custom(func(b) -> bool: return b.pos != "GK"))
 	var used: int = int(m.subsUsed[T]) + m.subQ.filter(func(x) -> bool: return x.team == T).size()
 	var right: Array = [Ui.label("%s: %d/%d" % [Txt.t("subs"), used, int(m.cfg.subs)], 26, "archivo-700", Ui.GOLD)]
 	for x in m.subQ:
 		if x.team == T:
 			right.append(Ui.label("▲ %s   ▼ %s" % [x.inn.short, x.out.def.short], 23))
 	if used < m.cfg.subs and bench.size():
-		var out := Ui.Pick.new(Txt.L("Lejön", "Coming off"), xi.map(func(p) -> String: return "%s %s · %d%%" % [Txt.t(m.slots[T][int(p.slot)].pos), p.def.short, roundi(p.st * 100.0)]), 0, 440)
-		var inn := Ui.Pick.new(Txt.L("Pályára lép", "Coming on"), bench.map(func(b) -> String: return "%s %s · %d" % [Txt.t(b.pos), b.short, int(b.ovr)]), 0, 440)
+		var out := Ui.Pick.new(Txt.L("Lejön", "Coming off"), xi.map(func(p) -> String: return "%s %s · %d%%" % [Txt.t(m.slots[T][int(p.slot)].pos), p.def.short, roundi(p.st * 100.0)]), weary, 440)
+		var inn := Ui.Pick.new(Txt.L("Pályára lép", "Coming on"), bench.map(func(b) -> String: return "%s %s · %d" % [Txt.t(b.pos), b.short, int(b.ovr)]), fresh, 440)
 		right.append_array([out, inn, Ui.button(Txt.t("sub"), func() -> void:
 			var p = xi[out.i]
 			var b = bench[inn.i]

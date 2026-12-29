@@ -125,6 +125,11 @@ func _show() -> void:
 	low.offset_right = -56
 	low.offset_bottom = -40
 	_root.add_child(low)
+	# left and right change a setting, so down and up walk along the row
+	var chain: Array = row1.get_children() + [go]
+	for i in chain.size() - 1:
+		chain[i].focus_neighbor_bottom = chain[i].get_path_to(chain[i + 1])
+		chain[i + 1].focus_neighbor_top = chain[i + 1].get_path_to(chain[i])
 	go.grab_focus.call_deferred()
 	_dirty = 0.01
 
