@@ -17,12 +17,13 @@ var _ban: Dictionary = {}
 var _ban_t: float = -1.0
 var _rep: PanelContainer
 var _was: String = ""
-var _names: Array = []
+var _cols: Array ## club colours that can be seen on a dark panel
 
 func _init(m_: SimMatch, v_: MatchView, clubs_: Array) -> void:
 	m = m_
 	v = v_
 	clubs = clubs_
+	_cols = Ui.bars(v.kits)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = Ui.theme()
@@ -128,7 +129,7 @@ func _board() -> void:
 	draw_style_box(Ui.box(Color(Ui.DARK, 0.92), 0, 4), Rect2(x, y, 402, 58))
 	for i in 2:
 		var bx: float = x if i == 0 else x + 188.0
-		draw_rect(Rect2(bx + (0.0 if i == 0 else 98.0), y, 10, 58), Color(v.kits[i].c1))
+		draw_rect(Rect2(bx + (0.0 if i == 0 else 98.0), y, 10, 58), _cols[i])
 		_text(m.cfg.teams[i].code, bx + (16.0 if i == 0 else 0.0), y + 42, 38, "saira-800", Ui.INK, 92, HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(x + 108, y, 80, 58), Ui.GOLD.lerp(Color.WHITE, score_t))
 	_text("%d–%d" % [m.score[0], m.score[1]], x + 108, y + 43, 40, "saira-800", Color("191c1e"), 80, HORIZONTAL_ALIGNMENT_CENTER)
@@ -197,10 +198,10 @@ func _radar() -> void:
 	for p: SimP in m.ps:
 		if p.off:
 			continue
-		var k: Dictionary = v.kits[2 + p.team if p.gk else p.team]
+		var k: Color = Color(v.kits[2 + p.team].c1) if p.gk else _cols[int(p.team)]
 		var q: Vector2 = at.call(p.x, p.z)
 		var me: bool = p == m.ctrl and live
 		draw_circle(q, 8.5 if me else 6.5, Ui.GOLD if me else (Color(1, 1, 1, 0.9) if p.team == 0 else Color(0, 0, 0, 0.85)))
-		draw_circle(q, 5.5 if me else 5.0, Color(k.c1))
+		draw_circle(q, 5.5 if me else 5.0, k)
 	draw_circle(at.call(m.ball.px, m.ball.pz), 4.5, Color.BLACK)
 	draw_circle(at.call(m.ball.px, m.ball.pz), 3.5, Color.WHITE)

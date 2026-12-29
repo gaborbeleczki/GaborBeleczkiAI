@@ -289,7 +289,7 @@ func _officials(dt: float) -> void:
 			if e.goto and e.dur > 0.0:
 				_go(e, e.goto.x + 1.4, e.goto.z + 0.6, 6.0, atan2(e.goto.x - e.x, e.goto.z - e.z), dt)
 			else:
-				_go(e, clampf(b.px * 0.86, -m.L2 + 14.0, m.L2 - 14.0), clampf(b.pz * 0.62 - 9.0 * (1.0 if b.px > 0.0 else -1.0), -m.W2 + 8.0, m.W2 - 8.0), 7.2, face, dt)
+				_referee(e, b, face, dt)
 		elif i < 3: # the assistants stay level with the last defender
 			var s: int = 1 if i == 1 else -1
 			var team: int = 1 if m.dir[0] == s else 0
@@ -307,6 +307,27 @@ func _officials(dt: float) -> void:
 			e.t = 0.0
 		e.clip = "" if wait else e.gest
 		e.upper = e.up
+
+## the referee follows play from the side, but out of the way of the ball and the players
+func _referee(e: Extra, b: SimBall, face: float, dt: float) -> void:
+	var to := Vector2(clampf(b.px * 0.86, -m.L2 + 14.0, m.L2 - 14.0), clampf(b.pz * 0.62 - 9.0 * (1.0 if b.px > 0.0 else -1.0), -m.W2 + 8.0, m.W2 - 8.0))
+	var me := Vector2(e.x, e.z)
+	var soon := Vector2(b.px + b.vx * 0.5, b.pz + b.vz * 0.5) # where the ball will be in half a second
+	var off: Vector2 = me - soon
+	if off.length() < 8.0:
+		var side: Vector2 = off.normalized() if off.length() > 0.5 else Vector2(0, -signf(b.pz) if b.pz != 0.0 else 1.0)
+		to = soon + side * 10.0
+		if absf(to.y) > m.W2 - 3.0: # no room on this side: along the line instead
+			to = soon + Vector2(-signf(b.px) if b.px != 0.0 else 1.0, 0) * 10.0
+	for p: SimP in m.ps:
+		var d: Vector2 = me - Vector2(p.x + p.vx * 0.3, p.z + p.vz * 0.3)
+		var l: float = d.length()
+		if l < 2.6 and l > 0.01 and not p.off:
+			to += d / l * (2.6 - l) * 4.0
+			if l < 1.0: # nobody walks through anybody
+				e.x += d.x / l * (1.0 - l) * minf(1.0, dt * 12.0)
+				e.z += d.y / l * (1.0 - l) * minf(1.0, dt * 12.0)
+	_go(e, to.x, to.y, 7.2, face, dt)
 
 ## gestures from the officials (0-2) and the benches (3, 4)
 func gesture(who: int, clip: String, dur: float, upper: bool = true, to: SimP = null) -> void:
