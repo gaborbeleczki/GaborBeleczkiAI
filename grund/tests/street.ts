@@ -1,6 +1,7 @@
 // headless balance of the small-sided street games: node --experimental-strip-types tests/street.ts [games] [ovrA] [ovrB]
 import { ATTRS, type Attrs, type Pos } from '../src/sim/types.ts'; import { clamp, Rng } from '../src/core/math.ts'; import { defaultTactics } from '../src/sim/types.ts'; import { Match } from '../src/sim/match.ts';
 import { tune } from '../src/sim/ai.ts'; if (process.env.CAGE) tune.cage = +process.env.CAGE;
+if (process.env.T) Object.assign(tune, JSON.parse(process.env.T));
 const GK = +(process.env.GK ?? 0), N = +(process.argv[2] ?? 20), oa = +(process.argv[3] ?? 60), ob = +(process.argv[4] ?? oa), only = process.argv[5] ? [+process.argv[5]] : [1, 2, 3, 4, 5];
 const pl = (id: number, ovr: number, pos: Pos, r: Rng): any => { const a = {} as Attrs, gk = pos === 'GK'; for (const k of ATTRS) { const g = k === 'ref' || k === 'han' || k === 'pos'; a[k] = Math.round(clamp((g !== gk ? (g ? 15 : ovr - 12) : gk && k !== 'pos' ? ovr - GK : ovr) + r.gauss() * 6, 12, 95)); } if (pos === 'ST') { a.fin += 5; a.tac -= 8; } if (pos === 'CB') { a.tac += 6; a.fin -= 9; } return { id, name: 'p' + id, short: 'p' + id, num: id, pos, foot: 'R', height: 1.8, ovr, a, look: {} }; };
 for (const n of only) {

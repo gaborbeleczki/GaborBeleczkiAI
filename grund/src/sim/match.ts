@@ -264,7 +264,7 @@ export class Match {
     if (d < 0.8 && o) {
       const od = dist2(o.x, o.z, b.p.x, b.p.z), behind = clamp(Math.sin(o.h) * a.dx + Math.cos(o.h) * a.dz, 0, 1), sk = this.skill[p.team], hum = p === this.ctrl ? 0.1 : 0; const pr = clamp(tune.poke + 0.95 * (p.a('tac') * sk - o.a('dri') * this.skill[o.team]) + (od - 0.45) * 0.55 - behind * 0.3 + (p.a('str') - o.a('str')) * 0.2 + hum - (o.act?.k === 'skill' ? 0.35 : 0), 0.05, 0.92);
       if (this.rng.chance(pr)) { p.s.tackles++; this.stat[p.team].tackles++; this.ev('tackle', p.team, { p, p2: o }); if (this.rng.chance(tune.tw)) { b.v.x = p.vx * 0.5 + a.dx * 1.8; b.v.z = p.vz * 0.5 + a.dz * 1.8; this.last && (this.last.counted = true); this.last && this.last.off.clear(); this.owner = null; o.cool = 0.45; o.stun = 0.22; p.cool = 0; this.take(p); } else { const s = (this.rng.next() - 0.5) * 2; b.v.x = a.dx * 5 + a.dz * s * 4; b.v.z = a.dz * 5 - a.dx * s * 4; this.owner = null; o.cool = 0.3; p.cool = 0.3; this.lastTouch = p; if (this.last) { this.last.counted = true; this.last.off.clear(); } } this.roll(); this.predT = 0; this.ev('kick', p.team, { v: 6 }); return; }
-      if (dist2(p.x, p.z, o.x, o.z) < 1.35 && this.rng.chance((0.09 + behind * 0.24 + p.a('agg') * 0.07) * tune.foul * (p.team === this.cfg.human ? 0.7 : 1))) { this.foul(p, o, 0.16 + behind * 0.18); return; } p.stun = 0.34; o.s.dribbles++; return;
+      if (dist2(p.x, p.z, o.x, o.z) < 1.35 && this.rng.chance((0.09 + behind * 0.24 + p.a('agg') * 0.07) * tune.foul * (p.team === this.cfg.human ? 0.7 : 1) * (this.inBox(o.x, o.z, p.team) ? 0.6 : 1))) { this.foul(p, o, 0.16 + behind * 0.18); return; } p.stun = 0.34; o.s.dribbles++; return;
     }
     if (d < 0.75 && !o) { b.v.x = a.dx * 4 + p.vx * 0.4; b.v.z = a.dz * 4 + p.vz * 0.4; this.lastTouch = p; this.predT = 0; p.cool = 0.1; return; } p.stun = 0.2;
   }
@@ -275,7 +275,7 @@ export class Match {
   }
   foul(p: P, o: P, card: number) {
     o.act = this.mk(o, 'fall', 0, 1.25, 0, 0); p.stun = 0.5; if (!this.cfg.fouls || this.phase !== 'play') { this.owner = null; return; } p.s.fouls++; this.stat[p.team].fouls++; this.ev('foul', p.team, { p, p2: o }); this.ev('whistle', p.team, { v: 1 }); const clear = this.adv(o.team, o.x) > this.L2 - 30 && this.teams[p.team].filter((q) => !q.off && !q.gk && this.adv(o.team, q.x) > this.adv(o.team, o.x)).length === 0;
-    if (this.rng.chance(card * 0.8 + (clear ? 0.3 : 0)) || p.s.fouls > 3) { p.yellow++; const red = p.yellow > 1 || (clear && this.rng.chance(0.4)); this.stat[p.team][red ? 'red' : 'yellow']++; this.ev(red ? 'red' : 'yellow', p.team, { p }); if (red) { p.off = true; if (this.ctrl === p) this.ctrl = null; if (p.gk) { const s = this.teams[p.team].find((q) => !q.off && !q.gk); if (s) s.gk = true; } } }
+    if (this.rng.chance((card * 0.8 + (clear ? 0.3 : 0)) * (p.yellow ? 0.55 : 1)) || (p.s.fouls > 3 && !p.yellow)) { p.yellow++; const red = p.yellow > 1 || (clear && this.rng.chance(0.2)); this.stat[p.team][red ? 'red' : 'yellow']++; this.ev(red ? 'red' : 'yellow', p.team, { p }); if (red) { p.off = true; if (this.ctrl === p) this.ctrl = null; if (p.gk) { const s = this.teams[p.team].find((q) => !q.off && !q.gk); if (s) s.gk = true; } } }
     const pen = this.inBox(o.x, o.z, p.team); this.stop(pen ? 'penalty' : 'freekick', o.team, o.x, o.z, 1.7);
   }
 
