@@ -114,6 +114,7 @@ export class Match {
       else if (a.k === 'fall' || a.k === 'getup') { /* someone tripped at speed rolls on, someone knocked over drops on the spot */ const f = a.clip === 'tumble' ? Math.max(0, 1 - (3.6 * dt) / Math.max(sp, 0.1)) : 0.9; ux = p.vx * f; uz = p.vz * f; }
       else if (a.k === 'celebrate') { const v = a.v * (a.clip === 'kneeslide' ? 1 - smooth(1.5, 2.6, a.t) : 1); ux = a.dx * v; uz = a.dz * v; }
       else if (a.k === 'header') { ux = p.vx; uz = p.vz; }
+      else if (a.k === 'poke' && a.v > 0) { /* throws himself into the line of a shot */ const f = a.t < a.hit ? 0.3 : 0.1, v = a.t < a.hit ? a.v : 0; ux = p.vx = lerp(p.vx, a.dx * v, f); uz = p.vz = lerp(p.vz, a.dz * v, f); }
       else if (a.t < a.hit) { const v = Math.min(sp, 4.6); ux = sp > 0.2 ? (p.vx / sp) * v : 0; uz = sp > 0.2 ? (p.vz / sp) * v : 0; if (!has && this.phase === 'play') { const T = Math.max(0.05, a.hit - a.t); ux = clamp((this.ball.p.x + this.ball.v.x * T - a.dx * 0.42 - p.x) / T, -5, 5); uz = clamp((this.ball.p.z + this.ball.v.z * T - a.dz * 0.42 - p.z) / T, -5, 5); } }
       else { ux = p.vx * 0.85; uz = p.vz * 0.85; }
     } else {
@@ -217,7 +218,7 @@ export class Match {
     const stray = !foe && p.limbs !== null && rs > 16 && this.last !== null && this.last.kind === 'shot';
     if ((foe || stray) && rs > 13 && b.p.y < 1.9) { // block or interception at full pace
       const hit = p.limbs ? this.limbHit(p, 0.95) : null; if (p.limbs && !hit && (stray || this.rng.chance(0.4))) { p.cool = 0.1; return; } /* just past the outstretched leg, or between the legs */ if (hit && (stray || rs > 17)) { this.deflect(p, hit, rs); return; }
-      const ok = clamp(0.25 + ctl * 0.75 - (rs - 13) * 0.05, 0.04, 0.8); if (!this.rng.chance(ok)) { const k = 0.18 + this.rng.next() * 0.25, an = (this.rng.next() - 0.5) * 2.4; const c = Math.cos(an), s = Math.sin(an), vx = -b.v.x * k, vz = -b.v.z * k; b.v.x = vx * c - vz * s; b.v.z = vx * s + vz * c; b.v.y = Math.abs(b.v.y) * 0.3 + this.rng.next() * 3; p.cool = 0.22; this.lastTouch = p; this.owner = null; if (this.last?.kind === 'shot') this.ev('block', p.team, { p, v: rs }); if (this.last) { this.last.counted = true; this.last.off.clear(); } this.predT = 0; this.ev('kick', p.team, { v: rs * 0.5 }); return; } }
+      const lunge = p.act !== null && p.act.k === 'poke' && p.act.v > 0, ok = lunge || (this.last !== null && this.last.kind === 'shot' && rs > 17) ? 0.06 : clamp(0.25 + ctl * 0.75 - (rs - 13) * 0.05, 0.04, 0.8); if (!this.rng.chance(ok)) { const on = this.rng.chance(0.45), /* glances on past him, or comes back off him */ k = on ? -0.35 - this.rng.next() * 0.3 : 0.18 + this.rng.next() * 0.25, an = on ? (this.rng.chance(0.5) ? 1 : -1) * (0.35 + this.rng.next() * 0.75) : (this.rng.next() - 0.5) * 2.4; const c = Math.cos(an), s = Math.sin(an), vx = -b.v.x * k, vz = -b.v.z * k; b.v.x = vx * c - vz * s; b.v.z = vx * s + vz * c; b.v.y = Math.abs(b.v.y) * 0.3 + this.rng.next() * 3; p.cool = 0.22; this.lastTouch = p; this.owner = null; if (this.last?.kind === 'shot') this.ev('block', p.team, { p, v: rs }); if (this.last) { this.last.counted = true; this.last.off.clear(); } this.predT = 0; this.ev('kick', p.team, { v: rs * 0.5 }); return; } }
     const st = p.stick; this.take(p); if (this.phase !== 'play' && !this.shoot) return; const hard = clamp((rs - 5) / 20, 0, 1.2) + (b.p.y > 0.7 ? 0.25 : 0) + pr * 0.3; const e = Math.max(0, hard * (1.28 - ctl) * (0.6 + 0.6 * Math.abs(this.rng.gauss()))), [ux, uz] = st ? [st.x * st.v * p.vmax * 0.92, st.z * st.v * p.vmax * 0.92] : this.want(p), us = Math.sqrt(ux * ux + uz * uz);
     if (b.p.y > 0.75 && b.p.y < 1.6) { p.act ??= this.mk(p, b.p.y > 1.02 ? 'chest' : 'thigh', 0.02, 0.34, 0, 0); if (p.act.k === 'chest' || p.act.k === 'thigh') p.act.done = true; }
     let cx = us > 0.6 ? ux / us : Math.sin(p.h), cz = us > 0.6 ? uz / us : Math.cos(p.h); if (!st && (!p.manual || us < 0.6)) { // take it away from the nearest opponent
@@ -229,9 +230,9 @@ export class Match {
   private contacts(_dt: number) {
     const b = this.ball; if (this.held) return; if (this.owner) this.dribble(this.owner); let bp: P | null = null, bd = 9;
     for (const p of this.ps) {
-      if (p.off || p === this.owner || p.cool > 0 || p.stun > 0) continue; const y = b.p.y; if (y > 2.6) continue; if (p.act && (p.act.k === 'fall' || p.act.k === 'getup' || p.act.k === 'celebrate' || (p.act.spec && !p.act.done) || p.act.k === 'header' || p.act.k === 'poke' || p.act.k === 'slide')) continue;
-      const hx = p.x + Math.sin(p.h) * 0.22, hz = p.z + Math.cos(p.h) * 0.22, d = dist2(hx, hz, b.p.x, b.p.z); if (p.gk) { if (keeperContact(this, p, d)) return; if (this.inBox(p.x, p.z, p.team)) continue; }
-      let r = y < 0.75 ? 0.66 : y < 1.5 ? 0.42 : y < p.def.height + 0.1 ? 0.3 : 0; if (this.owner) r = y < 0.6 ? 0.42 * tune.nick : 0; // a ball at someone's feet has to be tackled away
+      if (p.off || p === this.owner || p.cool > 0 || p.stun > 0) continue; const y = b.p.y; if (y > 2.6) continue; if (p.act && (p.act.k === 'fall' || p.act.k === 'getup' || p.act.k === 'celebrate' || (p.act.spec && !p.act.done) || p.act.k === 'header' || (p.act.k === 'poke' && p.act.v === 0) || p.act.k === 'slide')) continue; const lunge = p.act && p.act.k === 'poke' ? p.act : null;
+      const hx = p.x + (lunge ? lunge.dx * 0.4 : Math.sin(p.h) * 0.22), hz = p.z + (lunge ? lunge.dz * 0.4 : Math.cos(p.h) * 0.22), d = dist2(hx, hz, b.p.x, b.p.z); if (p.gk) { if (keeperContact(this, p, d)) return; if (this.inBox(p.x, p.z, p.team)) continue; }
+      let r = lunge ? (y < 0.95 ? 0.86 : y < 1.95 ? 0.5 : 0) : y < 0.75 ? 0.66 : y < 1.5 ? 0.42 : y < p.def.height + 0.1 ? 0.3 : 0; if (this.owner) r = y < 0.6 ? 0.42 * tune.nick : 0; // a ball at someone's feet has to be tackled away
       if (this.owner && this.owner.team === p.team) continue; if (this.owner && dist2(this.owner.x, this.owner.z, b.p.x, b.p.z) < tune.shield) continue; if (this.last && this.last.team === p.team && this.last.off.has(p) && this.cfg.offside && d < r + 1.2 && this.best[p.team] !== p) continue;
       if (d < r && d < bd) { bd = d; bp = p; }
     }
@@ -244,13 +245,21 @@ export class Match {
     if (p.act && p.act.t < p.act.hit) return; const b = this.ball, dx = spec.x - b.p.x, dz = spec.z - b.p.z, d = Math.sqrt(dx * dx + dz * dz) || 1, turn = Math.abs(angDiff(p.h, Math.atan2(dx, dz))); const hi = b.p.y > 1.45 && spec.first;
     const k: ActKind = spec.kind === 'throw' ? 'throwin' : hi ? 'header' : spec.kind === 'shot' ? (b.p.y > 0.45 ? 'volley' : spec.power > 0.55 ? 'shot' : 'drive') : spec.kind === 'lob' || spec.kind === 'cross' || spec.kind === 'clear' ? 'cross' : 'pass'; let hit = k === 'pass' ? 0.12 : k === 'throwin' ? 0.52 : k === 'header' ? 0.2 : k === 'cross' ? 0.2 : 0.22; if (!spec.first) hit += turn * 0.05; else hit = Math.min(hit, 0.2);
     // choose the foot: the strong one unless the ball or the angle forces the other
-    const side = angDiff(p.h, Math.atan2(b.p.x - p.x, b.p.z - p.z)), pref = p.def.foot === 'L' ? 'L' : 'R'; const foot: 'L' | 'R' = p.def.foot === 'B' ? (side > 0 ? 'L' : 'R') : Math.abs(side) > 0.75 && p.press < 1.6 ? (side > 0 ? 'L' : 'R') : pref; p.act = this.mk(p, k, hit, k === 'pass' ? 0.5 : k === 'throwin' ? 1 : 0.72, dx / d, dz / d, { spec, foot });
+    const side = angDiff(p.h, Math.atan2(b.p.x - p.x, b.p.z - p.z)), pref = p.def.foot === 'L' ? 'L' : 'R'; const foot: 'L' | 'R' = p.def.foot === 'B' ? (side > 0 ? 'L' : 'R') : Math.abs(side) > 0.75 && p.press < 1.6 ? (side > 0 ? 'L' : 'R') : pref; p.act = this.mk(p, k, hit, k === 'pass' ? 0.5 : k === 'throwin' ? 1 : 0.72, dx / d, dz / d, { spec, foot }); if (this.phase === 'play' && (spec.kind === 'shot' || spec.kind === 'cross')) this.blockers(p, spec, hit);
+  }
+  /** defenders close to the line of a shot or a cross throw a leg or their body in the way */
+  private blockers(p: P, s: KickSpec, hit: number) {
+    const b = this.ball, x0 = b.p.x + p.vx * hit, z0 = b.p.z + p.vz * hit, tx = s.x - x0, tz = s.z - z0, l = hyp(tx, tz) || 1, ux = tx / l, uz = tz / l, vb = s.kind === 'shot' ? 14 + 12 * s.power : 17;
+    for (const q of this.teams[1 - p.team]) {
+      if (q.off || q.gk || q.act || q.stun > 0 || q.manual) continue; const dx = q.x - x0, dz = q.z - z0, al = dx * ux + dz * uz; if (al < 0.7 || al > 6 || al > l) continue; const lx = dx - ux * al, lz = dz - uz * al, lat = hyp(lx, lz); const T = hit + al / vb, reach = 0.55 + Math.max(0, T - 0.16 + 0.05 * q.a('mrk')) * (3.4 + 1.6 * q.a('acc')); if (lat > reach + 0.35) continue;
+      const vsH = q.team !== this.cfg.human && this.cfg.human >= 0 ? [0.4, 0.6, 0.8, 1][this.cfg.difficulty] : 1; if (!this.rng.chance((0.3 + 0.5 * q.a('tac')) * tune.lunge * vsH)) continue; const m = lat > 0.08 ? lat : 1, ex = lat > 0.08 ? -lx / m : -uz, ez = lat > 0.08 ? -lz / m : ux; q.act = this.mk(q, 'poke', Math.max(0.1, T), Math.max(0.1, T) + 0.34, ex, ez, { v: Math.min(4.6, Math.max(0.2, (lat - 0.35) / T)), foot: Math.cos(q.h) * ex - Math.sin(q.h) * ez > 0 ? 'L' : 'R' });
+    }
   }
   private actions(dt: number) {
     for (const p of this.ps) {
       const a = p.act; if (!a || p.off) continue; a.t += dt;
       if (a.k === 'slide' && a.t > 0.08 && a.t < 0.6) this.slideHit(p, a);
-      if (!a.done && a.t >= a.hit) { a.done = true; if (a.spec) this.strike(p, a); else if (a.k === 'poke') this.poke(p, a); }
+      if (!a.done && a.t >= a.hit) { a.done = true; if (a.spec) this.strike(p, a); else if (a.k === 'poke' && a.v === 0) this.poke(p, a); }
       if (a.t >= a.dur) { p.act = null; if (a.k === 'fall') p.act = this.mk(p, 'getup', 0, 0.9, 0, 0, { clip: a.clip }); else if (a.k === 'dive') p.act = this.mk(p, 'gkup', 0, 0.55, 0, 0, { y: a.y, v: a.dx * Math.cos(p.h) - a.dz * Math.sin(p.h) }); else if (a.k === 'slide') p.stun = 0.12; }
     }
   }
@@ -280,7 +289,7 @@ export class Match {
     b.v.x = L.vx; b.v.y = L.vy; b.v.z = L.vz; b.w.x = L.wx; b.w.y = L.wy; b.w.z = L.wz; if (dead) { this.restart!.kicked = true; }
     this.last = { p, team: p.team, kind: s.kind === 'shot' ? 'shot' : s.kind, to: s.to, t: this.time, x: from.x, z: from.z, xg, off, counted: false, prev }; this.lastTouch = p; this.owner = null; p.cool = 0.4; p.s.touches++;
     // a defender within arm's length only blocks what is struck straight at him
-    const kv = hyp(b.v.x, b.v.z) || 1; for (const q of this.teams[1 - p.team]) { if (q.off || q.gk) continue; const qx = q.x - b.p.x, qz = q.z - b.p.z, qd = hyp(qx, qz); if (qd > 1.9) continue; const c = (qx * b.v.x + qz * b.v.z) / (qd * kv || 1); if (c < 0.86 || !this.rng.chance((c - 0.86) * 5 * (s.kind === 'shot' ? 1.2 * tune.block : 0.5 * tune.cut) + (s.kind === 'shot' ? 0.05 * tune.block : 0.05 * tune.cut))) q.cool = Math.max(q.cool, 0.16 + 1.2 / kv); } if (!dead) for (const q of this.teams[1 - p.team]) if (!q.gk) q.think = Math.max(q.think, tune.react * this.open * this.slow[q.team] * (1.45 - q.a('pos')) * (0.7 + this.rng.next() * 0.6)); this.predT = 0; this.predict(); this.assess();
+    const kv = hyp(b.v.x, b.v.z) || 1; for (const q of this.teams[1 - p.team]) { if (q.off || q.gk || (q.act && q.act.k === 'poke' && q.act.v > 0)) continue; const qx = q.x - b.p.x, qz = q.z - b.p.z, qd = hyp(qx, qz); if (qd > 1.9) continue; const c = (qx * b.v.x + qz * b.v.z) / (qd * kv || 1); if (c < 0.86 || !this.rng.chance((c - 0.86) * 5 * (s.kind === 'shot' ? 1.2 * tune.block : 0.5 * tune.cut) + (s.kind === 'shot' ? 0.05 * tune.block : 0.05 * tune.cut))) q.cool = Math.max(q.cool, 0.16 + 1.2 / kv); } if (!dead) for (const q of this.teams[1 - p.team]) if (!q.gk) q.think = Math.max(q.think, tune.react * this.open * this.slow[q.team] * (1.45 - q.a('pos')) * (0.7 + this.rng.next() * 0.6)); this.predT = 0; this.predict(); this.assess();
     if (dead && !this.shoot) { this.phase = 'play'; this.restart = null; for (const q of this.ps) q.think = 0; }
     if (s.kind === 'shot' && this.onTarget()) { this.last.shotOn = true; p.s.onT++; this.stat[p.team].onT++; }
   }

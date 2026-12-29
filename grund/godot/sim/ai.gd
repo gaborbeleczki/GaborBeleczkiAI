@@ -3,7 +3,7 @@ class_name SimAi
 extends RefCounted
 
 ## match balance, tuned against real per-match averages with tests/calib.ts
-static var tune = { "cage": 0.2, "shotc": -0.07, "shot": 0.032, "err": 1.2, "def": 1, "zone": 0, "tack": 4, "poke": 0.5, "mark": 0.88, "block": 2.5, "fat": 3.2, "foul": 1.8, "slide": 1.6, "fwd": 1, "pass": 1, "runs": 2, "gk": -0.12, "cut": 0.4, "near": 0.6, "lost": 0.75, "nick": 0.6, "shield": 0.9, "carry": 1.12, "gap": -0.8, "thr": 0.85, "cr": 1.4, "v2": 0.35, "dive": 0.62, "aim": 1.65, "line": 0, "deep": 0, "pv": 0, "react": 0.7, "wf": 1, "ws": 1, "wt": 1, "fp": 0.9, "al": -34, "as": 0.42, "aw": 0.8, "so": 0.75, "s2": 0.4, "sr": 10, "de": 0.7, "pe": 0.4, "sv": 0.15, "dl": 0, "ke": 0.4, "pb": 0.002, "rc": 0.25, "hu": 0, "tw": 0.82, "ft": 3.6, "lag": 0.8, "sh": 0.006 }
+static var tune = { "cage": 0.2, "shotc": -0.07, "shot": 0.032, "err": 1.2, "def": 1, "zone": 0, "tack": 4, "poke": 0.5, "mark": 0.88, "block": 2.5, "fat": 3.2, "foul": 1.8, "slide": 1.6, "fwd": 1, "pass": 1, "runs": 2, "gk": -0.24, "cut": 0.4, "near": 0.6, "lost": 0.75, "nick": 0.6, "shield": 0.9, "carry": 1.12, "gap": -0.8, "thr": 0.85, "cr": 1.4, "v2": 0.35, "dive": 0.62, "aim": 1.65, "line": 0, "deep": 0, "pv": 0, "react": 0.7, "wf": 1, "ws": 1, "wt": 1, "fp": 0.9, "al": -34, "as": 0.42, "aw": 0.8, "so": 0.75, "s2": 0.4, "sr": 10, "de": 0.7, "pe": 0.4, "sv": 0.15, "dl": 0, "lunge": 1.7, "wide": 0.12, "brave": 0.35, "ke": 0.4, "pb": 0.002, "rc": 0.25, "hu": 0, "tw": 0.82, "ft": 3.6, "lag": 0.8, "sh": 0.006 }
 
 static func scale(m: SimMatch) -> float:
 	return float(m.cfg.pitch.L) / 105
@@ -22,7 +22,8 @@ static func clearRun(m: SimMatch, t: float, x: float) -> float:
 	return (2.1 if m.adv(t, x) > ((m.offLine[int(1 - t)]) + 0.8) and (m.L2 - m.adv(t, x)) < (48 * scale(m)) else 1)
 
 ## chance of scoring with a shot from here, with bodies in the way
-static func xgAt(m: SimMatch, team: float, x: float, z: float, p = null) -> float:
+## chance of a goal from here; soft below 1: how it looks to a player who does not mind legs in the way
+static func xgAt(m: SimMatch, team: float, x: float, z: float, p = null, soft: float = 1) -> float:
 	var k: float = scale(m)
 	var dx: float = (maxf(0.3, m.L2 - m.adv(team, x))) / k
 	var d: float = JS.hyp(dx, z / k)
@@ -48,7 +49,7 @@ static func xgAt(m: SimMatch, team: float, x: float, z: float, p = null) -> floa
 				keeper = true
 			else:
 				block *= 0.45 + (0.4 * (off / half))
-	g *= block
+	g *= (block if soft == 1 else pow(block, soft))
 	if not keeper:
 		g = minf(0.92, (g * 2.4) + (0.12 * (exp((-d) / 14))))
 	if block == 1 and d < 20:
@@ -177,7 +178,7 @@ static func options(m: SimMatch, p: SimP, first: bool = false):
 	var lost = func(x: float, z: float): return (value(m, 1 - t, x, z) * tune.lost) + 0.004
 	var urge: float = (minf(0.02, maxf(0, p.hold - 1.2) * 0.008)) - ((0 if (first or p.press < 1.7) or held else (maxf(0, (0.75 - (tac.tempo * 0.35)) - p.hold)) * 0.05))
 	if ((not held) and near < (34 * k)) and (not p.gk):
-		var g: float = (xgAt(m, t, b.x, b.z, p) * (0.62 + (0.55 * p.a("fin")))) * ((0.85 if first else 1))
+		var g: float = ((xgAt(m, t, b.x, b.z, p, (1 if m.cfg.pitch.walls else tune.brave))) * (0.62 + (0.55 * p.a("fin")))) * ((0.85 if first else 1))
 		var u: float = (((g * 1.15) - 0.004) + ((tune.shotc if m.cfg.pitch.walls and m.cfg.keepers else (tune.shot if near < (28 * k) else 0)))) + (n.call() * 0.6)
 		if near < (26 * k) and near > (15 * k):
 			u += (0.02 * p.a("pow")) * p.a("fin")

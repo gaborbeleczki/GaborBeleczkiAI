@@ -49,7 +49,7 @@ void fragment() {
 	float sx = smoothstep(-0.08, 0.08, sin(p.x / bw * PI + 1.5708)), sz = smoothstep(-0.08, 0.08, sin(p.y / (size.y / 12.0) * PI));
 	float s = stripes > 2.5 ? smoothstep(-0.1, 0.1, sin(length(p) / bw * PI)) : (stripes > 1.5 ? abs(sx - sz) : (stripes > 0.5 ? sx : 0.5));
 	float dir = s * 2.0 - 1.0;
-	float lean = stripes < 0.5 ? 0.0 : dir * (V.x * 0.55 + V.z * 0.5) * (1.0 - V.y * 0.35);
+	float lean = stripes < 0.5 ? 0.0 : dir * (V.x * 0.55 + V.z * 0.5) * (1.0 - V.y * 0.35) * (stripes > 1.5 ? 0.6 : 1.0);
 	float blades = n4.g * 0.55 + n3.a * 0.2 + texture(noise, p * 11.0).a * 0.45;
 	float t = 0.46 + (n1.r - 0.5) * 0.34 + (n2.g - 0.5) * 0.30 + lean * 0.42 + dir * 0.09 + (blades - 0.6) * 0.55 * near;
 	vec3 col = mix(vec3(0.036, 0.098, 0.018), vec3(0.106, 0.215, 0.044), clamp(t, 0.0, 1.0));

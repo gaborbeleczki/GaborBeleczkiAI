@@ -2,6 +2,7 @@ extends SceneTree
 ## plays the real game with real key presses: --fixed-fps 60 -s tests/game.gd -- [half seconds] [key=value for Settings ...] [shots=prefix]
 var main: Node
 var held: Dictionary = {}
+var fast: int = -1 ## 1 while playing: frames nobody looks at are not drawn (needs --fixed-fps)
 func _init() -> void:
 	_run.call_deferred()
 func key(k: Key, on: bool) -> void:
@@ -19,11 +20,20 @@ func tap(k: Key) -> void:
 	await process_frame
 	key(k, false)
 	await process_frame
+## Godot draws anyway while the overlay changes, so that is hidden as well
+func draw(on: bool) -> void:
+	RenderingServer.render_loop_enabled = on
+	root.disable_3d = not on
+	if main.play and main.play.hud:
+		main.play.hud.visible = on
 func shot(name: String) -> void:
-	await process_frame
+	draw(true)
+	for i in 3:
+		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(name)
 	print("picture ", name.get_file())
+	draw(fast < 0)
 func _run() -> void:
 	var a := OS.get_cmdline_user_args()
 	var half := float(a[0]) if a.size() else 30.0
@@ -47,8 +57,6 @@ func _run() -> void:
 	var focus: Control = root.gui_get_focus_owner()
 	print("focus: ", focus.text if focus is Button else focus)
 	if pre != "":
-		for i in 30:
-			await process_frame
 		await shot(pre + "_menu.png")
 		main.menu._settings()
 		await process_frame
@@ -64,6 +72,8 @@ func _run() -> void:
 		await process_frame
 	print("match after ", Time.get_ticks_msec() - t0, " ms, half ", main.play.m.cfg.halfSec)
 	var p: Play = main.play
+	fast = 1
+	draw(false)
 	if pre != "":
 		for i in 100:
 			await process_frame
@@ -87,12 +97,14 @@ func _run() -> void:
 		if last != m.phase:
 			last = m.phase
 			seen[last] = seen.get(last, 0) + 1
-		if p.v.rep and not seen.has("replay"):
-			seen["replay"] = 1
-			if pre != "":
-				for i in 40:
-					await process_frame
-				await shot(pre + "_replay.png")
+		if p.v.rep:
+			seen["replay"] = seen.get("replay", 0) + 1
+			if pre != "" and seen["replay"] in [70, 200, 330]:
+				await shot(pre + "_replay%d.png" % seen["replay"])
+		if p.v.close_t > 0.0 and p.v.rep == null:
+			seen["close"] = seen.get("close", 0) + 1
+			if pre != "" and seen["close"] == 60:
+				await shot(pre + "_close.png")
 		if m.phase == "goal" and p._goal and p._goal.t > 0.6 and not seen.has("banner"):
 			seen["banner"] = 1
 			if pre != "":
@@ -131,6 +143,10 @@ func _run() -> void:
 				await shot(pre + "_pause.png")
 			await tap(KEY_ESCAPE)
 			print("resume works: ", not p.paused)
+		if n == int(opt.get("stop", "-1")):
+			await shot(pre + "_stop.png")
+			quit()
+			return
 		if n in pics:
 			await shot(pre + "_play%d.png" % n)
 		# a clumsy but busy human: run at the goal, pass, shoot, press
@@ -152,6 +168,8 @@ func _run() -> void:
 			key(KEY_J, not near and r.randf() < 0.35)
 			key(KEY_I, has and not near and r.randf() < 0.12)
 			key(KEY_L, has and r.randf() < 0.08)
+	fast = -1
+	draw(true)
 	print("frames ", n, " us per frame ", (Time.get_ticks_usec() - us) / maxi(1, n), " phases ", seen)
 	for i in 20:
 		await process_frame

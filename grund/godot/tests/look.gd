@@ -89,27 +89,5 @@ func _run() -> void:
 		root.get_texture().get_image().save_png(a[0] if n == 0 else a[0].replace(".png", "_%d.png" % n))
 		print("shot ", n, " ", m.phase, " owner ", m.owner.def.short if m.owner else "-", " frame ms ", Time.get_ticks_msec() - q2, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 		n += 1
-	if opt.has("vary"):
-		var e: Environment = v.day.env
-		var L0: DirectionalLight3D = v.day.suns[0]
-		var i0 := L0.light_energy
-		var f0 := e.fog_density
-		var sets: Array = [
-			func(): e.tonemap_mode = 3; e.tonemap_exposure *= 0.72; e.fog_density = f0 * 0.4,
-			func(): e.ambient_light_energy *= 0.6; L0.light_energy = i0 * 1.35,
-			func(): e.tonemap_mode = 4; e.tonemap_exposure = 1.0; e.adjustment_contrast = 1.2; e.adjustment_saturation = 1.3,
-			func(): e.tonemap_mode = 2; e.tonemap_exposure = 0.8; e.adjustment_contrast = 1.05; e.adjustment_saturation = 1.1]
-		for k in sets.size():
-			sets[k].call()
-			for c in 2:
-				v.close_t = 0.0
-				if c:
-					v.close_up(4, 5.0)
-				v.cut()
-				for i in 3:
-					v.render(1.0, 0.0001)
-					await process_frame
-				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_png(a[0].replace(".png", "_v%d%d.png" % [k, c]))
 	print("view us per step ", us / maxi(1, up))
 	quit()

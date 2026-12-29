@@ -44,10 +44,7 @@ static func atlas(host: Node, lib: HumanLib, home: Texture2D, away: Texture2D, c
 		jobs.append([look, o, (r.next() - 0.5) * 0.7])
 	var made: Array = []
 	made.resize(16)
-	var g: int = WorkerThreadPool.add_group_task(func(i: int) -> void: made[i] = Human.prepare(lib, jobs[i][0], jobs[i][1]), 16)
-	while not WorkerThreadPool.is_group_task_completed(g):
-		await host.get_tree().process_frame
-	WorkerThreadPool.wait_for_group_task_completion(g)
+	await Jobs.each(func(i: int) -> void: made[i] = Human.prepare(lib, jobs[i][0], jobs[i][1]), 16)
 	var poses: Array = ["wait", "wait", "clap", "clap", "armsup", "armsup"]
 	var tm: Array = [0.3, 2.1, 0.02, 0.17, 0.35, 0.8]
 	host.add_child(v)

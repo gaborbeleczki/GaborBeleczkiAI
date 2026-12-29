@@ -21,15 +21,16 @@ func _ready() -> void:
 	_loading(null)
 	await get_tree().process_frame
 	var out: Dictionary = {}
-	var jobs: Array = [WorkerThreadPool.add_task(func() -> void: out.snd = snd.make()), WorkerThreadPool.add_task(func() -> void: out.db = GameDb.open()), WorkerThreadPool.add_task(func() -> void: lib.load_data())]
+	var jobs: Array = [Jobs.one(func() -> void: out.snd = snd.make()), Jobs.one(func() -> void: out.db = GameDb.open()), Jobs.one(func() -> void: lib.load_data())]
 	for i in jobs.size():
-		while not WorkerThreadPool.is_task_completed(jobs[i]):
-			await get_tree().process_frame
-		WorkerThreadPool.wait_for_task_completion(jobs[i])
+		await Jobs.done(jobs[i])
 		_tell((i + 1) / 3.0)
 	db = out.db
 	snd.use(out.snd)
 	_menu()
+
+func _exit_tree() -> void:
+	Jobs.finish()
 
 func _tell(k: float) -> void:
 	_bar.size.x = 760.0 * k

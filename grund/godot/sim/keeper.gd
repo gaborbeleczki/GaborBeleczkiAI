@@ -211,7 +211,7 @@ static func save(m: SimMatch, p: SimP, stretch: float) -> void:
 	var _t4 = (b.pz - p.z)
 	var side: float = signf((_t4 if _t4 else (m.rng.next() - 0.5)))
 	var k: float = 0.22 + (m.rng.next() * 0.2)
-	b.vx = ((d * absf(b.vx)) * k) * ((-0.4 if stretch > 0.55 else 0.7))
+	b.vx = ((d * absf(b.vx)) * k) * ((-0.45 if stretch > SimAi.tune.wide else 0.7))
 	b.vz = side * ((2.5 + (v * 0.22)) + (m.rng.next() * 3))
 	b.vy = ((absf(b.vy) * 0.3) + (m.rng.next() * 3.2)) + ((3 if b.py > 1.6 else 0))
 	b.wz = 0

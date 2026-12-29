@@ -62,19 +62,4 @@ func _run() -> void:
 		root.get_texture().get_image().save_png(a[0] if i == 0 else a[0].replace(".png", "_%d.png" % i))
 		print("shot ", i, " frame ", Time.get_ticks_msec() - t1)
 		i += 1
-	if OS.has_environment("VAR"):
-		var l = day.suns[0]
-		var k := 0
-		var box := MeshInstance3D.new()
-		box.mesh = BoxMesh.new()
-		box.position = Vector3(44, 0.5, 8)
-		root.add_child(box)
-		var fl := StandardMaterial3D.new()
-		for f in [func(): pass, func(): gr.get_child(0).mesh.material = fl, func(): ar.visible = false, func(): day.suns[0].directional_shadow_mode = 0, func(): cam.far = 300.0]:
-			f.call()
-			for z in 3:
-				await process_frame
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png(a[0].replace(".png", "_v%d.png" % k))
-			k += 1
 	quit()

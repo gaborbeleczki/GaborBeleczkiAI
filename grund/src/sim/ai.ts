@@ -4,17 +4,18 @@ import type { Match } from './match.ts';
 import type { KickSpec, P } from './types.ts';
 
 /** match balance, tuned against real per-match averages with tests/calib.ts */
-export const tune = { /** extra reaction time of keepers in the small street goals */ cage: 0.2, shotc: -0.07, shot: 0.032, err: 1.2, def: 1, zone: 0, tack: 4, poke: 0.5, mark: 0.88, block: 2.5, fat: 3.2, foul: 1.8, slide: 1.6, fwd: 1, pass: 1, runs: 2, gk: -0.12, cut: 0.4, near: 0.6, lost: 0.75, nick: 0.6, shield: 0.9, carry: 1.12, gap: -0.8, thr: 0.85, cr: 1.4, v2: 0.35, dive: 0.62, aim: 1.65, line: 0, deep: 0, pv: 0, react: 0.7, wf: 1, ws: 1, wt: 1, fp: 0.9, al: -34, as: 0.42, aw: 0.8, so: 0.75, s2: 0.4, sr: 10, de: 0.7, pe: 0.4, sv: 0.15, dl: 0, ke: 0.4, pb: 0.002, rc: 0.25, hu: 0, tw: 0.82, ft: 3.6, lag: 0.8, sh: 0.006 };
+export const tune = { /** extra reaction time of keepers in the small street goals */ cage: 0.2, shotc: -0.07, shot: 0.032, err: 1.2, def: 1, zone: 0, tack: 4, poke: 0.5, mark: 0.88, block: 2.5, fat: 3.2, foul: 1.8, slide: 1.6, fwd: 1, pass: 1, runs: 2, gk: -0.24, cut: 0.4, near: 0.6, lost: 0.75, nick: 0.6, shield: 0.9, carry: 1.12, gap: -0.8, thr: 0.85, cr: 1.4, v2: 0.35, dive: 0.62, aim: 1.65, line: 0, deep: 0, pv: 0, react: 0.7, wf: 1, ws: 1, wt: 1, fp: 0.9, al: -34, as: 0.42, aw: 0.8, so: 0.75, s2: 0.4, sr: 10, de: 0.7, pe: 0.4, sv: 0.15, dl: 0, lunge: 1.7, wide: 0.12, brave: 0.35, ke: 0.4, pb: 0.002, rc: 0.25, hu: 0, tw: 0.82, ft: 3.6, lag: 0.8, sh: 0.006 };
 const scale = (m: Match) => m.cfg.pitch.L / 105;
 /** chance of scoring if the team simply has the ball here (expected possession value) */
 export function value(m: Match, team: number, x: number, z: number) { const k = scale(m), dx = Math.max(0.5, m.L2 - m.adv(team, x)) / k, az = Math.abs(z) / k, d = hyp(dx, az), c = dx / d; return 0.008 + tune.v2 * Math.exp(-d / 9.5) * (0.3 + 0.7 * c) + 0.032 * Math.exp(-d / 30); }
 /** a ball behind the last defender is worth far more than its position alone */
 const clearRun = (m: Match, t: number, x: number) => (m.adv(t, x) > m.offLine[1 - t] + 0.8 && m.L2 - m.adv(t, x) < 48 * scale(m) ? 2.1 : 1);
 /** chance of scoring with a shot from here, with bodies in the way */
-export function xgAt(m: Match, team: number, x: number, z: number, p?: P) {
+/** chance of a goal from here; soft below 1: how it looks to a player who does not mind legs in the way */
+export function xgAt(m: Match, team: number, x: number, z: number, p?: P, soft = 1) {
   const k = scale(m), dx = Math.max(0.3, m.L2 - m.adv(team, x)) / k, d = hyp(dx, z / k), c = dx / d; let g = (0.95 * Math.exp(-d / 7.2) + 0.015) * Math.pow(c, 1.1) * (k < 0.7 ? 1.5 : 1); const gx = m.dir[team] * m.L2; let keeper = false, block = 1;
   for (const o of m.teams[1 - team]) { if (o.off) continue; const ax = gx - x, az = -z, l = hyp(ax, az) || 1, t = ((o.x - x) * ax + (o.z - z) * az) / (l * l); if (t <= 0.02 || t > 1.02) continue; const off = Math.abs((o.x - x) * (az / l) - (o.z - z) * (ax / l)), half = m.cfg.pitch.goalHalfW * t + 0.45; if (off < half) { if (o.gk) keeper = true; else block *= 0.45 + 0.4 * (off / half); } }
-  g *= block; if (!keeper) g = Math.min(0.92, g * 2.4 + 0.12 * Math.exp(-d / 14)); if (block === 1 && d < 20) g *= 1.25; if (p) g *= clamp(1.12 - 0.35 * clamp(1 - (p.press - 0.6) / 1.6, 0, 1), 0.7, 1.12); return clamp(g, 0.004, 0.95);
+  g *= soft === 1 ? block : Math.pow(block, soft); if (!keeper) g = Math.min(0.92, g * 2.4 + 0.12 * Math.exp(-d / 14)); if (block === 1 && d < 20) g *= 1.25; if (p) g *= clamp(1.12 - 0.35 * clamp(1 - (p.press - 0.6) / 1.6, 0, 1), 0.7, 1.12); return clamp(g, 0.004, 0.95);
 }
 export function passProb(m: Match, p: P, to: P, x: number, z: number, air: boolean, quick = false, firm = 1) {
   const b = m.ball.p, D = dist2(b.x, b.z, x, z); if (D < 2) return 0; const pas = p.a(air ? 'lng' : 'pas'), avg = air ? 15 : clamp(8.5 + tune.pv + D * 0.2, 9, 17) * firm, tb = D / avg + (air ? 0.55 : 0.1); let pr = 1;
@@ -44,7 +45,7 @@ export function options(m: Match, p: P, first = false): Opt {
   const t = p.team, b = m.ball.p, k = scale(m), tac = m.cfg.teams[t].tac, opts: Opt[] = [], sharp = clamp(p.a('pos') * 0.6 + p.a('pas') * 0.4, 0.2, 1) * m.skill[t], noise = 0.008 * (1.25 - sharp), adv = m.adv(t, b.x), v0 = value(m, t, b.x, b.z), held = m.held === p; const n = () => m.rng.gauss() * noise; const near = m.L2 - adv;
   const lost = (x: number, z: number) => value(m, 1 - t, x, z) * tune.lost + 0.004; const urge = Math.min(0.02, Math.max(0, p.hold - 1.2) * 0.008) - (first || p.press < 1.7 || held ? 0 : Math.max(0, 0.75 - tac.tempo * 0.35 - p.hold) * 0.05);
   // shoot
-  if (!held && near < 34 * k && !p.gk) { const g = xgAt(m, t, b.x, b.z, p) * (0.62 + 0.55 * p.a('fin')) * (first ? 0.85 : 1); let u = g * 1.15 - 0.004 + (m.cfg.pitch.walls && m.cfg.keepers ? tune.shotc : near < 28 * k ? tune.shot : 0) + n() * 0.6; if (near < 26 * k && near > 15 * k) u += 0.02 * p.a('pow') * p.a('fin'); if (near < 27 * k && Math.abs(b.z) < 16 * k) u += 0.012 + (p.press > 2 ? 0.012 : 0); if (g > 0.02) opts.push({ u, spec: shotSpec(m, p, first) }); }
+  if (!held && near < 34 * k && !p.gk) { const g = xgAt(m, t, b.x, b.z, p, m.cfg.pitch.walls ? 1 : tune.brave) * (0.62 + 0.55 * p.a('fin')) * (first ? 0.85 : 1); let u = g * 1.15 - 0.004 + (m.cfg.pitch.walls && m.cfg.keepers ? tune.shotc : near < 28 * k ? tune.shot : 0) + n() * 0.6; if (near < 26 * k && near > 15 * k) u += 0.02 * p.a('pow') * p.a('fin'); if (near < 27 * k && Math.abs(b.z) < 16 * k) u += 0.012 + (p.press > 2 ? 0.012 : 0); if (g > 0.02) opts.push({ u, spec: shotSpec(m, p, first) }); }
   // pass
   for (const r of m.teams[t]) {
     if (r === p || r.off || (r.act && r.act.k === 'fall')) continue; if (r.gk && (near < 60 * k || held)) continue; if (offside(m, r) && m.rng.chance(r.run ? 0.55 : 0.93)) continue; const D0 = dist2(b.x, b.z, r.x, r.z); if (D0 < 3 * k || D0 > 58) continue;

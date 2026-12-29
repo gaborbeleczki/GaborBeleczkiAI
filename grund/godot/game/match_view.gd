@@ -112,14 +112,14 @@ func build(tell: Callable) -> void:
 	for i in 5:
 		views.append(Kit.sheet(self, lib.seams, kits[i], T[i % 2].code if i < 4 else "", o.sponsors[i % 2] if i < 4 else "", big))
 	for p in m.ps:
-		views.append(Kit.player_print(self, _kit(p), p.def.num, p.def.short, false, 512))
+		views.append(Kit.player_print(self, _kit(p), p.def.num, p.def.short, not p.gk and o.sponsors[int(p.team)] == "", 512))
 	tell.call(0.1)
 	var tex: Array = await Kit.bake(views)
 	sheets = tex.slice(0, 5)
 	tell.call(0.2)
 	day = Daylight.new(o.tod, o.weather, q, int(o.stadium.seed) % 17 * 0.137)
 	arena = Arena.new()
-	var plan: int = WorkerThreadPool.add_task(func() -> void: arena.plan(o.stadium, day, q))
+	var plan: int = Jobs.one(func() -> void: arena.plan(o.stadium, day, q))
 	# people are put together on all processor cores
 	for t in ["c_suit", "c_jacket", "c_shoes"]:
 		lib.cloth_tex(t)
@@ -134,14 +134,8 @@ func build(tell: Callable) -> void:
 		var look: Dictionary = { "seed": int(o.stadium.seed) * 91 + e * 17, "height": 1.78 + r.next() * 0.08, "skin": r.next() * 0.35 + (0.45 if r.chance(0.25) else 0.0), "hair": r.pick(["short", "side", "buzz", "bald"]), "hairColor": r.pick(["grey", "black", "brown"]) if coach else r.pick(["black", "brown", "darkbrown"]), "beard": r.int_(3), "heavy": 0.5 if coach else 0.0 }
 		var fit: String = ("c_jacket" if o.weather == "snow" or e == 4 else "c_suit") if coach else "kit"
 		jobs.append([look, { "outfit": fit, "map": lib.tex[fit] if coach else sheets[4], "boots": "111111" }])
-	var g: int = WorkerThreadPool.add_group_task(func(i: int) -> void: hum[i] = Human.prepare(lib, jobs[i][0], jobs[i][1]), n)
-	while not WorkerThreadPool.is_group_task_completed(g):
-		tell.call(0.2 + 0.35 * WorkerThreadPool.get_group_processed_element_count(g) / float(n))
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_group_task_completion(g)
-	while not WorkerThreadPool.is_task_completed(plan):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_task_completion(plan)
+	await Jobs.each(func(i: int) -> void: hum[i] = Human.prepare(lib, jobs[i][0], jobs[i][1]), n, func(k: float) -> void: tell.call(0.2 + 0.35 * k))
+	await Jobs.done(plan)
 	tell.call(0.6)
 	day.lift(arena.roof_h)
 	add_child(day)
@@ -150,7 +144,7 @@ func build(tell: Callable) -> void:
 	add_child(arena)
 	await arena.build(atlas)
 	var P: Dictionary = m.cfg.pitch
-	ground = Ground.new(P, day, q, 1 + [0, 0, 1][int(o.stadium.seed) % 3], Color(c0))
+	ground = Ground.new(P, day, q, 2 if int(o.stadium.seed) % 7 == 0 else 1, Color(c0))
 	add_child(ground)
 	ball = BallView.new(3 if day.snow > 0.0 else int(o.stadium.seed) % 3)
 	add_child(ball)
@@ -203,7 +197,7 @@ func _captain(team: int) -> int:
 func _swap(i: int) -> void:
 	_busy[i] = true
 	var p: SimP = m.ps[i]
-	var tex: Array = await Kit.bake([Kit.player_print(self, _kit(p), p.def.num, p.def.short, false, 512)])
+	var tex: Array = await Kit.bake([Kit.player_print(self, _kit(p), p.def.num, p.def.short, not p.gk and o.sponsors[int(p.team)] == "", 512)])
 	var j: Array = _job(p, tex[0])
 	var h: Human = Human.prepare(lib, j[0], j[1])
 	hum[i].queue_free()

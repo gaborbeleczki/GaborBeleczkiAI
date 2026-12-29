@@ -29,8 +29,8 @@ func _init(tod: String, weather: String, quality: int, seed_: float = 0.0) -> vo
 	var el: float = { "day": 0.80, "golden": 0.34, "dusk": 0.12, "night": 0.95 }[tod]
 	var sun := Vector3(cos(el) * cos(az), sin(el), cos(el) * sin(az))
 	var L: Dictionary = {
-		"day": { "c": Color(1, 0.955, 0.88), "i": 2.35, "amb": 0.58, "exp": 1.0, "fog": Color(0.62, 0.74, 0.88), "d": 0.00036, "crowd": Vector3(0.80, 0.80, 0.83), "flood": 0.0 },
-		"golden": { "c": Color(1, 0.79, 0.56), "i": 2.6, "amb": 0.66, "exp": 1.0, "fog": Color(0.86, 0.66, 0.5), "d": 0.0005, "crowd": Vector3(0.72, 0.56, 0.44), "flood": 0.2 },
+		"day": { "c": Color(1, 0.955, 0.88), "i": 2.1, "amb": 0.6, "exp": 1.0, "fog": Color(0.62, 0.74, 0.88), "d": 0.00036, "crowd": Vector3(0.80, 0.80, 0.83), "flood": 0.0 },
+		"golden": { "c": Color(1, 0.87, 0.71), "i": 2.5, "amb": 0.72, "exp": 1.0, "fog": Color(0.84, 0.7, 0.58), "d": 0.0005, "crowd": Vector3(0.74, 0.65, 0.57), "flood": 0.2 },
 		"dusk": { "c": Color(1, 0.95, 0.88), "i": 1.25, "amb": 1.6, "exp": 1.0, "fog": Color(0.2, 0.2, 0.34), "d": 0.0007, "crowd": Vector3(0.36, 0.36, 0.47), "flood": 0.8 },
 		"night": { "c": Color(0.97, 0.985, 1), "i": 1.45, "amb": 6.0, "exp": 1.0, "fog": Color(0.02, 0.028, 0.05), "d": 0.0007, "crowd": Vector3(0.34, 0.36, 0.41), "flood": 1.0 } }[tod]
 	var overcast: bool = weather != "clear" and not night
@@ -67,7 +67,7 @@ func _init(tod: String, weather: String, quality: int, seed_: float = 0.0) -> vo
 	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.1 if tod == "golden" else 1.26
+	env.adjustment_saturation = { "day": 1.12, "golden": 1.2 }.get(tod, 1.24)
 	env.adjustment_contrast = 1.18
 	if quality > 1:
 		env.ssao_enabled = true

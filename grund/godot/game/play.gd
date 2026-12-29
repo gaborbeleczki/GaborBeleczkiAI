@@ -65,11 +65,12 @@ func _lineups() -> void:
 			l.append(Ui.row([Ui.wide(Ui.label(str(int(p.def.num)), 25, "saira-800", Ui.GOLD, HORIZONTAL_ALIGNMENT_RIGHT), 40), Ui.wide(Ui.label(p.def.short, 25, "archivo-700"), 250), Ui.label(Txt.t(m.slots[i][int(p.slot)].pos), 20, "archivo-500", Ui.DIM)], 14))
 			l[-1].get_child(0).size_flags_horizontal = Control.SIZE_FILL
 		return Ui.panel(Ui.wide(Ui.col(l, 3), 380), 28, Color(Ui.DARK, 0.84))
-	_card = Ui.row([side.call(0), side.call(1)], 24, BoxContainer.ALIGNMENT_CENTER)
+	_card = Ui.row([side.call(0), Ui.wide(Ui.gap(1)), side.call(1)], 24)
 	_card.theme = Ui.theme()
-	_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_card.offset_left = 40
+	_card.offset_right = -40
 	_card.offset_bottom = -40
 	_ui.add_child(_card)
 

@@ -161,7 +161,7 @@ func _goal_banner() -> void:
 	draw_rect(Rect2(0, y, 560.0 * k, 130), Color(_ban.c))
 	draw_rect(Rect2(560.0 * k, y, 700.0 * k, 130), Color(Ui.DARK, 0.94))
 	if k > 0.9:
-		_text(Txt.t("goal") + "!", 40, y + 98, 108, "saira-800", ink, 500, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Txt.t("goal") + "!", 40, y + 99, 94, "saira-800", ink, 500, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(_ban.a, 600, y + 64, 50, "saira-800", Ui.INK, 640)
 		_text(_ban.b, 600, y + 106, 28, "archivo-500", Ui.DIM, 640)
 

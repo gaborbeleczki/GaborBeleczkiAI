@@ -18,6 +18,7 @@ var _sides: Array = [{}, {}]
 var _men: Array = [null, null]
 var _dirty: float = 0.0
 var _busy: bool = false
+var _go: bool = false
 var _t: float = 0.0
 var _cam := Camera3D.new()
 
@@ -207,14 +208,11 @@ func _dress() -> void:
 			if p.pos != "GK" and (best == null or p.ovr > best.ovr):
 				best = p
 		want.append(best)
-		views.append(Kit.sheet(self, lib.seams, K[i], c.code, Kit.sponsor_of(c.id), 2048 if set_.quality > 0 else 1024))
-		views.append(Kit.player_print(self, K[i], best.num, best.short, true, 512))
+		views.append(Kit.sheet(self, lib.seams, K[i], c.code, "" if c.has("iso") else Kit.sponsor_of(c.id), 2048 if set_.quality > 0 else 1024))
+		views.append(Kit.player_print(self, K[i], best.num, best.short, c.has("iso"), 512))
 	var tex: Array = await Kit.bake(views)
 	var out: Array = [null, null]
-	var g: int = WorkerThreadPool.add_group_task(func(i: int) -> void: out[i] = Human.prepare(lib, Human.look_of(want[i]), { "outfit": "kit", "map": tex[i * 2], "print": tex[i * 2 + 1], "boots": Kit.BOOTS[JS.hash_("b" + str(int(want[i].id))) % Kit.BOOTS.size()], "band": Kit.band(K[i]), "lods": true }), 2)
-	while not WorkerThreadPool.is_group_task_completed(g):
-		await get_tree().process_frame
-	WorkerThreadPool.wait_for_group_task_completion(g)
+	await Jobs.each(func(i: int) -> void: out[i] = Human.prepare(lib, Human.look_of(want[i]), { "outfit": "kit", "map": tex[i * 2], "print": tex[i * 2 + 1], "boots": Kit.BOOTS[JS.hash_("b" + str(int(want[i].id))) % Kit.BOOTS.size()], "band": Kit.band(K[i]), "lods": true }), 2)
 	for i in 2:
 		if _men[i]:
 			_men[i].queue_free()
@@ -227,7 +225,7 @@ func _dress() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
-	_cam.look_at_from_position(Vector3(sin(_t * 0.17) * 0.5, 1.32, 5.4), Vector3(0, 0.86, 0))
+	_cam.look_at_from_position(Vector3(sin(_t * 0.17) * 0.5, 1.15, 5.7), Vector3(0, 0.66, 0))
 	if _dirty > 0.0 and not _busy:
 		_dirty -= dt
 		if _dirty <= 0.0:
@@ -291,8 +289,11 @@ func _settings() -> void:
 	_sheet(Txt.t("settings"), Ui.row([a, b], 40))
 
 func _start() -> void:
-	if _busy:
+	if _go:
 		return
+	_go = true
+	while _busy:
+		await get_tree().process_frame
 	set_.save()
 	snd.hit("click")
 	var A: Dictionary = _club(0)
@@ -309,4 +310,4 @@ func _start() -> void:
 		cfg.penalties = true
 		cfg.extraTime = set_.ko == 1
 	var K: Array = Kit.match_kits(A.kit, B.kit)
-	start.emit({ "cfg": cfg, "clubs": [A, B], "kits": K, "sponsors": [Kit.sponsor_of(A.id), Kit.sponsor_of(B.id)], "stadium": { "name": A.get("st", "Nemzeti Aréna"), "capacity": float(A.get("cap", 58000)), "seed": int(A.id), "c1": A.kit[1], "c2": A.kit[2], "L": 105.0, "W": 68.0, "fill": 0.93 }, "tod": TOD[set_.tod], "weather": w, "quality": set_.quality, "cam": set_.cam, "radar": set_.radar, "text": set_.text })
+	start.emit({ "cfg": cfg, "clubs": [A, B], "kits": K, "sponsors": [A, B].map(func(c: Dictionary) -> String: return "" if c.has("iso") else Kit.sponsor_of(c.id)), "stadium": { "name": A.get("st", "Nemzeti Aréna"), "capacity": float(A.get("cap", 58000)), "seed": int(A.id), "c1": A.kit[1], "c2": A.kit[2], "L": 105.0, "W": 68.0, "fill": 0.93 }, "tod": TOD[set_.tod], "weather": w, "quality": set_.quality, "cam": set_.cam, "radar": set_.radar, "text": set_.text })
