@@ -1,0 +1,17 @@
+import { hash } from '../core/math.ts';
+import { Geo, K, rgb } from './mesh.ts';
+type V = [number, number, number];
+const h2 = (i: number, j: number) => { const h = Math.imul(i * 374761393 + j * 668265263, 1274126177); return (((h ^ (h >>> 13)) >>> 0) % 10007) / 10007; };
+/** value noise, used only to shape hills */
+export function vn(x: number, y: number) { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v; }
+export const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 5, y * 2.1) * 0.28 + vn(x * 4.3, y * 4.3 + 9) * 0.17;
+/** smooth-shaded hill on a polar grid; height and colour come from callbacks */
+export function relief(g: Geo, cx: number, cz: number, R: number, H: (x: number, z: number) => number, col: (y: number, slope: number, x: number, z: number) => [string, number], rings = 26, seg = 72) {
+  const y = (x: number, z: number) => H(x, z), e = R / rings / 2, id: number[][] = []; for (let r = 0; r <= rings; r++) { id.push([]); for (let s = 0; s <= seg; s++) { const a = (s / seg) * Math.PI * 2, q = R * (r / rings) ** 1.15, x = Math.cos(a) * q, z = Math.sin(a) * q, Y = y(x, z), nx = y(x - e, z) - y(x + e, z), nz = y(x, z - e) - y(x, z + e), l = Math.hypot(nx, 2 * e, nz), sl = 1 - (2 * e) / l; const [c, k] = col(Y, sl, x, z); id[r].push(g.v(cx + x, Y, cz + z, nx / l, (2 * e) / l, nz / l, x, z, rgb(c), k)); } }
+  for (let r = 0; r < rings; r++) for (let s = 0; s < seg; s++) g.ix.push(id[r][s], id[r][s + 1], id[r + 1][s], id[r][s + 1], id[r + 1][s + 1], id[r + 1][s]);
+}
+/** washing on a line between two walls */
+export function laundry(g: Geo, a: V, b: V, seed: number) { const n = 14, P: V[] = []; for (let i = 0; i <= n; i++) { const t = i / n; P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(Math.PI * t) * 0.45, a[2] + (b[2] - a[2]) * t]); } for (let i = 0; i < n; i++) g.bar(P[i], P[i + 1], 0.012, '#d8d4c8', K.paint, 4); const cl = ['#f1f0ea', '#e8e4d8', '#7fb0d8', '#d4543a', '#f0c94a', '#3d5a80', '#f1f0ea', '#9fc6a4', '#e59a9a']; for (let i = 1; i < n - 1; i++) { const q = h2(seed, i); if (q < 0.25) continue; const p = P[i], w = P[i + 1], hh = 0.5 + q * 0.75, c = rgb(cl[Math.floor(h2(seed + 7, i) * cl.length)]), s = 0.12, u = 0.92; const A: V = [p[0] + (w[0] - p[0]) * s, p[1], p[2] + (w[2] - p[2]) * s], B: V = [p[0] + (w[0] - p[0]) * u, w[1], p[2] + (w[2] - p[2]) * u]; g.quad([A[0], A[1] - hh, A[2]], [B[0], B[1] - hh, B[2]], B, A, c, K.plaster); g.quad([B[0], B[1] - hh, B[2]], [A[0], A[1] - hh, A[2]], A, B, c, K.plaster); } }
+/** string of little flags or bulbs */
+export function bunting(g: Geo, a: V, b: V, cols: string[], o: { sag?: number; bulbs?: boolean; step?: number } = {}) { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / (o.step ?? 0.55))), sag = o.sag ?? L * 0.06; const at = (t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(Math.PI * t) * sag, a[2] + (b[2] - a[2]) * t]; for (let i = 0; i < n; i++) { const p = at(i / n), q = at((i + 1) / n), c = cols[i % cols.length]; g.bar(p, q, 0.01, '#3a3d3f', K.paint, 3); if (o.bulbs) g.lathe(p[0], p[1] - 0.13, p[2], [[0.01, 0], [0.06, 0.05], [0.03, 0.12]], 6, c, K.lamp); else { const m: V = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - 0.42, (p[2] + q[2]) / 2]; g.tri(p, m, q, rgb(c), K.plaster); g.tri(q, m, p, rgb(c), K.plaster); } } }
+void hash;

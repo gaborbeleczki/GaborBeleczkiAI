@@ -4,6 +4,8 @@ import type { City, CityDef } from './city.ts';
 import type { FacadeStyle } from './facade.ts';
 import { G, Geo, K, sceneryMaterial } from './mesh.ts';
 import { budaCastle, chainBridge, muralTexture, parliament } from './landmarks.ts';
+import { barcelona, london, naples } from './cities1.ts';
+import { buenos, marrakech, rio, tokyo } from './cities2.ts';
 import { crateGeo, tableGeo, tramGeo } from './things.ts';
 
 const pest: FacadeStyle = { wall: 'plaster', win: { w: 1.12, h: 1.95, y: 0.72, panes: [2, 2], frame: '#efe9dc', lintel: 'tri', trim: '#ece4d2', closed: 0.06 }, ground: 'shops', doors: ['#3a2a1c', '#2f3b2c', '#40261c'], shopFrame: ['#23372f', '#4a1f1c', '#2a2f36', '#3b2d1f'], pilaster: true, attic: 'small', dirt: 0.9 };
@@ -55,4 +57,4 @@ export const budapest: CityDef = {
     for (const [i, j] of [[21, 12], [24, 12], [21, 14], [24, 14]] as const) { c.thing('table', () => tableGeo('#b8402f'), c.cx(i), c.cz(j), r.next() * 6, 1, [1.1, 1.1, 2.6]); } for (const x of [-9, 0, 9]) c.bench(x, 11.2, Math.PI); for (const [x, zz] of [[17.5, 8], [18.2, 8.4], [17.8, 7.2]] as const) c.thing('crate', () => crateGeo(), x, zz, r.next(), 1, [0.6, 0.6, 0.55]); void cyl;
   },
 };
-export const CITIES: CityDef[] = [budapest];
+export const CITIES: CityDef[] = [budapest, london, barcelona, naples, marrakech, rio, buenos, tokyo];

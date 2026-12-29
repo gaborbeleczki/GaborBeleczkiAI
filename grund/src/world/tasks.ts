@@ -15,7 +15,7 @@ export type TaskDef =
   | { k: 'bar'; n: number; tries: number; dist: number }
   | { k: 'fk'; n: number; tries: number; dist: number; wall: number }
   | { k: 'jug'; n: number }
-  | { k: 'find'; items: XZ[]; what: LS; time?: number }
+  | { k: 'find'; items: XZ[]; what: LS; time?: number; as?: 'cloth' | 'orange' | 'coco' | 'lamp' }
   | { k: 'talk'; to: string; lines: LS[] }
   | { k: 'match'; n: 1 | 2 | 3 | 4 | 5; to: number; ovr: number; side: string }
   | { k: 'pens'; ovr: number; side: string };
@@ -64,10 +64,12 @@ export class ShotTask extends Task {
   private score() { this.got++; sound.pick(); sound.roar(0.5); this.R.people.cheer(); this.sync(); if (this.got >= this.need) this.ok(); }
   update(dt: number) { super.update(dt); if (this.state !== 'run') return; const R = this.R, b = R.m.ball, gx = -R.city.cfg.L / 2; if (this.armed) { const l = R.m.last; if (l && l.kind === 'shot' && b.speed > 7) { this.armed = false; this.wait = 3.2; this.used++; this.sync(); if (b.p.x < this.x - 0.6) { this.used--; this.sync(); R.toast(L('A vonal mögül lőj!', 'Shoot from behind the line!')); this.reset(); } } else if (b.p.x < this.x - 1.4 || dist2(b.p.x, b.p.z, R.hero.x, R.hero.z) > 9) this.reset(); } else { this.wait -= dt; if (!this.bar && !this.inNet && b.p.x < gx - 0.05 && Math.abs(b.p.z) < R.city.cfg.goalHalfW && b.p.y < R.city.cfg.goalH) { this.inNet = true; sound.net(); this.score(); } if (this.state === 'run' && this.wait <= 0) { if (this.used >= this.tries && this.got < this.need) this.fail(L('Elfogytak a lövések.', 'No shots left.')); else this.reset(); } } }
 }
+/** what lies on the ground in a search */
+function thingMesh(k?: 'cloth' | 'orange' | 'coco' | 'lamp') { const S = (col: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, ...o }); let m: THREE.Mesh; if (k === 'cloth') { const g = new THREE.PlaneGeometry(0.9, 0.7, 14, 12).rotateX(-Math.PI / 2), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) p.setY(i, 0.05 + 0.05 * Math.sin(p.getX(i) * 13 + 1) * Math.cos(p.getZ(i) * 11) + 0.04 * Math.sin(p.getZ(i) * 19)); g.computeVertexNormals(); m = new THREE.Mesh(g, S(['#f1f0ea', '#7fb0d8', '#d4543a', '#f0c94a'][Math.floor(Math.random() * 4)], { side: THREE.DoubleSide, roughness: 0.95 })); } else if (k === 'lamp') { m = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.34, 12), S('#ffd9a0', { emissive: '#ff9a3c', emissiveIntensity: 1.6 })); m.position.y = 0.19; } else { const r = k === 'coco' ? 0.13 : k === 'orange' ? 0.075 : 0.11; m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), S(k === 'orange' ? '#f08a1c' : k === 'coco' ? '#6b8f3a' : '#f1f0ea')); m.position.y = r + 0.012; } return m; }
 /** find things lying around */
 export class FindTask extends Task {
   it: { p: XZ; m: THREE.Object3D; got: boolean }[]; b: THREE.Group;
-  constructor(R: Roam, d: Extract<TaskDef, { k: 'find' }>) { super(R); this.left = d.time ?? -1; this.title = ls(d.what); this.b = beacon(1.1, 2.2); this.it = d.items.map((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), new THREE.MeshStandardMaterial({ color: '#f1f0ea', roughness: 0.5 })); const g = new THREE.Group(); m.castShadow = true; m.position.y = 0.12; const bc = beacon(0.5, 1.5); g.add(m, bc); g.position.set(p[0], 0, p[1]); g.userData.t = bc.userData.t; this.g.add(g); return { p, m: g, got: false }; }); this.sync(); }
+  constructor(R: Roam, d: Extract<TaskDef, { k: 'find' }>) { super(R); this.left = d.time ?? -1; this.title = ls(d.what); this.b = beacon(1.1, 2.2); this.it = d.items.map((p) => { const m = thingMesh(d.as); const g = new THREE.Group(); m.castShadow = true; const bc = beacon(0.5, 1.5); g.add(m, bc); g.position.set(p[0], 0, p[1]); g.userData.t = bc.userData.t; this.g.add(g); return { p, m: g, got: false }; }); this.sync(); }
   private sync() { const o = this.it.filter((q) => !q.got); this.marks = o.map((q) => q.p); this.count = `${this.it.length - o.length}/${this.it.length}`; if (!o.length) this.ok(); }
   update(dt: number) { super.update(dt); const h = this.R.hero; for (const q of this.it) { q.m.userData.t.value += dt; if (!q.got && dist2(h.x, h.z, q.p[0], q.p[1]) < 1.15) { q.got = true; q.m.visible = false; sound.pick(); this.sync(); } } }
 }

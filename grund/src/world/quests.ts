@@ -1,6 +1,8 @@
 import type { Outfit, Look } from '../render/human.ts';
 import type { City, LS } from './city.ts';
 import type { TaskDef } from './tasks.ts';
+import { stories1 } from './stories1.ts';
+import { finale, stories2 } from './stories2.ts';
 
 export interface NpcDef { id: string; name: LS; look: Partial<Look>; outfit: Outfit; /** colour of a plain top */ top?: string; at: (c: City) => [x: number, z: number, h: number]; clip?: string; chat: LS[]; shop?: boolean }
 export interface QuestDef { id: string; by: string; name: LS; say: LS[]; go?: LS; win: LS; lose?: LS; need?: string[]; xp: number; money: number; fame: number; shirt?: string; boss?: boolean; again?: boolean; task: (c: City) => TaskDef }
@@ -27,9 +29,28 @@ const bud: CityStory = {
   ],
   facts: [['Puskás Ferenc 85 válogatott meccsen 84 gólt szerzett.', 'Ferenc Puskás scored 84 goals in 85 matches for Hungary.'], ['1953. november 25.: Anglia–Magyarország 3–6 a Wembleyben. Hidegkuti Nándor mesterhármast lőtt.', '25 November 1953: England 3–6 Hungary at Wembley. Nándor Hidegkuti scored a hat-trick.'], ['A visszavágót 1954-ben a Népstadionban 7–1-re nyerte a magyar válogatott.', 'Hungary won the 1954 return match in Budapest 7–1.'], ['Albert Flórián 1967-ben aranylabdás lett, magyarként egyedüliként.', 'Flórián Albert won the Ballon d’Or in 1967, the only Hungarian to do so.'], ['A Puskás Aréna 2019 novemberében nyílt meg, a Népstadion helyén.', 'The Puskás Aréna opened in November 2019 on the site of the old Népstadion.']],
 };
-export const STORY: Record<string, CityStory> = { bud };
-/** opponents on the street: name, shirt, given names */
+bud.quests.push(finale);
+export const STORY: Record<string, CityStory> = { bud, ...stories1, ...stories2 };
+/** opponents on the street: name, shirt, given names (a star marks women) */
 export const SIDES: Record<string, { name: LS; code: string; kit: { pattern: string; c1: string; c2: string; shorts: string; socks: string }; men: string[] }> = {
   prater: { name: ['Práter utca', 'Práter Street'], code: 'PRÁ', kit: { pattern: 'l', c1: '2b6fb3', c2: 'f1f0ea', shorts: 'f1f0ea', socks: '2b6fb3' }, men: ['Béci', 'Laci', 'Döme', 'Öcsi', 'Tomi'] },
   red: { name: ['Vörösingesek', 'Redshirts'], code: 'VÖR', kit: { pattern: 'p', c1: 'a8202a', c2: 'f1f0ea', shorts: '2a2422', socks: 'a8202a' }, men: ['Áts', 'Pásztor', 'Szebenics', 'Wendauer', 'Gida'] },
+  kofi: { name: ['Kofi', 'Kofi'], code: 'KOF', kit: { pattern: 'p', c1: '101418', c2: '6d2bd9', shorts: '101418', socks: '101418' }, men: ['Kofi'] },
+  south: { name: ['Déli part', 'South Bank'], code: 'SBK', kit: { pattern: 'h', c1: 'c8102e', c2: 'f1f0ea', shorts: '23282c', socks: 'c8102e' }, men: ['Tyrell', 'Callum', 'Priya*'] },
+  lon: { name: ['Cage Kings', 'Cage Kings'], code: 'CGK', kit: { pattern: 's', c1: '101418', c2: '6d2bd9', shorts: '101418', socks: '101418' }, men: ['Marlon', 'Kofi', 'Reece', 'Jaden', 'Aisha*'] },
+  gracia: { name: ['Gràcia', 'Gràcia'], code: 'GRÀ', kit: { pattern: 'p', c1: '2f7a9a', c2: 'f1f0ea', shorts: 'f1f0ea', socks: '2f7a9a' }, men: ['Oriol', 'Laia*', 'Pol'] },
+  bcn: { name: ['Els Drags', 'Els Drags'], code: 'DRG', kit: { pattern: 'h', c1: 'f2b632', c2: '8a1f2d', shorts: '8a1f2d', socks: 'f2b632' }, men: ['Arnau', 'Biel', 'Jordi', 'Mariona*', 'Nil'] },
+  ciro: { name: ['Ciro', 'Ciro'], code: 'CIR', kit: { pattern: 'p', c1: '3aa0dc', c2: 'ffffff', shorts: 'ffffff', socks: '3aa0dc' }, men: ['Ciro'] },
+  quart: { name: ['Quartieri', 'Quartieri'], code: 'QRT', kit: { pattern: 'v', c1: 'c23a2b', c2: 'f1f0ea', shorts: '23282c', socks: 'c23a2b' }, men: ['Totò', 'Pasquale', 'Enzo'] },
+  nap: { name: ['Vicoli Uniti', 'Vicoli Uniti'], code: 'VIC', kit: { pattern: 'p', c1: '3aa0dc', c2: 'ffffff', shorts: 'ffffff', socks: '3aa0dc' }, men: ['Salvatore', 'Ciro', 'Lorenzo', 'Carmine', 'Antonio'] },
+  twins: { name: ['Az ikrek', 'The twins'], code: 'IKR', kit: { pattern: 'p', c1: 'f1f0ea', c2: 'c1272d', shorts: 'f1f0ea', socks: 'c1272d' }, men: ['Hamza', 'Ilyas'] },
+  mar: { name: ['Az Atlasz Oroszlánjai', 'Medina Lions'], code: 'ATL', kit: { pattern: 'c', c1: '0f6b46', c2: 'c1272d', shorts: 'c1272d', socks: '0f6b46' }, men: ['Mehdi', 'Anas', 'Karim', 'Nabil', 'Amine'] },
+  leme: { name: ['Leme', 'Leme'], code: 'LEM', kit: { pattern: 's', c1: 'e0432e', c2: 'f1f0ea', shorts: 'f1f0ea', socks: 'f1f0ea' }, men: ['Vitinho', 'Tainá*'] },
+  rio: { name: ['Maré Alta', 'Maré Alta'], code: 'MAR', kit: { pattern: 'v', c1: 'f7d917', c2: '0a7a3c', shorts: '1a48a0', socks: 'ffffff' }, men: ['Paulão', 'Dudu', 'Juninho', 'Rafinha', 'Thiago'] },
+  bocapen: { name: ['Rulo utcája', 'Rulo’s street'], code: 'RUL', kit: { pattern: 'p', c1: '2f7a4a', c2: 'f1f0ea', shorts: '23282c', socks: '2f7a4a' }, men: ['Rulo', 'Gonzalo', 'Facundo'] },
+  tango: { name: ['Malena', 'Malena'], code: 'MAL', kit: { pattern: 'p', c1: '8a1f2d', c2: '101418', shorts: '101418', socks: '101418' }, men: ['Malena*'] },
+  bue: { name: ['Los Potreros', 'Los Potreros'], code: 'POT', kit: { pattern: 'd', c1: '1b3f8b', c2: 'f3c02b', shorts: '1b3f8b', socks: '1b3f8b' }, men: ['Rulo', 'Matías', 'Tano', 'Kun', 'Leandro'] },
+  shibuya: { name: ['Shibuya', 'Shibuya'], code: 'SHB', kit: { pattern: 'p', c1: 'e9eaea', c2: '1f8fff', shorts: '23282c', socks: 'e9eaea' }, men: ['Ren', 'Aoi*', 'Daichi'] },
+  tyo: { name: ['Neon Yako', 'Neon Yako'], code: 'NEO', kit: { pattern: 't', c1: '14161f', c2: 'ff3d8b', shorts: '14161f', socks: 'ff3d8b' }, men: ['Sota', 'Hana*', 'Kaito', 'Riku', 'Mei*'] },
+  world: { name: ['A Világ', 'The World'], code: 'WLD', kit: { pattern: 'q', c1: 'f1f0ea', c2: 'ffc400', shorts: '23282c', socks: 'f1f0ea' }, men: ['Salma*', 'Biel', 'Kofi', 'Hana*', 'Dudu'] },
 };
