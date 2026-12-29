@@ -117,7 +117,7 @@ export class Match {
       else if (a.t < a.hit) { const v = Math.min(sp, 4.6); ux = sp > 0.2 ? (p.vx / sp) * v : 0; uz = sp > 0.2 ? (p.vz / sp) * v : 0; if (!has && this.phase === 'play') { const T = Math.max(0.05, a.hit - a.t); ux = clamp((this.ball.p.x + this.ball.v.x * T - a.dx * 0.42 - p.x) / T, -5, 5); uz = clamp((this.ball.p.z + this.ball.v.z * T - a.dz * 0.42 - p.z) / T, -5, 5); } }
       else { ux = p.vx * 0.85; uz = p.vz * 0.85; }
     } else {
-      const [tx, tz] = Math.abs(p.x) > this.L2 ? this.round(p) : [p.tx, p.tz]; const dx = tx - p.x, dz = tz - p.z, d = Math.sqrt(dx * dx + dz * dz); let v = p.tv * cap; if (!(p as any).manual) v = Math.min(v, Math.sqrt(2 * 5.5 * Math.max(0, d - 0.12)) + d * 0.4); if (d < 0.18) v = 0; ux = d > 0.01 ? (dx / d) * v : 0; uz = d > 0.01 ? (dz / d) * v : 0;
+      const [tx, tz] = Math.abs(p.x) > this.L2 ? this.round(p) : [p.tx, p.tz]; const dx = tx - p.x, dz = tz - p.z, d = Math.sqrt(dx * dx + dz * dz); let v = p.tv * cap; if (!(p as any).manual) v = Math.min(v, Math.sqrt(2 * 5.5 * Math.max(0, d - 0.12)) + d * 0.4); /* someone at rest away from the ball does not shuffle after every small correction */ { const bd = dist2(p.x, p.z, this.ball.p.x, this.ball.p.z); if (d < (sp < 0.35 && !(p as any).manual && !p.gk && bd > 6 ? clamp(0.4 + bd * 0.045, 0.6, 2) : 0.18)) v = 0; } ux = d > 0.01 ? (dx / d) * v : 0; uz = d > 0.01 ? (dz / d) * v : 0;
     }
     p.ux = ux; p.uz = uz; p.rem = a || (p as any).manual ? 99 : dist2(p.tx, p.tz, p.x, p.z);
     // limited forward drive, stronger brakes, limited sideways grip

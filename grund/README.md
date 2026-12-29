@@ -34,9 +34,10 @@ A teljes lista a főmenü **Irányítás** pontjában van. The full list is unde
 
 - `src/sim` – physics and football: ball flight (drag, Magnus, bounce, spin), contacts, AI, keeper, rules. Fixed 60 Hz, no rendering.
 - `src/render` – three.js renderer: players, animation, stadiums, crowd, grass, sky, weather.
+- `src/anim` – how bodies move: `drive.ts` turns the match state into a request, `moves.ts` holds the library of recorded movement and finds the best next piece, `animator.ts` blends it, plants the feet and aims the head. No three.js, so `tests/motion.ts` can measure sliding feet from the command line.
 - `src/world` – the eight cities, people, quests, globe, tour progress.
 - `src/manager`, `src/ui` – career world, fast match engine, screens.
-- `tools` – the scripts that build the data and the human model. `public/data/db.json` and `public/human` are their output. The players are built in this order: `hair.py` (haircuts), `skinpaint.py` (skin, hairline, beard, brows), `kitcut.py` (cloth simulation of shirt and shorts), `kitflat.py` (sewing pattern, seams and folds), `build_human.py` (packs everything).
+- `tools` – the scripts that build the data and the human model. `public/data/db.json` and `public/human` are their output. The players are built in this order: `hair.py` (haircuts), `skinpaint.py` (skin, hairline, beard, brows), `kitcut.py` (cloth simulation of shirt and shorts), `kitflat.py` (sewing pattern, seams and folds), `build_human.py` (packs everything). The motion comes from the CMU recordings: `build_mocap.py` (kicks, dives, falls, gestures) and `build_moves.py` (running, turning, stopping).
 - `tests` – `npm test` for the rules, physics and career; `tests/street.ts` measures small-sided balance.
 
 See [CREDITS.md](CREDITS.md) for sources and licences.

@@ -67,10 +67,21 @@ def symloop(name, srcs, n=24, lo=.2, hi=.34, dirn=0.):
     tt = (a + np.arange(n) / n * N) % N; Lo, ro = resample(np.concatenate([full, full[:1]]), np.concatenate([fr, fr[:1]]), tt); store(name, Lo, ro, loop=1, dur=N / fps, speed=sp, dir=0.); print(f'{name:10s} {src} sym err {e:.3f} dur {N/fps:.2f}s speed {sp:.2f} stride {disp*2:.2f}')
 loop('walk', '35_01', minT=.9, maxT=1.3); loop('jog', '16_35'); loop('run', '16_45', minT=.5); symloop('sprint', ['143_01', '141_01', '141_02'])
 loop('back', '141_31', minT=.5, maxT=1.1, seg=(25, 95)); loop('sideL', '102_27', minT=.4, maxT=1.0); loop('shuffL', '143_40', minT=.5, maxT=1.3)
-def still(name, src, a, b, blend=12, **k):
-    L, r = clip(src); b = min(b, len(L) - 1); L, r = L[a:b + 1], r[a:b + 1].copy(); L, r = unyaw(L, r, heading(L[:, 0]).mean(), np.array([r[:, 0].mean(), 0, r[:, 2].mean()])); n = len(L) - blend
+def upright(L, r, deg):
+    """tilt a body that hangs forward back over its feet; the soles stay flat"""
+    G, _ = R.fk(L, r); q = qaxis([1, 0, 0], np.radians(-deg)); L = L.copy(); L[:, 0] = qmul(q, L[:, 0]); N, _ = R.fk(L, r)
+    for s_ in 'LR': L[:, ix['foot' + s_]] = qmul(qinv(N[:, ix['shin' + s_]]), G[:, ix['foot' + s_]])
+    return L
+def calm(L, keep):
+    """the game aims the head, so a performer's glances around the studio only get in its way: keep a little life around the head position they had most"""
+    L = L.copy()
+    for b in ('neck', 'head'):
+        i = ix[b]; q = qcont(L[:, i][:, None])[:, 0]; m = np.median(q, 0); m /= np.linalg.norm(m); L[:, i] = np.stack([slerp(m, x, np.array(keep)) for x in q])
+    return L
+def still(name, src, a, b, blend=12, tilt=0, gaze=None, **k):
+    L, r = clip(src); b = min(b, len(L) - 1); L, r = L[a:b + 1], r[a:b + 1].copy(); L, r = unyaw(L, r, heading(L[:, 0]).mean(), np.array([r[:, 0].mean(), 0, r[:, 2].mean()])); L = upright(L, r, tilt); L = L if gaze is None else calm(L, gaze); n = len(L) - blend
     w = np.linspace(0, 1, blend); L[:blend] = np.stack([slerp(L[n + i], L[i], np.array(w[i])) for i in range(blend)]); r[:blend] = r[n:n + blend] * (1 - w[:, None]) + r[:blend] * w[:, None]; store(name, L[:n], r[:n], loop=1, dur=n / FPS, speed=0, dir=0, **k); print(name, src, f'{n/FPS:.1f}s')
-still('idle', '139_02', 10, 190); still('wait', '141_20', 40, 150); still('talk', '139_25', 20, 150); still('stretch', '141_13', 5, 88); still('wave', '141_16', 5, 70); still('dance', '143_34', 20, 180); still('dance2', '143_35', 30, 200)
+still('idle', '139_02', 10, 190, tilt=5.5, gaze=.3); still('idle2', '76_09', 2, 134, tilt=3.5, gaze=.3); still('wait', '141_20', 40, 150, gaze=.3); still('talk', '139_25', 20, 150, tilt=4); still('stretch', '141_13', 5, 88); still('wave', '141_16', 5, 70); still('dance', '143_34', 20, 180); still('dance2', '143_35', 30, 200)
 def action(name, src, a, b, key=None, mirror=False, yaw_at=None, inplace=False, foot=None):
     L, r = clip(src); L, r = (R.mirror(L, r) if mirror else (L, r)); b = min(b, len(L) - 1); k = key if key is not None else a; y = heading(L[max(a, k - 10):k + 1, 0]) if yaw_at is None else heading(L[yaw_at:yaw_at + 1, 0]); yaw = np.angle(np.exp(1j * y).mean())
     o = np.array([r[k, 0], 0, r[k, 2]]); L, r = unyaw(L[a:b + 1], r[a:b + 1], yaw, o)
