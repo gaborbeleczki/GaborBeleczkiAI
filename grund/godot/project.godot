@@ -1,3 +1,4 @@
+; GRUND - football match in Godot 4. Open this file with Godot and press F5.
 config_version=5
 
 [application]
@@ -6,8 +7,24 @@ config/name="GRUND"
 config/description="Football with real ball physics: 144 clubs of the 2025/26 season"
 run/main_scene="res://game/main.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")
+boot_splash/bg_color=Color(0.078, 0.094, 0.106, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [physics]
 
 3d/physics_engine="Jolt Physics"
 common/physics_ticks_per_second=60
+
+[rendering]
+
+lights_and_shadows/directional_shadow/size=4096
+textures/default_filters/anisotropic_filtering_level=4

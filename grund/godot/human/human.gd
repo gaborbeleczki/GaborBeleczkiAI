@@ -18,6 +18,13 @@ var _skel: RID
 var _geo: Dictionary = {}
 var lod: int = 0
 
+## body and face of a player, always the same for the same person; strong ones look strong
+static func look_of(d: Dictionary) -> Dictionary:
+	var r := JSRng.new(int(d.id) * 7 + 13)
+	var s: float = d.a.str / 100.0
+	var bulk: float = clampf((s - 0.45) * 1.1 + r.gauss() * 0.12, 0.0, 0.8)
+	return { "seed": int(d.id), "height": d.height, "skin": d.look.skin, "hair": d.look.hair, "hairColor": d.look.hairColor, "beard": d.look.beard, "bulk": bulk, "slim": clampf((0.62 - s) * 1.2 + r.gauss() * 0.1, 0.0, 0.75), "heavy": 0.0 }
+
 ## work that may run in a thread: mixes the body and fills the meshes
 static func prepare(lib: HumanLib, l: Dictionary, o: Dictionary = {}) -> Human:
 	var h := Human.new()
@@ -47,6 +54,17 @@ static func prepare(lib: HumanLib, l: Dictionary, o: Dictionary = {}) -> Human:
 		if hg:
 			hg.surface(m, h.hair)
 		h._geo[d] = m
+	return h
+
+## the same person again, sharing meshes but with a pose of their own
+static func twin(o: Human, lib: HumanLib) -> Human:
+	var h := Human.new()
+	h.look = o.look
+	h.an = Animator.new(lib.rig, lib.moves, o.an.joints, o.an.scale, int(o.look.seed) + 1)
+	h.skin = o.skin
+	h.cloth = o.cloth
+	h.hair = o.hair
+	h._geo = o._geo
 	return h
 
 func _skin_geo(lib: HumanLib, w: Dictionary, J: PackedVector3Array, d: int, kit: bool, covered: bool) -> HumanLib.Geo:
@@ -97,7 +115,11 @@ func _kit_geo(lib: HumanLib, w: Dictionary, J: PackedVector3Array, d: int, glove
 	var dy: float = J[9].y - 0.99
 	var g: HumanLib.Geo = lib.part("shirt", d, w).mark(0.0)
 	for i in g.pos.size():
-		g.tag[i].y = smoothstep(1.32, 0.92, g.pos[i].y - dy)
+		var p: Vector3 = g.pos[i]
+		g.tag[i].y = smoothstep(1.32, 0.92, p.y - dy)
+		# cloth lies closer on the shoulder once the arms hang down
+		var c := Vector3(J[6].x + 0.03, J[6].y - 0.005, J[6].z)
+		g.pos[i] = p - g.nor[i] * 0.017 * smoothstep(0.135, 0.05, Vector3(absf(p.x), p.y, p.z).distance_to(c))
 	var s: HumanLib.Geo = lib.part("shorts", d, w).mark(1.0)
 	for i in s.pos.size():
 		var y: float = s.pos[i].y - dy

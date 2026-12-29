@@ -11,7 +11,7 @@ func _init() -> void:
 		var m := SimMatch.new(SimSetup.baseCfg(SimSetup.teamOf(db, lg[s % lg.size()]), SimSetup.teamOf(db, lg[(s * 7 + 3) % lg.size()]), s, float(a[3]) if a.size() > 3 else 150.0))
 		if a.size() > 2:
 			m.cfg.human = 0
-			m.cfg.extra = true
+			m.cfg.extraTime = true
 			m.cfg.penalties = true
 		var t0 := Time.get_ticks_usec()
 		var i := 0

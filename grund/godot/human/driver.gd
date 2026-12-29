@@ -26,8 +26,13 @@ class Snap:
 	var w: float
 	var reach: bool ## w belongs to the hands
 
+const KEEP: int = 720 ## steps remembered for replays (12 seconds)
 var a := Snap.new()
 var b := Snap.new()
+var ring: Array[Snap] = []
+var at: int = -1
+var limbs := PackedFloat32Array() ## arms, legs, trunk and head as capsules in the world, for the ball to bounce off
+const CAPS: Array = [[3, 4, 0.10], [0, 3, 0.15], [6, 14, 0.08], [6, 7, 0.05], [14, 15, 0.05], [7, 8, 0.04], [15, 16, 0.04], [9, 10, 0.075], [17, 18, 0.075], [10, 11, 0.055], [18, 19, 0.055], [11, 12, 0.05], [19, 20, 0.05]]
 var an: Animator
 var clips: Dictionary
 var pos := Vector3.ZERO
@@ -58,16 +63,16 @@ func _action(p: SimP, m: SimMatch, s: Snap) -> void:
 		if m.held == p:
 			_clip(s, "gkhold", m.time, false, true)
 		return
-	var L: bool = act.foot == "L"
+	var L: bool = act.get("foot") == "L"
 	match act.k:
 		"pass": _clip(s, "pass", _key("pass", act, 1.15), L)
 		"cross": _clip(s, "cross", _key("cross", act), L)
 		"drive", "volley": _clip(s, "drive", _key("drive", act), L)
 		"shot":
-			var c: String = "shot" if p.i % 2 else "shot2"
+			var c: String = "shot" if int(p.i) % 2 else "shot2"
 			_clip(s, c, _key(c, act), L)
 		"header":
-			if (act.spec and m.ball.py > 2.15) or act.y > 0.4:
+			if (act.get("spec") and m.ball.py > 2.15) or act.y > 0.4:
 				_clip(s, "leap", _key("leap", act, 1.1))
 			else:
 				_clip(s, "header", _key("header", act))
@@ -87,7 +92,7 @@ func _action(p: SimP, m: SimMatch, s: Snap) -> void:
 		"gkthrow": _clip(s, "gkthrow", _key("gkthrow", act), L)
 		"fall", "getup":
 			var c: String = "tumble" if act.get("clip") == "tumble" else "fallback"
-			_clip(s, c, (act.t + (1.25 if act.k == "getup" else 0.0)) * (clips[c].dur / 2.15), p.i % 2 == 1)
+			_clip(s, c, (act.t + (1.25 if act.k == "getup" else 0.0)) * (clips[c].dur / 2.15), int(p.i) % 2 == 1)
 		"chest": _clip(s, "chest", _key("chest", act))
 		"thigh": _clip(s, "thighup", _key("thighup", act), L)
 		"despair": _clip(s, "despair", minf(act.t, clips.despair.dur - 0.01))
@@ -106,12 +111,52 @@ func _action(p: SimP, m: SimMatch, s: Snap) -> void:
 				_clip(s, c if clips.has(c) else "armsup", act.t, false, c == "armsup")
 		"skill": _clip(s, "skill", act.t * 1.15, L)
 
+func _next() -> Snap:
+	at = (at + 1) % KEEP
+	if ring.size() <= at:
+		ring.append(Snap.new())
+	a = b
+	b = ring[at]
+	return b
+
+## show the moment `back` steps ago (replays); 0 returns to the present
+func rewind(back: int) -> void:
+	var n: int = ring.size()
+	b = ring[posmod(at - back, n)]
+	a = ring[posmod(at - back - 1, n)]
+
+## somebody without a role in the simulation: referee, assistants, coaches
+func capture_extra(e) -> void:
+	var s: Snap = _next()
+	var fx: float = sin(e.h)
+	var fz: float = cos(e.h)
+	s.x = e.x
+	s.y = 0.0
+	s.z = e.z
+	s.h = e.h
+	s.sp = sqrt(e.vx * e.vx + e.vz * e.vz)
+	s.acc_f = e.ax * fx + e.az * fz
+	s.acc_s = e.ax * fz - e.az * fx
+	s.vx = e.vx
+	s.vz = e.vz
+	s.ux = e.ux
+	s.uz = e.uz
+	s.rem = e.rem
+	s.want = e.want
+	s.clip = e.clip
+	s.t = e.t
+	s.upper = e.upper
+	s.side = -1
+	s.w = 0.0
+
 ## called once after every simulation step
 func capture(p: SimP, m: SimMatch, thrower) -> void:
-	var s: Snap = a
-	a = b
-	b = s
+	var s: Snap = _next()
 	var B: SimBall = m.ball
+	if p.jx != 0.0 or p.jz != 0.0:
+		an.shove += Vector2(p.jx, p.jz)
+		p.jx = 0.0
+		p.jz = 0.0
 	var act = p.act
 	s.x = p.x
 	s.y = p.y
@@ -135,14 +180,14 @@ func capture(p: SimP, m: SimMatch, thrower) -> void:
 	var bx: float = B.px - p.x
 	var bz: float = B.pz - p.z
 	var d: float = sqrt(bx * bx + bz * bz)
-	if act != null and act.spec != null and act.k in ["pass", "shot", "drive", "cross", "volley"]:
+	if act != null and act.get("spec") != null and act.k in ["pass", "shot", "drive", "cross", "volley"]:
 		var x: float = (act.t - act.hit) / 0.075
 		s.w = exp(-x * x) * (0.8 if act.t > act.hit else 1.0)
-		s.side = 0 if act.foot == "L" else 1
+		s.side = 0 if act.get("foot") == "L" else 1
 	elif act != null and act.k == "poke":
 		var x: float = (act.t - act.hit) / 0.08
 		s.w = exp(-x * x) * 0.8
-		s.side = 0 if act.foot == "L" else 1
+		s.side = 0 if act.get("foot") == "L" else 1
 	elif m.owner == p and act == null and B.py < 0.5 and d < 0.95:
 		# standing over a resting ball the foot stays down
 		s.w = 0.75 * smoothstep(0.12, 0.0, absf(p.nextTouch - 0.01)) * smoothstep(0.5, 1.3, maxf(s.sp, sqrt(B.vx * B.vx + B.vz * B.vz)))
@@ -225,3 +270,15 @@ func pose(k: float, ball: Vector3, dt: float) -> void:
 			an.strike = Vector3(l.x + (0.03 if B.side == 0 else -0.03), clampf(l.y, 0.09, 1.1) + 0.01, l.z - 0.2)
 			an.strike_w = B.w * 0.9
 	an.update(dt)
+	if limbs.is_empty():
+		limbs.resize(CAPS.size() * 7)
+	var i: int = 0
+	for c in CAPS:
+		for q in 2:
+			var v: Vector3 = an.P[c[q]] * S
+			limbs[i] = pos.x + v.x * cs + v.z * sn
+			limbs[i + 1] = pos.y + v.y
+			limbs[i + 2] = pos.z - v.x * sn + v.z * cs
+			i += 3
+		limbs[i] = c[2]
+		i += 1

@@ -250,6 +250,7 @@ func step(dt: float = float(1) / 60) -> void:
 				predT = 0
 	if phase == "play" or (shoot != null and shoot.state == "fly"):
 		contacts(dt)
+		bodies(dt)
 		if not (cfg.get("free")):
 			rules()
 	var near: float = maxf(adv(0, ball_.px), adv(1, ball_.px))
@@ -591,6 +592,113 @@ func round_(p: SimP) -> Array:
 		return [p.x, ((_t23 if _t23 else 1)) * (w + 0.9)]
 	return [p.tx, p.tz]
 
+## does the ball run into this very body within the next `far` metres? [distance, normal x, y, z] of the first contact
+func limbHit(p: SimP, far: float):
+	var L = p.limbs
+	var b: SimBall = ball
+	if not (L != null):
+		return null
+	var rx: float = b.vx - p.vx
+	var ry: float = b.vy
+	var rz: float = b.vz - p.vz
+	var rl: float = sqrt(((rx * rx) + (ry * ry)) + (rz * rz))
+	if rl < 1:
+		return null
+	var ux: float = rx / rl
+	var uy: float = ry / rl
+	var uz: float = rz / rl
+	var s: float = 0
+	while s <= far:
+		var x: float = b.px + (ux * s)
+		var y: float = b.py + (uy * s)
+		var z: float = b.pz + (uz * s)
+		var best_: float = 0
+		var nx: float = 0
+		var ny: float = 0
+		var nz: float = 0
+		for i in range(0, L.size(), 7):
+			var ax: float = L[i]
+			var ay: float = L[int(i + 1)]
+			var az: float = L[int(i + 2)]
+			var ex: float = (L[int(i + 3)]) - ax
+			var ey: float = (L[int(i + 4)]) - ay
+			var ez: float = (L[int(i + 5)]) - az
+			var t: float = clampf(((((x - ax) * ex) + ((y - ay) * ey)) + ((z - az) * ez)) / ((((ex * ex) + (ey * ey)) + (ez * ez)) + 0.000001), 0, 1)
+			var dx: float = (x - ax) - (ex * t)
+			var dy: float = (y - ay) - (ey * t)
+			var dz: float = (z - az) - (ez * t)
+			var d: float = sqrt(((dx * dx) + (dy * dy)) + (dz * dz))
+			var pen: float = ((L[int(i + 6)]) + 0.11) - d
+			if (pen > best_ and d > 0.0001) and (((dx * ux) + (dy * uy)) + (dz * uz)) < 0:
+				best_ = pen
+				nx = dx / d
+				ny = dy / d
+				nz = dz / d
+		if best_ > 0:
+			return [s, nx, ny, nz]
+		s += 0.07
+	return null
+
+## the ball bounces off a shin, a back, a head: angle and pace follow from where it hits
+func deflect(p: SimP, hit: Array, rs: float) -> void:
+	var b: SimBall = ball
+	var rx: float = b.vx - p.vx
+	var ry: float = b.vy
+	var rz: float = b.vz - p.vz
+	var _t24 = (sqrt(((rx * rx) + (ry * ry)) + (rz * rz)))
+	var rl: float = (_t24 if _t24 else 1)
+	var s: float = hit[0]
+	var nx: float = hit[1]
+	var ny: float = hit[2]
+	var nz: float = hit[3]
+	var vn: float = ((rx * nx) + (ry * ny)) + (rz * nz)
+	var e: float = (1.5 if b.py > 1.45 else 1.34)
+	b.px += (rx / rl) * s
+	b.py = maxf(0.11, b.py + ((ry / rl) * s))
+	b.pz += (rz / rl) * s
+	b.vx = p.vx + ((rx - ((nx * vn) * e)) * 0.72)
+	b.vy = (ry - ((ny * vn) * e)) * 0.72
+	b.vz = p.vz + ((rz - ((nz * vn) * e)) * 0.72)
+	if b.py < 0.2 and b.vy < 0:
+		b.vy *= -0.4
+	p.jx += rx * 0.05
+	p.jz += rz * 0.05
+	p.cool = maxf(p.cool, 0.22)
+	var foe: bool = last != null and last.team != p.team
+	if (foe and last != null) and last.kind == "shot":
+		ev("block", p.team, { "p": p, "v": rs })
+	if last != null and foe:
+		last.counted = true
+		last.off.clear()
+	lastTouch = p
+	owner = null
+	predT = 0
+	ev("kick", p.team, { "v": rs * 0.5 })
+
+## fast balls also hit those who are not looking: on the ground, turning away, or in the wrong place
+func bodies(dt: float) -> void:
+	var b: SimBall = ball
+	if held or owner:
+		return
+	var sp: float = sqrt((b.vx * b.vx) + (b.vz * b.vz))
+	if sp < 7:
+		return
+	for p: SimP in ps:
+		if (((not (p.limbs != null)) or p.off) or p == lastTouch) or (last != null and last.p == p):
+			continue
+		if not ((p.cool > 0 or p.stun > 0) or p.act != null):
+			continue
+		if p.gk and inBox(p.x, p.z, p.team):
+			continue
+		if (p.act != null and p.act.get("spec") != null) and (not p.act.done):
+			continue
+		if JS.dist2(p.x, p.z, b.px, b.pz) > 2.2:
+			continue
+		var hit = limbHit(p, sp * dt)
+		if hit != null:
+			deflect(p, hit, sp)
+			return
+
 func separate() -> void:
 	var ps_: Array = ps
 	var n: float = ps_.size()
@@ -624,6 +732,10 @@ func separate() -> void:
 			b.z += (nz * o) * (1 - k)
 			var rv: float = ((b.vx - a.vx) * nx) + ((b.vz - a.vz) * nz)
 			if rv < 0:
+				a.jx += (nx * rv) * k
+				a.jz += (nz * rv) * k
+				b.jx -= (nx * rv) * (1 - k)
+				b.jz -= (nz * rv) * (1 - k)
 				a.vx += ((nx * rv) * k) * 0.8
 				a.vz += ((nz * rv) * k) * 0.8
 				b.vx -= ((nx * rv) * (1 - k)) * 0.8
@@ -674,9 +786,9 @@ func dribble(p: SimP) -> void:
 		return
 	if (((a != null and (not (((a.k == "chest" or a.k == "thigh") or a.k == "poke") and a.t > (a.hit + 0.08)))) or p.stun > 0) or b.py > 0.55) or d > 1.18:
 		return
-	var _t24 = want(p)
-	var ux: float = _t24[0]
-	var uz: float = _t24[1]
+	var _t25 = want(p)
+	var ux: float = _t25[0]
+	var uz: float = _t25[1]
 	var us: float = sqrt((ux * ux) + (uz * uz))
 	var bs: float = JS.hyp(b.vx, b.vz)
 	var turn: float = (absf(JS.angDiff(atan2(b.vx, b.vz), atan2(ux, uz))) if us > 1 and bs > 1 else 0)
@@ -715,8 +827,8 @@ func dribble(p: SimP) -> void:
 	var es: float = JS.hyp(ex, ez)
 	var wx: float = (fx if us < 0.5 else (ux / us) + ((ex / es if es > 0.5 else 0)))
 	var wz: float = (fz if us < 0.5 else (uz / us) + ((ez / es if es > 0.5 else 0)))
-	var _t25 = JS.hyp(wx, wz)
-	var wl: float = (_t25 if _t25 else 1)
+	var _t26 = JS.hyp(wx, wz)
+	var wl: float = (_t26 if _t26 else 1)
 	var ld: float = (lead * (1 - (0.35 * block))) * (1 - (0.3 * clampf(turn / 2, 0, 1)))
 	var pr: float = clampf(1 - ((p.press - 0.6) / 2), 0, 1)
 	var e: float = (((1 - dri) * ((0.12 + (0.55 * pow(us / 9, 2))) + (0.35 * pr))) * ((1.2 if cfg.surface == "wet" else 1))) + 0.012
@@ -799,7 +911,15 @@ func control(p: SimP) -> void:
 	var ctl: float = p.a("ctl") * skill[p.team]
 	var foe = ((last.team != p.team) if last != null else false) and last.kind != "touch"
 	var pr: float = clampf(1 - ((p.press - 0.5) / 1.8), 0, 1)
-	if (foe and rs > 13) and b.py < 1.9:
+	var stray: bool = ((((not foe) and p.limbs != null) and rs > 16) and last != null) and last.kind == "shot"
+	if ((foe or stray) and rs > 13) and b.py < 1.9:
+		var hit = (limbHit(p, 0.95) if p.limbs != null else null)
+		if (p.limbs != null and (not (hit != null))) and (stray or rng.chance(0.4)):
+			p.cool = 0.1
+			return
+		if hit != null and (stray or rs > 17):
+			deflect(p, hit, rs)
+			return
 		var ok: float = clampf((0.25 + (ctl * 0.75)) - ((rs - 13) * 0.05), 0.04, 0.8)
 		if not (rng.chance(ok)):
 			var k: float = 0.18 + (rng.next() * 0.25)
@@ -828,9 +948,9 @@ func control(p: SimP) -> void:
 		return
 	var hard: float = ((clampf((rs - 5) / 20, 0, 1.2)) + ((0.25 if b.py > 0.7 else 0))) + (pr * 0.3)
 	var e: float = maxf(0, (hard * (1.28 - ctl)) * (0.6 + (0.6 * (absf(rng.gauss())))))
-	var _t26 = ([((st.x * st.v) * p.vmax) * 0.92, ((st.z * st.v) * p.vmax) * 0.92] if st != null else want(p))
-	var ux: float = _t26[0]
-	var uz: float = _t26[1]
+	var _t27 = ([((st.x * st.v) * p.vmax) * 0.92, ((st.z * st.v) * p.vmax) * 0.92] if st != null else want(p))
+	var ux: float = _t27[0]
+	var uz: float = _t27[1]
 	var us: float = sqrt((ux * ux) + (uz * uz))
 	if b.py > 0.75 and b.py < 1.6:
 		if p.act == null:
@@ -853,15 +973,15 @@ func control(p: SimP) -> void:
 			var w: float = 1.3 * (1 - (od / 3))
 			cx += (wx / od) * w
 			cz += (wz / od) * w
-			var _t27 = JS.hyp(cx, cz)
-			var l: float = (_t27 if _t27 else 1)
+			var _t28 = JS.hyp(cx, cz)
+			var l: float = (_t28 if _t28 else 1)
 			cx = float(cx) / (l)
 			cz = float(cz) / (l)
 			if not p.manual:
 				if (adv(p.team, p.x) < ((-L2) + 9) and absf(p.z) < 9) and (cx * dir[p.team]) < 0.2:
 					cx = dir[p.team] * 0.5
-					var _t28 = signf(p.z)
-					cz = ((_t28 if _t28 else 1)) * 0.86
+					var _t29 = signf(p.z)
+					cz = ((_t29 if _t29 else 1)) * 0.86
 				p.tx = p.x + (cx * 6)
 				p.tz = p.z + (cz * 6)
 	var air: bool = b.py > 0.75
@@ -937,8 +1057,8 @@ func kick(p: SimP, spec) -> void:
 	var b: SimBall = ball
 	var dx: float = spec.x - b.px
 	var dz: float = spec.z - b.pz
-	var _t29 = (sqrt((dx * dx) + (dz * dz)))
-	var d: float = (_t29 if _t29 else 1)
+	var _t30 = (sqrt((dx * dx) + (dz * dz)))
+	var d: float = (_t30 if _t30 else 1)
 	var turn: float = absf(JS.angDiff(p.h, atan2(dx, dz)))
 	var hi = b.py > 1.45 and spec.get("first")
 	var k: String = ("throwin" if spec.kind == "throw" else ("header" if hi else (("volley" if b.py > 0.45 else ("shot" if spec.power > 0.55 else "drive")) if spec.kind == "shot" else ("cross" if (spec.kind == "lob" or spec.kind == "cross") or spec.kind == "clear" else "pass"))))
@@ -1068,8 +1188,8 @@ func strike(p: SimP, a) -> void:
 			var va: float = (4.2 * firm if s.kind == "through" else (clampf(((5.2 + SimAi.tune.pv) + (D3 * 0.11)) + (s.power * 2.6), 5, 12)) + ((firm - 1) * 11))
 			var r = SimBall.groundSpeed(D3, va, sf)
 			var v2: float = minf(r.v, 27)
-			var _t30 = JS.hyp(x - b.px, z - b.pz)
-			var dd: float = (_t30 if _t30 else 1)
+			var _t31 = JS.hyp(x - b.px, z - b.pz)
+			var dd: float = (_t31 if _t31 else 1)
 			L = { "vx": ((x - b.px) / dd) * v2, "vy": 0.25 + (D3 * 0.012), "vz": ((z - b.pz) / dd) * v2, "wx": 0, "wy": (-side) * 0.4, "wz": 0, "t": r.t }
 			L.wx = (float(L.vz) / SimBall.R) * 0.6
 			L.wz = (float(-L.vx) / SimBall.R) * 0.6
@@ -1091,8 +1211,8 @@ func strike(p: SimP, a) -> void:
 	owner = null
 	p.cool = 0.4
 	p.s.touches += 1
-	var _t31 = JS.hyp(b.vx, b.vz)
-	var kv: float = (_t31 if _t31 else 1)
+	var _t32 = JS.hyp(b.vx, b.vz)
+	var kv: float = (_t32 if _t32 else 1)
 	for q2: SimP in teams[int(1 - p.team)]:
 		if q2.off or q2.gk:
 			continue
@@ -1101,8 +1221,8 @@ func strike(p: SimP, a) -> void:
 		var qd: float = JS.hyp(qx, qz)
 		if qd > 1.9:
 			continue
-		var _t32 = (qd * kv)
-		var c2: float = ((qx * b.vx) + (qz * b.vz)) / ((_t32 if _t32 else 1))
+		var _t33 = (qd * kv)
+		var c2: float = ((qx * b.vx) + (qz * b.vz)) / ((_t33 if _t33 else 1))
 		if c2 < 0.86 or (not (rng.chance((((c2 - 0.86) * 5) * ((1.2 * SimAi.tune.block if s.kind == "shot" else 0.5 * SimAi.tune.cut))) + ((0.05 * SimAi.tune.block if s.kind == "shot" else 0.05 * SimAi.tune.cut))))):
 			q2.cool = maxf(q2.cool, 0.16 + (1.2 / kv))
 	if not dead:
@@ -1126,8 +1246,8 @@ func strike(p: SimP, a) -> void:
 func onTarget() -> bool:
 	var g = cfg.pitch
 	var a: PackedFloat32Array = pred
-	var _t33 = signf(ball.vx)
-	var d: float = (_t33 if _t33 else 1)
+	var _t34 = signf(ball.vx)
+	var d: float = (_t34 if _t34 else 1)
 	for i in range(1, ceili(NP)):
 		var x0: float = a[int((i * 3) - 3)]
 		var x1: float = a[int(i * 3)]
@@ -1280,10 +1400,10 @@ func rules() -> void:
 			return
 		if not g.walls:
 			var def: int = (1 if (x * dir[0]) > 0 else 0)
-			var _t34 = (lastTouch.team if lastTouch != null else null)
-			var lt: int = (_t34 if _t34 != null else def)
-			var _t35 = signf(b.pz)
-			var s: float = (_t35 if _t35 else 1)
+			var _t35 = (lastTouch.team if lastTouch != null else null)
+			var lt: int = (_t35 if _t35 != null else def)
+			var _t36 = signf(b.pz)
+			var s: float = (_t36 if _t36 else 1)
 			if (last.kind if last != null else null) == "shot" and (not last.counted):
 				last.counted = true
 				ev("miss", last.team, { "p": last.p, "v": JS.hyp(maxf(0, absf(b.pz) - g.goalHalfW), maxf(0, b.py - g.goalH)) })
@@ -1298,8 +1418,8 @@ func rules() -> void:
 				stop("goalkick", def, signf(x) * (L2_ - (5.5 * g.box)), (s * 6) * g.box, 1.1)
 			return
 	if ((not g.walls) and absf(b.pz) > (W2_ + SimBall.R)) and (not (shoot != null)):
-		var _t36 = (lastTouch.team if lastTouch != null else null)
-		var t: int = 1 - ((_t36 if _t36 != null else 0))
+		var _t37 = (lastTouch.team if lastTouch != null else null)
+		var t: int = 1 - ((_t37 if _t37 != null else 0))
 		if last != null:
 			last.counted = true
 		stop("throw", t, clampf(x, (-L2_) + 1, L2_ - 1), signf(b.pz) * W2_, 0.55)
@@ -1345,8 +1465,8 @@ func goal(team: int) -> void:
 	for q: SimP in ps:
 		q.think = 0
 		if (q.team == team and (not own)) and q == p:
-			var _t37 = JS.dist2(q.x, q.z, cx, cz)
-			var d: float = (_t37 if _t37 else 1)
+			var _t38 = JS.dist2(q.x, q.z, cx, cz)
+			var d: float = (_t38 if _t38 else 1)
 			q.act = mk(q, "celebrate", 9, 9, (cx - q.x) / d, (cz - q.z) / d, { "v": 5.5, "clip": rng.pick(["plane", "kneeslide", "armsup", "plane"]) })
 	if JS.truthy(cfg.get("firstTo") and score[team] >= cfg.get("firstTo")):
 		ending = true
@@ -1376,8 +1496,8 @@ func taker(type: String, team: int, x: float, z: float) -> SimP:
 	if (((cfg.get("lockId") != null and (ctrl.team if ctrl != null else null) == team) and (not ctrl.off)) and ((type == "penalty" or type == "freekick") or type == "corner")) and ctrl.def.a.fin > 60:
 		return ctrl
 	if type == "goalkick":
-		var _t38 = gk(team)
-		return (_t38 if _t38 != null else out[0])
+		var _t39 = gk(team)
+		return (_t39 if _t39 != null else out[0])
 	if type == "penalty":
 		return by.call((func(p4: SimP): return p4.def.a.fin + (p4.def.a.cur * 0.3)))
 	if type == "corner":
@@ -1386,8 +1506,8 @@ func taker(type: String, team: int, x: float, z: float) -> SimP:
 		return (by.call((func(p6: SimP): return (p6.def.a.cur + (p6.def.a["pow"] * 0.4)) + (p6.def.a.fin * 0.3))) if (pending.get("direct") if pending != null else null) else (JS.sort(out, (func(a2: SimP, b2: SimP): return JS.dist2(a2.x, a2.z, x, z) - JS.dist2(b2.x, b2.z, x, z))))[0])
 	if type == "kickoff":
 		return out[int(out.size() - 1)]
-	var _t39 = (pending.get("taker") if pending != null else null)
-	return (_t39 if _t39 != null else (JS.sort(out, (func(a3: SimP, b3: SimP): return JS.dist2(a3.x, a3.z, x, z) - JS.dist2(b3.x, b3.z, x, z))))[0])
+	var _t40 = (pending.get("taker") if pending != null else null)
+	return (_t40 if _t40 != null else (JS.sort(out, (func(a3: SimP, b3: SimP): return JS.dist2(a3.x, a3.z, x, z) - JS.dist2(b3.x, b3.z, x, z))))[0])
 
 func setup() -> void:
 	var r = pending
@@ -1431,9 +1551,9 @@ func setup() -> void:
 			for p3: SimP in teams[t]:
 				if p3.off:
 					continue
-				var _t40 = anchor(p3, t == r.team, r.type == "kickoff")
-				var x2: float = _t40[0]
-				var z2: float = _t40[1]
+				var _t41 = anchor(p3, t == r.team, r.type == "kickoff")
+				var x2: float = _t41[0]
+				var z2: float = _t41[1]
 				put.call(p3, x2, z2)
 		if r.type == "kickoff":
 			for p4: SimP in teams[int(1 - r.team)]:
@@ -1465,8 +1585,8 @@ func setup() -> void:
 			else:
 				for p7: SimP in teams[int(1 - r.team)]:
 					if ((not p7.off) and (not p7.gk)) and JS.dist2(p7.x, p7.z, r.x, r.z) < 9.15:
-						var _t41 = (p7.x - r.x)
-						var q2: float = atan2((((-dir[r.team]) * 0) + p7.z) - r.z, (_t41 if _t41 else d))
+						var _t42 = (p7.x - r.x)
+						var q2: float = atan2((((-dir[r.team]) * 0) + p7.z) - r.z, (_t42 if _t42 else d))
 						put.call(p7, r.x + (cos(q2) * 9.3), r.z + (sin(q2) * 9.3))
 			var back: float = (2.6 if r.get("direct") else 0.8)
 			put.call(tk, (r.x - (sin(aim) * back)) + (((cos(aim) * ((-0.9 if tk.def.foot == "L" else 0.9))) * (-1) if r.get("direct") else 0)), (r.z - (cos(aim) * back)) + ((sin(aim) * ((-0.9 if tk.def.foot == "L" else 0.9)) if r.get("direct") else 0)), aim)
@@ -1505,16 +1625,16 @@ func cornerPos(r, put) -> void:
 	var tk: SimP = taker("corner", r.team, r.x, r.z)
 	var spots: Array = [[5.5, 2.5], [7, -1.5], [9.5, 4.5], [10.5, -4.5], [6.5, -5.5], [15, 0.5], [19, 9], [21, -8], [38, 6], [41, -8]]
 	var air: Array = JS.sort((att.filter((func(p2: SimP): return p2 != tk))), (func(a: SimP, b: SimP): return b.def.a.hea - a.def.a.hea))
-	var _t42 = air
-	for i in range(_t42.size()):
-		var p3 = _t42[i]
-		var _t43 = JS.at(spots, i)
-		var q: Array = (_t43 if _t43 != null else [30, 0])
+	var _t43 = air
+	for i in range(_t43.size()):
+		var p3 = _t43[i]
+		var _t44 = JS.at(spots, i)
+		var q: Array = (_t44 if _t44 != null else [30, 0])
 		put.call(p3, gx - ((d * q[0]) * k), (s * q[1]) * k)
 	var def: Array = JS.sort(((teams[int(1 - r.team)]).filter((func(p4: SimP): return (not p4.off) and (not p4.gk)))), (func(a2: SimP, b2: SimP): return b2.def.a.hea - a2.def.a.hea))
-	var _t44 = def
-	for i2 in range(_t44.size()):
-		var p5 = _t44[i2]
+	var _t45 = def
+	for i2 in range(_t45.size()):
+		var p5 = _t45[i2]
 		if i2 < 6 and air[i2]:
 			p5.mark = air[i2]
 			put.call(p5, air[i2].x + ((d * 0.9) * k), air[i2].z + (s * 0.35))
@@ -1541,9 +1661,9 @@ func wall(r, put, tk: SimP) -> void:
 	var wx: float = r.x + ((ux / l) * 9.15)
 	var wz: float = r.z + ((uz / l) * 9.15)
 	var def: Array = JS.sort(((teams[int(1 - r.team)]).filter((func(p: SimP): return (not p.off) and (not p.gk)))), (func(a: SimP, b: SimP): return b.def.height - a.def.height))
-	var _t45 = def
-	for i in range(_t45.size()):
-		var p2 = _t45[i]
+	var _t46 = def
+	for i in range(_t46.size()):
+		var p2 = _t46[i]
 		if i < n:
 			var o: float = (i - (float(n - 1) / 2)) * 0.62
 			put.call(p2, wx - ((uz / l) * o), wz + ((ux / l) * o))
@@ -1551,9 +1671,9 @@ func wall(r, put, tk: SimP) -> void:
 		elif i < (n + 5):
 			put.call(p2, gx - (d * (9 + (fmod(i * 3, 7)))), ((fmod(i * 5, 9)) - 4) * 2.6)
 	var att: Array = JS.sort((teams[r.team].filter((func(p3: SimP): return ((not p3.off) and (not p3.gk)) and p3 != tk))), (func(a2: SimP, b2: SimP): return b2.def.a.hea - a2.def.a.hea))
-	var _t46 = att.slice(0, 5)
-	for i2 in range(_t46.size()):
-		var p4 = _t46[i2]
+	var _t47 = att.slice(0, 5)
+	for i2 in range(_t47.size()):
+		var p4 = _t47[i2]
 		put.call(p4, gx - (d * (10.5 + (fmod(i2 * 3, 7)))), (((fmod(i2 * 5, 9)) - 4) * 2.9) + 1)
 	var g: SimP = gk(1 - r.team)
 	if g:
@@ -1635,8 +1755,8 @@ func doSubs() -> void:
 		out.hist = (((out.hist if out.hist != null else [])) + [{ "def": old, "s": out.s }])
 		out.def = tuned(inn, team, out.slot)
 		out.s = JS.join(JS.join(out.s), { "goals": 0, "assists": 0, "shots": 0, "onT": 0, "xg": 0, "pass": 0, "passOk": 0, "tackles": 0, "inter": 0, "saves": 0, "fouls": 0, "dist": 0, "touches": 0, "keyPass": 0, "dribbles": 0 })
-		var _t47 = inn.get("fit")
-		out.st = (_t47 if _t47 != null else 1)
+		var _t48 = inn.get("fit")
+		out.st = (_t48 if _t48 != null else 1)
 		out.yellow = 0
 		out.tune()
 		cfg.teams[team].bench = cfg.teams[team].bench.filter((func(b): return b.id != inn.id))
@@ -1663,9 +1783,9 @@ func shootoutStep(dt: float) -> void:
 			return
 		var t: int = s.turn
 		var list: Array = JS.sort((teams[t].filter((func(p: SimP): return (not p.off) and (not p.gk)))), (func(a: SimP, b: SimP): return b.def.a.fin - a.def.a.fin))
-		var _t48 = s.order[t]
+		var _t49 = s.order[t]
 		s.order[t] += 1
-		var tk: SimP = list[int(fmod(_t48, list.size()))]
+		var tk: SimP = list[int(fmod(_t49, list.size()))]
 		var g: SimP = gk(1 - t)
 		var k: float = cfg.pitch.box
 		dir = ([1, -1] if t == 0 else [-1, 1])
@@ -1725,13 +1845,13 @@ func shootResult(ok: bool) -> void:
 	if s.state != "fly":
 		return
 	pens[s.turn].append(ok)
-	var _t50 = null
+	var _t51 = null
 	if ok:
-		_t50 = (last.p if last != null else null)
+		_t51 = (last.p if last != null else null)
 	else:
-		var _t49 = gk(1 - s.turn)
-		_t50 = (_t49 if _t49 != null else null)
-	ev(("goal" if ok else "save"), (s.turn if ok else 1 - s.turn), { "p": _t50, "v": 99 })
+		var _t50 = gk(1 - s.turn)
+		_t51 = (_t50 if _t50 != null else null)
+	ev(("goal" if ok else "save"), (s.turn if ok else 1 - s.turn), { "p": _t51, "v": 99 })
 	var a: float = (pens[0].filter(JS.truthy)).size()
 	var b: float = (pens[1].filter(JS.truthy)).size()
 	var na: float = pens[0].size()

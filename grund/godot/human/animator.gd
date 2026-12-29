@@ -51,6 +51,8 @@ var strike := Vector3.ZERO
 var strike_w: float = 0.0
 var hands := Vector3.ZERO
 var hands_w: float = 0.0
+## a push from another body (world x, z); the upper body gives way and springs back
+var shove := Vector2.ZERO
 # ---- result
 var mats: Array[Transform3D] = []
 var P := PackedVector3Array()
@@ -82,6 +84,8 @@ var _yaw: float = 0.0
 var _pitch: float = 0.0
 var _lean_f: float = 0.0
 var _lean_s: float = 0.0
+var _sway := Vector2.ZERO
+var _sway_v := Vector2.ZERO
 var _q1: Array[Quaternion] = []
 var _q2: Array[Quaternion] = []
 var _r1 := Vector3.ZERO
@@ -391,6 +395,7 @@ func update(dt: float) -> void:
 		_fk(1, 3)
 		_pre(2, r)
 		_fk(2, 9)
+	_give(dt, w)
 	_head(dt)
 	_shoulders()
 	_plant(dt, not full)
@@ -400,6 +405,25 @@ func update(dt: float) -> void:
 	_fresh = false
 	_lx = at_x
 	_lz = at_z
+
+func _give(dt: float, w: float) -> void:
+	if shove != Vector2.ZERO:
+		var c: float = cos(at_h)
+		var s: float = sin(at_h)
+		_sway_v += (Vector2(shove.x * c - shove.y * s, shove.x * s + shove.y * c) * 1.5).limit_length(3.4)
+		shove = Vector2.ZERO
+	var h: float = minf(dt, 0.033)
+	_sway_v += (-_sway * 95.0 - _sway_v * 11.0) * h
+	_sway += _sway_v * h
+	var l: float = _sway.length()
+	if l < 0.004:
+		return
+	var ax := Vector3(_sway.y / l, 0.0, -_sway.x / l)
+	var g: float = minf(l, 0.42) * w
+	_pre(1, Quaternion(ax, g * 0.55))
+	_fk(1, 3)
+	_pre(2, Quaternion(ax, g * 0.45))
+	_fk(2, 9)
 
 func _head(dt: float) -> void: # eyes on the ball
 	var k: float = 1.0 - _act_w * 0.6

@@ -53,7 +53,7 @@ void fragment() {
 	} else if (tag < 1.5) {
 		if (has_print) {
 			vec4 d = stamp(au, vec4(505, 88, 198, 304), vec4(0, 0, 334, 512), dx, dy) + stamp(au, vec4(161, 224, 80, 90), vec4(340, 0, 160, 180), dx, dy) + stamp(au, vec4(432, 676, 50, 56), vec4(340, 190, 160, 180), dx, dy);
-			col = mix(col, d.rgb / max(d.a, 0.001), d.a);
+			col = mix(col, d.rgb, d.a);
 		}
 		if (tag < 0.5 && au.x > 850.0 && au.x < 888.0 && au.y < 297.0) col = mix(col, band.rgb, band.a);
 	}

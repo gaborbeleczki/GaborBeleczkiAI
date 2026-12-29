@@ -11,7 +11,7 @@ static func keeperAct(m: SimMatch, p: SimP, dt: float) -> void:
 	var gx: float = (-d) * m.L2
 	var b: SimBall = m.ball
 	var k: float = g.box
-	var st = p
+	var st: SimP = p
 	var face: float = atan2(b.px - p.x, b.pz - p.z)
 	var go = func(x: float, z: float, v: float):
 		p.tx = x
@@ -57,7 +57,7 @@ static func keeperAct(m: SimMatch, p: SimP, dt: float) -> void:
 			go.call(gx + (d * 0.15), sway, 0.4)
 			if m.ctrl == p:
 				st.guess = (signf(m.input_.mz) if absf(m.input_.mz) > 0.3 else 0)
-			elif st.get("guessT") != r:
+			elif not is_same(st.guessT, r):
 				st.guessT = r
 				st.guess = (0 if m.rng.chance(0.16) else (1 if m.rng.chance(0.5) else -1))
 			return
@@ -104,11 +104,11 @@ static func keeperAct(m: SimMatch, p: SimP, dt: float) -> void:
 					return
 				var pen = ((m.last.xg == 0.77) if m.last != null else false)
 				var dz: float = z3 - p.z
-				if (pen and st.get("guess") != null) and since < 0.6:
-					var right: bool = (st.get("guess") != 0 and signf(dz) == st.get("guess")) and absf(dz) > 0.6
+				if (pen and st.guess != null) and since < 0.6:
+					var right: bool = (st.guess != 0 and signf(dz) == st.guess) and absf(dz) > 0.6
 					if (not right) and absf(dz) > 0.6:
-						if st.get("guess") != 0:
-							dive(m, p, 0, st.get("guess"), 0.8, 2.4, 0.5)
+						if st.guess != 0:
+							dive(m, p, 0, st.guess, 0.8, 2.4, 0.5)
 						return
 				if absf(dz) < 0.55 and y < 2.35:
 					go.call(p.x, z3, 0.8)

@@ -49,6 +49,11 @@ var manual: bool = false
 var pend
 var wall: bool = false
 var hist
+var limbs
+var jx: float = 0
+var jz: float = 0
+var guess
+var guessT
 var speed: float:
 	get:
 		return sqrt((vx * vx) + (vz * vz))

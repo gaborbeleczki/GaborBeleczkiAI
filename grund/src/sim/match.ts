@@ -63,7 +63,7 @@ export class Match {
     }
     this.separate(); for (const p of this.ps) if (!p.off && Math.abs(p.x) > this.L2 - 0.6) this.nets(p); this.actions(dt);
     if (this.held) this.carry(this.held); else if (this.phase !== 'restart' || this.restart!.kicked) { const sp = ball.speed; ball.step(dt, sp > 12 ? 4 : 2, this.bounds); const h = ball.hit; if (h.kind) { if (h.kind === 'bounce' && h.speed > 1.2) this.ev('bounce', 0, { v: h.speed }); else if (h.kind === 'post') { this.ev('post', this.last?.team ?? 0, { v: h.speed, p: this.last?.p, own: h.bar }); } else if (h.kind === 'wall') { this.ev('wall', 0, { v: h.speed }); if (h.solid) this.solidHit?.(h.solid, h.speed); } else if (h.kind === 'net') this.ev('net', 0, { v: h.speed }); if (h.kind !== 'bounce') this.predT = 0; } }
-    if (this.phase === 'play' || (this.shoot && this.shoot.state === 'fly')) { this.contacts(dt); if (!this.cfg.free) this.rules(); }
+    if (this.phase === 'play' || (this.shoot && this.shoot.state === 'fly')) { this.contacts(dt); this.bodies(dt); if (!this.cfg.free) this.rules(); }
     const near = Math.max(this.adv(0, ball.p.x), this.adv(1, ball.p.x)); this.intensity = lerp(this.intensity, this.phase === 'goal' ? 1 : clamp((near - 15) / 32, 0, 1) * (this.owner || this.last?.kind === 'shot' ? 1 : 0.7), 0.01);
     if (!this.shoot && !this.cfg.free) this.time45(); if (this.events.length > 400) this.events.splice(0, 200);
   }
@@ -152,11 +152,35 @@ export class Match {
     if (p.net) { if (tx < dx || Math.abs(p.tz) > w) return tx < -0.4 && Math.abs(p.z) < w - 0.5 && Math.abs(p.z + ((p.tz - p.z) * dx) / (dx - tx)) < w - 0.4 ? [p.tx, p.tz] : [s * (this.L2 - 0.6), clamp(p.z, -w + 0.6, w - 0.6)]; return [p.tx, p.tz]; }
     if (dx > g.goalDepth && tx < g.goalDepth) return [p.x, (Math.sign(p.tz - p.z * 0.5) || 1) * (w + 0.9)]; return [p.tx, p.tz];
   }
+  /** does the ball run into this very body within the next `far` metres? [distance, normal x, y, z] of the first contact */
+  private limbHit(p: P, far: number): number[] | null {
+    const L = p.limbs, b = this.ball; if (!L) return null; const rx = b.v.x - p.vx, ry = b.v.y, rz = b.v.z - p.vz, rl = Math.sqrt(rx * rx + ry * ry + rz * rz); if (rl < 1) return null; const ux = rx / rl, uy = ry / rl, uz = rz / rl;
+    for (let s = 0; s <= far; s += 0.07) {
+      const x = b.p.x + ux * s, y = b.p.y + uy * s, z = b.p.z + uz * s; let best = 0, nx = 0, ny = 0, nz = 0;
+      for (let i = 0; i < L.length; i += 7) {
+        const ax = L[i], ay = L[i + 1], az = L[i + 2], ex = L[i + 3] - ax, ey = L[i + 4] - ay, ez = L[i + 5] - az, t = clamp(((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / (ex * ex + ey * ey + ez * ez + 1e-6), 0, 1), dx = x - ax - ex * t, dy = y - ay - ey * t, dz = z - az - ez * t, d = Math.sqrt(dx * dx + dy * dy + dz * dz), pen = L[i + 6] + 0.11 - d;
+        if (pen > best && d > 1e-4 && dx * ux + dy * uy + dz * uz < 0) { best = pen; nx = dx / d; ny = dy / d; nz = dz / d; }
+      }
+      if (best > 0) return [s, nx, ny, nz];
+    }
+    return null;
+  }
+  /** the ball bounces off a shin, a back, a head: angle and pace follow from where it hits */
+  private deflect(p: P, hit: number[], rs: number) {
+    const b = this.ball, rx = b.v.x - p.vx, ry = b.v.y, rz = b.v.z - p.vz, rl = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1, s = hit[0], nx = hit[1], ny = hit[2], nz = hit[3], vn = rx * nx + ry * ny + rz * nz, e = b.p.y > 1.45 ? 1.5 : 1.34;
+    b.p.x += (rx / rl) * s; b.p.y = Math.max(0.11, b.p.y + (ry / rl) * s); b.p.z += (rz / rl) * s; b.v.x = p.vx + (rx - nx * vn * e) * 0.72; b.v.y = (ry - ny * vn * e) * 0.72; b.v.z = p.vz + (rz - nz * vn * e) * 0.72; if (b.p.y < 0.2 && b.v.y < 0) b.v.y *= -0.4;
+    p.jx += rx * 0.05; p.jz += rz * 0.05; p.cool = Math.max(p.cool, 0.22); const foe = this.last !== null && this.last.team !== p.team; if (foe && this.last && this.last.kind === 'shot') this.ev('block', p.team, { p, v: rs }); if (this.last && foe) { this.last.counted = true; this.last.off.clear(); } this.lastTouch = p; this.owner = null; this.predT = 0; this.ev('kick', p.team, { v: rs * 0.5 });
+  }
+  /** fast balls also hit those who are not looking: on the ground, turning away, or in the wrong place */
+  private bodies(dt: number) {
+    const b = this.ball; if (this.held || this.owner) return; const sp = Math.sqrt(b.v.x * b.v.x + b.v.z * b.v.z); if (sp < 7) return;
+    for (const p of this.ps) { if (!p.limbs || p.off || p === this.lastTouch || (this.last && this.last.p === p)) continue; if (!(p.cool > 0 || p.stun > 0 || p.act)) continue; if (p.gk && this.inBox(p.x, p.z, p.team)) continue; if (p.act && p.act.spec && !p.act.done) continue; if (dist2(p.x, p.z, b.p.x, b.p.z) > 2.2) continue; const hit = this.limbHit(p, sp * dt); if (hit) { this.deflect(p, hit, sp); return; } }
+  }
   private separate() { // bodies are solid; stronger and heavier players hold their ground
     const ps = this.ps, n = ps.length; for (let i = 0; i < n; i++) { const a = ps[i]; if (a.off) continue; for (let j = i + 1; j < n; j++) {
       const b = ps[j]; if (b.off) continue; const dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(dx) > 0.8 || Math.abs(dz) > 0.8) continue; const d = Math.sqrt(dx * dx + dz * dz), r = a.team === b.team ? 0.7 : 0.62; if (d >= r || d < 1e-4) continue;
       if ((a.act?.k === 'fall' || a.act?.k === 'slide' || b.act?.k === 'fall' || b.act?.k === 'slide')) continue; const nx = dx / d, nz = dz / d, o = r - d, sa = a.a('str') + 0.5, sb = b.a('str') + 0.5, k = sb / (sa + sb); a.x -= nx * o * k; a.z -= nz * o * k; b.x += nx * o * (1 - k); b.z += nz * o * (1 - k);
-      const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv < 0) { a.vx += nx * rv * k * 0.8; a.vz += nz * rv * k * 0.8; b.vx -= nx * rv * (1 - k) * 0.8; b.vz -= nz * rv * (1 - k) * 0.8; }
+      const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv < 0) { a.jx += nx * rv * k; a.jz += nz * rv * k; b.jx -= nx * rv * (1 - k); b.jz -= nz * rv * (1 - k); a.vx += nx * rv * k * 0.8; a.vz += nz * rv * k * 0.8; b.vx -= nx * rv * (1 - k) * 0.8; b.vz -= nz * rv * (1 - k) * 0.8; }
     } }
   }
 
@@ -190,7 +214,9 @@ export class Match {
   /** first touch: cushion the ball in the direction of the next move, worse with pace, height, pressure */
   private control(p: P) {
     const b = this.ball, rvx = b.v.x - p.vx, rvz = b.v.z - p.vz, rs = Math.sqrt(rvx * rvx + rvz * rvz + b.v.y * b.v.y * 0.5), ctl = p.a('ctl') * this.skill[p.team], foe = this.last && this.last.team !== p.team && this.last.kind !== 'touch'; const pr = clamp(1 - (p.press - 0.5) / 1.8, 0, 1);
-    if (foe && rs > 13 && b.p.y < 1.9) { // block or interception at full pace
+    const stray = !foe && p.limbs !== null && rs > 16 && this.last !== null && this.last.kind === 'shot';
+    if ((foe || stray) && rs > 13 && b.p.y < 1.9) { // block or interception at full pace
+      const hit = p.limbs ? this.limbHit(p, 0.95) : null; if (p.limbs && !hit && (stray || this.rng.chance(0.4))) { p.cool = 0.1; return; } /* just past the outstretched leg, or between the legs */ if (hit && (stray || rs > 17)) { this.deflect(p, hit, rs); return; }
       const ok = clamp(0.25 + ctl * 0.75 - (rs - 13) * 0.05, 0.04, 0.8); if (!this.rng.chance(ok)) { const k = 0.18 + this.rng.next() * 0.25, an = (this.rng.next() - 0.5) * 2.4; const c = Math.cos(an), s = Math.sin(an), vx = -b.v.x * k, vz = -b.v.z * k; b.v.x = vx * c - vz * s; b.v.z = vx * s + vz * c; b.v.y = Math.abs(b.v.y) * 0.3 + this.rng.next() * 3; p.cool = 0.22; this.lastTouch = p; this.owner = null; if (this.last?.kind === 'shot') this.ev('block', p.team, { p, v: rs }); if (this.last) { this.last.counted = true; this.last.off.clear(); } this.predT = 0; this.ev('kick', p.team, { v: rs * 0.5 }); return; } }
     const st = p.stick; this.take(p); if (this.phase !== 'play' && !this.shoot) return; const hard = clamp((rs - 5) / 20, 0, 1.2) + (b.p.y > 0.7 ? 0.25 : 0) + pr * 0.3; const e = Math.max(0, hard * (1.28 - ctl) * (0.6 + 0.6 * Math.abs(this.rng.gauss()))), [ux, uz] = st ? [st.x * st.v * p.vmax * 0.92, st.z * st.v * p.vmax * 0.92] : this.want(p), us = Math.sqrt(ux * ux + uz * uz);
     if (b.p.y > 0.75 && b.p.y < 1.6) { p.act ??= this.mk(p, b.p.y > 1.02 ? 'chest' : 'thigh', 0.02, 0.34, 0, 0); if (p.act.k === 'chest' || p.act.k === 'thigh') p.act.done = true; }

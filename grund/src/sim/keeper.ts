@@ -5,7 +5,7 @@ import type { P } from './types.ts';
 
 /** goalkeeper: positioning, coming off the line, diving, holding and starting attacks */
 export function keeperAct(m: Match, p: P, dt: number) {
-  const g = m.cfg.pitch, t = p.team, d = m.dir[t], gx = -d * m.L2, b = m.ball, k = g.box, st = p as any; const face = Math.atan2(b.p.x - p.x, b.p.z - p.z); const go = (x: number, z: number, v: number) => { p.tx = x; p.tz = z; p.tv = v; p.face = face; };
+  const g = m.cfg.pitch, t = p.team, d = m.dir[t], gx = -d * m.L2, b = m.ball, k = g.box, st = p; const face = Math.atan2(b.p.x - p.x, b.p.z - p.z); const go = (x: number, z: number, v: number) => { p.tx = x; p.tz = z; p.tv = v; p.face = face; };
   if (m.held === p && m.phase === 'play') {
     m.heldT += dt; if (m.ctrl === p && m.heldT < 6) return; const f = Math.min(m.L2 - 13 * k, -m.adv(t, p.x)); go(-d * f, p.z * 0.8, 0.35); p.face = Math.atan2(d, 0); if (m.heldT > 1.3 + (p.i % 5) * 0.25 && !p.act) { const o = options(m, p); if (o.spec && o.spec.kind !== 'shot' && o.u > 0.012) { o.spec.first = false; if (o.spec.kind === 'through') o.spec.kind = 'pass'; m.kick(p, o.spec); } else { const f = m.teams[t].filter((q) => !q.off && !q.gk).sort((a, c) => m.adv(t, c.x) - m.adv(t, a.x))[m.rng.int(3)]; if (f) m.kick(p, { kind: 'lob', to: f, x: f.x, z: f.z, y: 1.6, power: 0.8, side: 0 }); } } return;
   }

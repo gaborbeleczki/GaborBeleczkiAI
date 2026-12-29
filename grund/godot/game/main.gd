@@ -1,0 +1,108 @@
+## Start of the game: loads the data, then switches between menu and match.
+extends Node
+
+var lib := HumanLib.new()
+var db: GameDb
+var cfg: Settings
+var snd := Sound.new()
+var menu: Menu
+var play: Play
+var _ui := CanvasLayer.new()
+var _load: Control
+var _bar: ColorRect
+
+func _ready() -> void:
+	get_window().title = "GRUND"
+	cfg = Settings.open()
+	cfg.apply(self)
+	_ui.layer = 10
+	add_child(_ui)
+	add_child(snd)
+	_loading(null)
+	await get_tree().process_frame
+	var out: Dictionary = {}
+	var jobs: Array = [WorkerThreadPool.add_task(func() -> void: out.snd = snd.make()), WorkerThreadPool.add_task(func() -> void: out.db = GameDb.open()), WorkerThreadPool.add_task(func() -> void: lib.load_data())]
+	for i in jobs.size():
+		while not WorkerThreadPool.is_task_completed(jobs[i]):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(jobs[i])
+		_tell((i + 1) / 3.0)
+	db = out.db
+	snd.use(out.snd)
+	_menu()
+
+func _tell(k: float) -> void:
+	_bar.size.x = 760.0 * k
+
+func _loading(o) -> void:
+	_load = ColorRect.new()
+	_load.color = Color("14181b")
+	_load.theme = Ui.theme()
+	_load.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var kids: Array = []
+	if o:
+		var side := func(i: int) -> Control: return Ui.wide(Ui.col([Ui.Crest.new(o.clubs[i], 170), Ui.label(o.cfg.teams[i].name, 48, "saira-800", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)], 14), 420)
+		kids.append(Ui.row([side.call(0), Ui.label("–", 90, "saira-800", Ui.GOLD), side.call(1)], 30, BoxContainer.ALIGNMENT_CENTER))
+		kids.append(Ui.label("%s · %s" % [o.stadium.name, Txt.t(o.tod) + ", " + Txt.t(o.weather).to_lower()], 26, "archivo-500", Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	else:
+		kids.append(Ui.label("GRUND", 150, "saira-800", Ui.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	var rail := ColorRect.new()
+	rail.color = Color("2c3338")
+	rail.custom_minimum_size = Vector2(760, 8)
+	rail.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bar = ColorRect.new()
+	_bar.color = Ui.GOLD
+	_bar.size = Vector2(0, 8)
+	rail.add_child(_bar)
+	kids.append(rail)
+	kids.append(Ui.label(Txt.tip() if o else Txt.t("loading"), 25, "archivo-500", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(Ui.col(kids, 34))
+	_load.add_child(c)
+	_ui.add_child(_load)
+
+func _loaded() -> void:
+	if _load:
+		var l: Control = _load
+		_load = null
+		var tw: Tween = create_tween()
+		tw.tween_property(l, "modulate:a", 0.0, 0.4)
+		tw.tween_callback(l.queue_free)
+
+func _menu() -> void:
+	menu = Menu.new(db, lib, cfg, snd)
+	menu.start.connect(_match)
+	add_child(menu)
+	_loaded()
+
+func _match(o: Dictionary) -> void:
+	_loading(o)
+	if menu:
+		menu.queue_free()
+		menu = null
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	play = Play.new(lib, snd, o)
+	play.done.connect(func(r: Dictionary) -> void:
+		var old: Play = play
+		play = null
+		old.queue_free()
+		if r.get("again"):
+			o.cfg.seed = float(randi() % 100000)
+			for i in 2: # fresh legs
+				o.cfg.teams[i] = SimSetup.teamOf(db, o.clubs[i]).merged({ "name": o.cfg.teams[i].name }, true)
+			_match(o)
+		else:
+			_menu())
+	add_child(play)
+	await play.start(_tell)
+	_loaded()
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_F11 or (e.physical_keycode == KEY_ENTER and e.alt_pressed)):
+		cfg.full = not cfg.full
+		cfg.apply(self)
+		cfg.save()
+		get_viewport().set_input_as_handled()

@@ -124,6 +124,12 @@ func load_data() -> void:
 		tex[f.get_basename()] = picture(ART + f)
 	grain = _make_grain()
 
+## clothes for people off the pitch are only loaded when somebody wears them
+func cloth_tex(name: String) -> ImageTexture:
+	if not tex.has(name):
+		tex[name] = picture(ART + name + ".jpg")
+	return tex[name]
+
 static func picture(path: String) -> ImageTexture:
 	var b: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	var im := Image.new()
@@ -247,7 +253,7 @@ func part(name: String, lod: int, w: Dictionary) -> Geo:
 	g.pos = pos
 	g.tag.resize(p.n)
 	if p.nor.size():
-		g.nor = p.nor
+		g.nor = p.nor.duplicate()
 		for i in p.n:
 			var t: Vector3 = p.tan[i]
 			var s: float = t.length()
@@ -270,9 +276,9 @@ func part(name: String, lod: int, w: Dictionary) -> Geo:
 		for i in p.n:
 			g.nor.append(acc[wid[i]].normalized())
 	g.uv = p.uv.duplicate()
-	g.idx = p.idx
-	g.bones = p.bones
-	g.weights = p.weights
+	g.idx = p.idx.duplicate()
+	g.bones = p.bones.duplicate()
+	g.weights = p.weights.duplicate()
 	return g
 
 ## the broad style in the player data, narrowed down so that team-mates do not share one haircut
