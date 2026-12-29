@@ -36,7 +36,7 @@ A teljes lista a főmenü **Irányítás** pontjában van. The full list is unde
 - `src/render` – three.js renderer: players, animation, stadiums, crowd, grass, sky, weather.
 - `src/world` – the eight cities, people, quests, globe, tour progress.
 - `src/manager`, `src/ui` – career world, fast match engine, screens.
-- `tools` – the scripts that build the data and the human model. `public/data/db.json` and `public/human` are their output.
+- `tools` – the scripts that build the data and the human model. `public/data/db.json` and `public/human` are their output. The players are built in this order: `hair.py` (haircuts), `skinpaint.py` (skin, hairline, beard, brows), `kitcut.py` (cloth simulation of shirt and shorts), `kitflat.py` (sewing pattern, seams and folds), `build_human.py` (packs everything).
 - `tests` – `npm test` for the rules, physics and career; `tests/street.ts` measures small-sided balance.
 
 See [CREDITS.md](CREDITS.md) for sources and licences.

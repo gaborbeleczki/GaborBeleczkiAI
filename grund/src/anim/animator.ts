@@ -67,7 +67,7 @@ export class Animator {
     if (this.inert > 0) { this.inert = Math.max(0, this.inert - dt / 0.16); const w = this.inert * this.inert; for (let b = 0; b < NB; b++) qblend(this.q, b * 4, this.frozen, b * 4, w); for (let i = 0; i < 3; i++) this.root[i] = this.root[i] * (1 - w) + this.frozenR[i] * w; }
     this.last.set(this.q); this.lastR.set(this.root);
     if (Math.abs(this.leanS) + Math.abs(this.leanF) > 0.004) { qaxis(tq, 0, 0, 0, 1, -this.leanS); qaxis(tq, 4, 1, 0, 0, this.leanF); qmul(tq, 8, tq, 0, tq, 4); qmul(tq, 0, tq, 8, this.q, 0); this.q.set(tq.subarray(0, 4), 0); }
-    this.fk(); this.head(dt); this.ik(); this.finish();
+    this.fk(); this.head(dt); this.shoulders(); this.ik(); this.finish();
   }
   private last = new Float32Array(NB * 4); private lastR = new Float32Array(3);
   private fk(from = 0) {
@@ -84,6 +84,11 @@ export class Animator {
     const parts: [number, number][] = [[CHEST, 0.18], [NECK, 0.38], [HEAD, 0.44]];
     for (const [b, w] of parts) { qaxis(tq, 0, 0, 1, 0, this.yaw * w); qaxis(tq, 4, Math.cos(this.yaw * 0.8), 0, -Math.sin(this.yaw * 0.8), this.pitch * w); qmul(tq, 8, tq, 0, tq, 4); this.preRotate(b, tq, 8); }
     this.fk();
+  }
+  /** hanging arms let the collarbones drop, raised arms lift them; the arms themselves keep pointing where they did */
+  private shoulders() {
+    const P = this.P; rotv(tv, 0, this.G, CHEST * 4, 0, 1, 0); const ux = tv[0], uy = tv[1], uz = tv[2]; rotv(tv, 0, this.G, CHEST * 4, 0, 0, 1); const fx = tv[0], fy = tv[1], fz = tv[2];
+    for (const b of [L, Rr]) { const a = b.arm * 3, e = b.fore * 3, dx = P[e] - P[a], dy = P[e + 1] - P[a + 1], dz = P[e + 2] - P[a + 2], down = -(dx * ux + dy * uy + dz * uz) / (Math.hypot(dx, dy, dz) || 1), r = 0.23 * smooth(0.35, 0.95, down) * (b === L ? -1 : 1); if (Math.abs(r) < 0.004) continue; qaxis(tq, 0, fx, fy, fz, r); this.preRotate(b.clav, tq, 0); this.fk(b.clav); qaxis(tq, 0, fx, fy, fz, -r); this.preRotate(b.arm, tq, 0); this.fk(b.arm); }
   }
   /** apply a model-space rotation to bone b (children follow) */
   private preRotate(b: number, r: F, ri: number) {
