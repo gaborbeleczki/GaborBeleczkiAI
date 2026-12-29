@@ -8,6 +8,8 @@ export class SolidSet {
   constructor(l: Solid[] = []) { for (const s of l) this.add(s); }
   private k(i: number, j: number) { return (i + 512) * 1024 + (j + 512); }
   add(s: Solid) { s.id = this.all.length; this.all.push(s); const R = s.r ?? (s.a ? Math.hypot(s.hx, s.hz) : 0), rx = R || s.hx, rz = R || s.hz, S = this.S; for (let i = Math.floor((s.x - rx - 0.6) / S); i <= Math.floor((s.x + rx + 0.6) / S); i++) for (let j = Math.floor((s.z - rz - 0.6) / S); j <= Math.floor((s.z + rz + 0.6) / S); j++) { const q = this.k(i, j); const c = this.g.get(q); if (c) c.push(s); else this.g.set(q, [s]); } return s; }
+  /** take solids out again */
+  drop(l: Solid[]) { const d = new Set(l); for (const s of l) s.off = true; for (const [k, c] of this.g) if (c.some((s) => d.has(s))) this.g.set(k, c.filter((s) => !d.has(s))); this.dyn = this.dyn.filter((s) => !d.has(s)); this.all = this.all.filter((s) => !d.has(s)); }
   near(x: number, z: number): Solid[] { const l = this.g.get(this.k(Math.floor(x / this.S), Math.floor(z / this.S))) ?? EMPTY; return this.dyn.length ? l.concat(this.dyn) : l; }
   /** push a standing circle out of everything; returns true if it touched something */
   push(p: { x: number; z: number; vx?: number; vz?: number }, r: number): boolean {

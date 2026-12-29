@@ -1,5 +1,5 @@
 import { angDiff, clamp, dist2, hyp, lerp, Rng, smooth, type V3 } from '../core/math.ts';
-import { Ball, groundSpeed, R, solveKick, SURFACES, type Bounds } from './ball.ts';
+import { Ball, groundSpeed, R, solveKick, SURFACES, type Bounds, type Surface } from './ball.ts';
 import { FORMATIONS, familiarity, type Slot } from './formation.ts';
 import { assign, think, xgAt, tune } from './ai.ts';
 import { keeperAct, keeperContact } from './keeper.ts';
@@ -16,6 +16,12 @@ const tstat = (): TStat => ({ shots: 0, onT: 0, xg: 0, pass: 0, passOk: 0, poss:
 export const NP = 60, PDT = 1 / 15; // prediction samples
 
 /** The whole match: fixed 60 Hz physics, rules, both teams. No rendering in here, so it also runs headless. */
+/** up and over: the fastest strike with topspin that still clears the wall and comes down on the target */
+function dip(from: V3, to: V3, over: { d: number; h: number }, vmax: number, side: number, sf: Surface, w: V3) {
+  let L = solveKick(from, to, { speed: 12, side, top: 46 }, sf, w); const dx = to.x - from.x, dz = to.z - from.z, D = Math.hypot(dx, dz) || 1, t = new Ball(); t.surface = sf; Object.assign(t.wind, w);
+  for (let v = Math.min(vmax, 25); v > 12; v -= 0.75) { const q = solveKick(from, to, { speed: v, side, top: 46 }, sf, w); Object.assign(t.p, from); t.v.x = q.vx; t.v.y = q.vy; t.v.z = q.vz; t.w.x = q.wx; t.w.y = q.wy; t.w.z = q.wz; let y = 0; for (let i = 0; i < 90; i++) { t.step(1 / 60, 2); if (((t.p.x - from.x) * dx + (t.p.z - from.z) * dz) / D >= over.d) { y = t.p.y; break; } } if (y >= over.h) { L = q; break; } }
+  return L;
+}
 export class Match {
   cfg: MatchCfg; rng: Rng; ball = new Ball(); ps: P[] = []; teams: [P[], P[]] = [[], []]; slots: [Slot[], Slot[]]; dir: [1 | -1, 1 | -1] = [1, -1]; bounds: Bounds;
   phase: Phase = 'dead'; time = 0; /** match minutes */ clock = 0; half = 1; added = 1; score: [number, number] = [0, 0]; events: Ev[] = []; owner: P | null = null; held: P | null = null; heldT = 0; recv: P | null = null;
@@ -61,7 +67,7 @@ export class Match {
     if (!this.shoot && !this.cfg.free) this.time45(); if (this.events.length > 400) this.events.splice(0, 200);
   }
   /** open world: called when the ball strikes something */
-  solidHit: ((s: Solid, v: number) => void) | null = null; /** things worth aiming at, for the gentle aim assist */ targets: V3[] = [];
+  solidHit: ((s: Solid, v: number) => void) | null = null; /** things worth aiming at, for the gentle aim assist */ targets: (V3 & { /** how strongly the height is corrected */ pull?: number })[] = []; /** a wall in front of the goal (free-kick challenge), at x and of height h */ barrier: { x: number; h: number } | null = null;
   private time45() {
     const end = this.half <= 2 ? this.half * 45 : 90 + (this.half - 2) * 15; if (this.clock < end + this.added || this.phase !== 'play') return;
     const near = this.adv(0, this.ball.p.x) > this.L2 - 28 || this.adv(1, this.ball.p.x) > this.L2 - 28; if (near && this.clock < end + this.added + 2.5) return; // let the attack finish
@@ -153,6 +159,8 @@ export class Match {
     tx += this.rng.gauss() * e; tz += this.rng.gauss() * e; const k = (1 + this.ball.surface.roll * 0.9) / T; b.v.x = (tx - b.p.x) * k; b.v.z = (tz - b.p.z) * k; b.v.y = 0; this.roll(); p.nextTouch = T * 0.86; p.s.touches++; this.lastTouch = p; this.predT = 0; this.ev('touch', p.team, { v: hyp(b.v.x, b.v.z) });
   }
   private carry(p: P) { const b = this.ball, a = p.act, f = 0.34; if (this.phase === 'restart' && this.restart?.type === 'throw') { b.place(p.x + Math.sin(p.h) * 0.05, p.z + Math.cos(p.h) * 0.05, p.def.height + 0.3); return; } const x = p.x + Math.sin(p.h) * f, z = p.z + Math.cos(p.h) * f; b.place(x, z, a && a.k === 'dive' ? Math.max(R, 1 - a.t * 1.6) : 1.12); b.v.x = p.vx; b.v.z = p.vz; }
+  /** one against one: nobody to pass to, so the taker just starts */
+  soloStart(p: P) { this.restart = null; this.phase = 'play'; this.last = null; this.take(p); this.assess(); }
   take(p: P, clean = true) {
     const L = this.last; if (L && !L.counted && (L.kind === 'pass' || L.kind === 'through' || L.kind === 'lob' || L.kind === 'cross' || L.kind === 'throw')) { L.counted = true; if (L.team === p.team && L.p !== p) { this.stat[p.team].passOk++; L.p.s.passOk++; } else if (L.team !== p.team) { p.s.inter++; this.ev('inter', p.team, { p, p2: L.p }); } }
     if (L && L.team === p.team && L.off.has(p) && this.cfg.offside && L.p !== p) { this.stat[p.team].offs++; this.ev('offside', p.team, { p }); this.stop('freekick', (1 - p.team) as 0 | 1, p.x, p.z, 1.3); return; }
@@ -200,13 +208,13 @@ export class Match {
   private strike(p: P, a: Act) {
     const b = this.ball, s = a.spec!; const d = dist2(p.x, p.z, b.p.x, b.p.z), dead = this.phase === 'restart'; if (!dead && (this.held ? this.held !== p : d > (s.first ? 1.25 : 1.6) || b.p.y > p.def.height + 0.75)) { p.cool = 0.15; return; }
     if (this.owner && this.owner !== p && !dead && this.owner.team === p.team) return; const press = clamp(1 - (p.press - 0.5) / 2, 0, 1), weak = p.def.foot !== 'B' && a.foot !== p.def.foot ? 1.55 : 1, bodyT = Math.abs(angDiff(p.h, Math.atan2(a.dx, a.dz))), rush = (1 + press * 0.55) * weak * (s.first ? 1.3 : 1) * (1 + bodyT * 0.4) * (1 + clamp(p.speed - 4.5, 0, 5) * 0.06) * (dead ? 0.72 : 1) / this.skill[p.team];
-    const hum = p.team === this.cfg.human && p === this.ctrl ? 0.85 : 1, g = () => this.rng.gauss() * rush * hum, from: V3 = { x: b.p.x, y: Math.max(R, b.p.y), z: b.p.z }, w = b.wind, sf = b.surface; let x = s.x, z = s.z; const head = a.k === 'header'; this.held = null; let L; const off = new Set<P>();
+    const hum = this.cfg.free ? 0.5 : p.team === this.cfg.human && p === this.ctrl ? 0.85 : 1, g = () => this.rng.gauss() * rush * hum, from: V3 = { x: b.p.x, y: Math.max(R, b.p.y), z: b.p.z }, w = b.wind, sf = b.surface; let x = s.x, z = s.z; const head = a.k === 'header'; this.held = null; let L; const off = new Set<P>();
     if (this.cfg.offside && !(dead && this.restart!.type !== 'freekick')) { const line = Math.max(this.offLine[1 - p.team], this.adv(p.team, b.p.x)); for (const q of this.teams[p.team]) if (q !== p && !q.off && this.adv(p.team, q.x) > line + 0.25 && this.adv(p.team, q.x) > 0) off.add(q); }
     let xg = 0; const prev = this.last && this.last.team === p.team && this.last.p !== p ? this.last.p : undefined;
     if (s.kind === 'shot') {
       xg = this.restart?.type === 'penalty' && dead ? 0.77 : xgAt(this, p.team, b.p.x, b.p.z, p) * (head ? 0.6 : 1); const fin = head ? p.a('hea') : p.a('fin') * 0.75 + p.a('pow') * 0.25, D = dist2(x, z, b.p.x, b.p.z); const sg = tune.aim * (0.026 + 0.15 * (1 - fin) ** 1.15) * (1 + clamp(s.power - 0.72, 0, 0.4) * 1.6);
       z += g() * sg * D; const y = clamp(s.y + Math.abs(this.rng.gauss()) * 0 + g() * sg * D * 0.72 + clamp(s.power - 0.82, 0, 0.3) * D * 0.16, 0.12, 9); const v = head ? 9 + 8 * p.a('hea') : (15.5 + 17 * p.a('pow') * s.power + 3 * s.power) * (weak > 1 ? 0.88 : 1);
-      L = solveKick(from, { x, y, z }, { speed: v, side: s.side * (18 + 34 * p.a('cur')), top: s.low ? 22 : -6 }, sf, w); b.knuckle = s.power > 0.85 && Math.abs(s.side) < 0.2 ? p.a('pow') : 0; p.s.shots++; p.s.xg += xg; this.stat[p.team].shots++; this.stat[p.team].xg += xg; this.ev('shot', p.team, { p, v });
+      L = s.over ? dip(from, { x, y, z }, s.over, v, s.side * (18 + 34 * p.a('cur')), sf, w) : solveKick(from, { x, y, z }, { speed: v, side: s.side * (18 + 34 * p.a('cur')), top: s.low ? 22 : -6 }, sf, w); b.knuckle = !s.over && s.power > 0.85 && Math.abs(s.side) < 0.2 ? p.a('pow') : 0; p.s.shots++; p.s.xg += xg; this.stat[p.team].shots++; this.stat[p.team].xg += xg; this.ev('shot', p.team, { p, v });
     } else {
       const to = s.to; b.knuckle = 0; const pas = s.kind === 'cross' || s.kind === 'lob' || s.kind === 'clear' ? p.a('lng') : head ? p.a('hea') * 0.8 : p.a('pas'); const sg = (0.012 + 0.10 * (1 - pas) ** 1.35) * tune.err;
       if (to && !(p === this.ctrl && s.kind === 'throw')) { // lead the runner

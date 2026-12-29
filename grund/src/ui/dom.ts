@@ -1,7 +1,9 @@
 type Kid = Node | string | number | null | undefined | false | Kid[];
+/** append that skips empty children, so `cond ? node : null` never prints "null" */
+function addAll(this: Element, ...k: any[]) { Element.prototype.append.apply(this, k.flat(3).filter((x) => x !== null && x !== undefined && x !== false).map((x) => (typeof x === 'number' ? String(x) : x))); }
 /** tiny element builder: h('button.big', {onclick}, 'text') */
 export function h<K extends string>(sel: K, props?: Record<string, any> | null, ...kids: Kid[]): any {
-  const [tag, ...cls] = sel.split('.'); const e = document.createElement(tag || 'div'); if (cls.length) e.className = cls.join(' '); if (props) for (const k in props) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) (e as any)[k] = v; else if (k === 'style' && typeof v === 'object') for (const q in v) q.startsWith('--') ? e.style.setProperty(q, v[q]) : ((e.style as any)[q] = v[q]); else if (k === 'html') e.innerHTML = v; else if (k in e && k !== 'list' && !k.startsWith('aria')) (e as any)[k] = v; else e.setAttribute(k, v === true ? '' : v); }
+  const [tag, ...cls] = sel.split('.'); const e = document.createElement(tag || 'div'); e.append = addAll; if (cls.length) e.className = cls.join(' '); if (props) for (const k in props) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) (e as any)[k] = v; else if (k === 'style' && typeof v === 'object') for (const q in v) q.startsWith('--') ? e.style.setProperty(q, v[q]) : ((e.style as any)[q] = v[q]); else if (k === 'html') e.innerHTML = v; else if (k in e && k !== 'list' && !k.startsWith('aria')) (e as any)[k] = v; else e.setAttribute(k, v === true ? '' : v); }
   const add = (k: Kid) => { if (Array.isArray(k)) k.forEach(add); else if (k !== null && k !== undefined && k !== false) e.append(typeof k === 'number' ? String(k) : (k as any)); }; kids.forEach(add); return e;
 }
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

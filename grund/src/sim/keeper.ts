@@ -18,7 +18,7 @@ export function keeperAct(m: Match, p: P, dt: number) {
     const px = p.x; for (let i = 0; i < NP - 1; i++) {
       const x0 = a[i * 3], x1 = a[i * 3 + 3]; if ((x0 - px) * d >= 0 && (x1 - px) * d < 0) {
         const f = clamp((x0 - px) / (x0 - x1), 0, 1), T = (i + f) * PDT, y = lerp(a[i * 3 + 1], a[i * 3 + 4], f), z = lerp(a[i * 3 + 2], a[i * 3 + 5], f); let gy = y, gz = z; for (let j = i; j < NP - 1; j++) if ((a[j * 3 + 3] - gx) * d < 0) { gz = a[j * 3 + 5]; gy = a[j * 3 + 4]; break; }
-        if (Math.abs(gz) > g.goalHalfW + 0.9 || gy > g.goalH + 0.7) break; const since = m.time - (m.last?.t ?? 0), react = (0.3 - 0.15 * p.a('ref')) / m.skill[t] + (p.press < 1.2 ? 0.05 : 0); if (since < react) { go(p.x, p.z + clamp(z - p.z, -0.3, 0.3), 0.5); return; }
+        if (Math.abs(gz) > g.goalHalfW + 0.9 || gy > g.goalH + 0.7) break; const since = m.time - (m.last?.t ?? 0), react = (0.3 - 0.15 * p.a('ref')) / m.skill[t] + (p.press < 1.2 ? 0.05 : 0) + (g.walls ? tune.cage : 0); if (since < react) { go(p.x, p.z + clamp(z - p.z, -0.3, 0.3), 0.5); return; }
         const pen = m.last && m.last.xg === 0.77; let dz = z - p.z; if (pen && st.guess !== undefined && since < 0.6) { const right = st.guess !== 0 && Math.sign(dz) === st.guess && Math.abs(dz) > 0.6; if (!right && Math.abs(dz) > 0.6) { if (st.guess !== 0) { dive(m, p, 0, st.guess, 0.8, 2.4, 0.5); } return; } }
         if (Math.abs(dz) < 0.55 && y < 2.35) { go(p.x, z, 0.8); if (T < 0.32) p.act = m.mk(p, 'gkcatch', 0.14, 0.7, 0, 0, { y }); return; }
         const reach = Math.abs(dz); if (T < 0.62 || reach > 1.1 + (T - 0.35) * 4.2) dive(m, p, 0, Math.sign(dz), y, reach, T); else go(p.x, z, 1); return;
@@ -43,5 +43,5 @@ function hold(m: Match, p: P) { if (m.shoot) { m.held = p; return; } m.owner = n
 /** body and hands when standing; returns true if handled */
 export function keeperContact(m: Match, p: P, d: number): boolean {
   const b = m.ball; if (!m.inBox(b.p.x, b.p.z, p.team)) return false; if (p.act?.k === 'dive') return false; const back = m.last && m.last.team === p.team && m.last.kind === 'pass' && m.last.p !== p; if (m.owner && m.owner !== p && m.owner.team !== p.team && dist2(m.owner.x, m.owner.z, b.p.x, b.p.z) < 0.7) return false; if (m.owner && m.owner.team === p.team) return false;
-  const r = p.act?.k === 'gkcatch' ? 0.85 : 0.6; if (d > r || b.p.y > (p.act?.k === 'gkcatch' ? 2.75 : 2.1)) return false; if (back && b.p.y < 0.6) { m.take(p); return true; } if (b.speed > 8 && m.last?.team !== p.team) { save(m, p, clamp(d / r - 0.35, 0, 1) * 0.7); return true; } p.act ??= m.mk(p, 'gkcatch', 0.02, 0.5, 0, 0, { y: b.p.y }); if (m.last && !m.last.counted) m.last.counted = true; hold(m, p); return true;
+  const r = (p.act?.k === 'gkcatch' ? 0.85 : 0.6) * (m.cfg.pitch.walls ? 0.82 : 1); if (d > r || b.p.y > (p.act?.k === 'gkcatch' ? 2.75 : 2.1)) return false; if (back && b.p.y < 0.6) { m.take(p); return true; } if (b.speed > 8 && m.last?.team !== p.team) { save(m, p, clamp(d / r - 0.35, 0, 1) * 0.7); return true; } p.act ??= m.mk(p, 'gkcatch', 0.02, 0.5, 0, 0, { y: b.p.y }); if (m.last && !m.last.counted) m.last.counted = true; hold(m, p); return true;
 }

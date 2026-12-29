@@ -112,6 +112,12 @@ class PoseSkeleton { boneMatrices: Float32Array; boneTexture: THREE.DataTexture;
   constructor(m: Float32Array) { this.boneMatrices = new Float32Array(12 * 12 * 4); this.boneTexture = new THREE.DataTexture(this.boneMatrices, 12, 12, THREE.RGBAFormat, THREE.FloatType); this.src = m; }
   private src: Float32Array; init() {} calculateInverses() {} pose() {} computeBoneTexture() { return this; } update() { this.boneMatrices.set(this.src); this.boneTexture.needsUpdate = true; } dispose() { this.boneTexture.dispose(); } }
 
+/** drops triangles whose corners are all hidden (skin under trousers, a top under a looser one) */
+function cutaway(g: THREE.BufferGeometry, hidden: (x: number, y: number) => boolean) { const p = g.getAttribute('position'), ix = g.getIndex(), n = ix ? ix.count : p.count, out: number[] = []; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k)); if (!t.every((v) => hidden(Math.abs(p.getX(v)), p.getY(v)))) out.push(...t); } g.setIndex(out); return g; }
+/** a little ease in the sleeves and hem so skin does not show through */
+function ease(g: THREE.BufferGeometry, d: number) { const p = g.getAttribute('position'), n = g.getAttribute('normal'); for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * d, p.getY(i) + n.getY(i) * d, p.getZ(i) + n.getZ(i) * d); return g; }
+let plainTex: THREE.DataTexture | null = null;
+const plainCloth = () => { if (!plainTex) { plainTex = new THREE.DataTexture(new Uint8Array([212, 212, 212, 255]), 1, 1); plainTex.colorSpace = THREE.SRGBColorSpace; plainTex.needsUpdate = true; } return plainTex; };
 const TOPS: Record<string, number> = { c_tee: 9, c_white: 9, c_fem1: 0.73, c_fem2: 0.73 };
 export interface HumanOpts { /** colour of a plain top, brightness of the trousers */ top?: string; leg?: number; look: Look; outfit: Outfit; kitTex?: THREE.Texture; sleeve?: THREE.Color | null; shadowLod?: boolean; lods?: boolean }
 export class Human {
@@ -121,14 +127,14 @@ export class Human {
     const skin = skinMaterial(lib, l, o.sleeve ?? null); this.skinU = skin.userData.u; this.mats.push(skin);
     const blue = l.skin >= 0 && l.skin < 0.3 && l.hairColor !== 'black' && l.seed % 3 !== 0, cell = blue ? [2, 600, 130, 130] : [845, 5, 170, 170];
     const cloth = kit ? clothMaterial(o.kitTex!) : null; if (cloth) { this.clothU = cloth.userData.u; this.mats.push(cloth); }
-    const kitGeo = (lod: number) => { const n: [string, readonly number[], number][] = [['shirt', ATLAS.shirt, 0], ['shorts', ATLAS.shorts, 1], ['socks', ATLAS.socks, 2], ['boots', ATLAS.boots, 3]]; if (o.outfit === 'keeper') n.push(['gloves', ATLAS.gloves, 4]); return mergeGeometries(n.map(([k, r, t]) => HumanLib.tag(HumanLib.remap(lib.part(k, lod, w), r), t)))!; };
-    const skinGeo = (lod: number) => { const s = lib.part('skin', lod, w); if (lod) return s; return mergeGeometries([s, HumanLib.remap(lib.part('eyes', 0, w), cell)])!; };
+    const kitGeo = (lod: number) => { const n: [string, readonly number[], number][] = [['shirt', ATLAS.shirt, 0], ['shorts', ATLAS.shorts, 1], ['socks', ATLAS.socks, 2], ['boots', ATLAS.boots, 3]]; if (o.outfit === 'keeper') n.push(['gloves', ATLAS.gloves, 4]); return mergeGeometries(n.map(([k, r, t]) => HumanLib.tag(HumanLib.remap(l.female && k === 'shirt' ? ease(lib.part(k, lod, w), 0.007) : lib.part(k, lod, w), r), t)))!; };
+    const skinGeo = (lod: number) => { const s = lib.part('skin', lod, w); if (!kit) cutaway(s, (x, y) => y < 0.88 && x < 0.4); if (lod) return s; return mergeGeometries([s, HumanLib.remap(lib.part('eyes', 0, w), cell)])!; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Object3D[], shadow = true) => { const s = new THREE.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(this.skel as any, new THREE.Matrix4()); s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7); s.castShadow = shadow; s.receiveShadow = true; this.group.add(s); list.push(s); return s; };
     add(skinGeo(0), skin, this.lod0, !kit);
     if (kit) { add(kitGeo(0), cloth!, this.lod0, false); if (o.lods !== false) { add(skinGeo(1), skin, this.lod1, false); const k1 = kitGeo(1); add(k1, cloth!, this.lod1, false);
       // one light proxy casts the shadow for the whole body
       const sg = mergeGeometries([lib.part('skin', 1, w), lib.part('shirt', 1, w), lib.part('shorts', 1, w), lib.part('boots', 1, w)])!; const sm = add(sg, shadowOnly, [], true); sm.receiveShadow = false; } else { add(skinGeo(1), shadowOnly, [], true); add(kitGeo(1), shadowOnly, [], true); } }
-    else { const c = HumanLib.tag(lib.part(o.outfit, 0, w), 5), cm = clothMaterial(lib.tex[o.outfit], 0.85, 1, TOPS[o.outfit] ? { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: o.leg ?? 1, split: TOPS[o.outfit] } : undefined); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
+    else { const c = HumanLib.tag(lib.part(o.outfit, 0, w), 5); if (o.outfit === 'c_fem2') { cutaway(c, (_x, y) => y > 0.97); const tm = clothMaterial(plainCloth(), 0.85, 1, { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: 1, split: -1 }); this.mats.push(tm); add(HumanLib.tag(ease(lib.part('shirt', 0, w), 0.008), 0), tm, this.lod0); } const cm = clothMaterial(lib.tex[o.outfit], 0.85, 1, TOPS[o.outfit] ? { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: o.leg ?? 1, split: TOPS[o.outfit] } : undefined); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(l.female ? cutaway(lib.part('c_shoes', 0, w), (_x, y) => y > 0.1) : lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
     const h = HAIR_PART[l.hair]; if (h) { const hm = hairMaterial(lib.tex[h[1]], l.hairColor, l.seed); this.mats.push(hm); add(lib.part(h[0], 0, w), hm, [], false); }
     this.setLod(0);
   }
