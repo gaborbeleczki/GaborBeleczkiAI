@@ -1,1 +1,1 @@
-<!doctype html><meta charset=utf8><title>dev</title><style>html,body{margin:0;height:100%;background:#333}canvas{display:block}</style><script type="module" src="/src/dev/viewer.ts"></script>
+<!doctype html><meta charset=utf8><title>dev</title><style>html,body{margin:0;height:100%;background:#333}canvas{display:block}</style><script type="module">new URLSearchParams(location.search).get('view') === 'match' ? import('/src/dev/match.ts') : import('/src/dev/viewer.ts');</script>

@@ -23,7 +23,7 @@ export const pstat = (): PStat => ({ goals: 0, assists: 0, shots: 0, onT: 0, xg:
 export class P {
   i: number; team: 0 | 1; def: PlayerDef; slot: number; gk: boolean; x = 0; z = 0; y = 0; vx = 0; vz = 0; h = 0; ax = 0; az = 0;
   tx = 0; tz = 0; tv = 0.6; face: number | null = null; st = 1; act: Act | null = null; cool = 0; stun = 0; think = 0; run: { t: number; x: number; z: number } | null = null; mark: P | null = null;
-  yellow = 0; off = false; vmax = 8; s: PStat = pstat(); /** seconds since this player last had the ball at his feet */ hold = 0; press = 9; it = 9; ix = 0; iz = 0; iy = 0; nextTouch = 0; sprint = false; wob = 0; /** stepped into the goal through its mouth */ net = false; /** where a person wants to take the ball that is on its way */ stick: { x: number; z: number; v: number } | null = null;
+  yellow = 0; off = false; vmax = 8; s: PStat = pstat(); /** seconds since this player last had the ball at his feet */ hold = 0; press = 9; it = 9; ix = 0; iz = 0; iy = 0; nextTouch = 0; sprint = false; /** where the legs want to go: velocity, distance left, facing */ ux = 0; uz = 0; rem = 99; want = 0; wob = 0; /** stepped into the goal through its mouth */ net = false; /** where a person wants to take the ball that is on its way */ stick: { x: number; z: number; v: number } | null = null;
   constructor(i: number, team: 0 | 1, def: PlayerDef, slot: number) { this.i = i; this.team = team; this.def = def; this.slot = slot; this.gk = slot === 0; this.st = def.fit ?? 1; this.tune(); }
   tune() { this.vmax = (6.75 + 3.0 * (this.def.a.pac / 100)) * (0.88 + 0.12 * Math.min(1, this.st * 1.25)); }
   a(k: AttrKey) { return (this.def.a[k] / 100) * (0.9 + 0.1 * Math.min(1, this.st * 1.4)); }

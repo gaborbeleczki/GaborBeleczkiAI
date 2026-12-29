@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Animator, MIRROR, type RigDef } from '../anim/animator.ts';
 import { gunzip, parseClips, parsePack, type ClipSet } from '../anim/clips.ts';
+import { buildMoves, type Moves } from '../anim/moves.ts';
 import { clamp, hash, Rng } from '../core/math.ts';
 import { ATLAS, PRINT, setSeams, type KitTex } from './kit.ts';
 
@@ -27,13 +28,13 @@ export function hairStyle(l: Look): string {
 }
 export const HAIR_COL: Record<string, number> = { black: 0x0e0b0a, brown: 0x412a1b, blond: 0xb08a55, ginger: 0x93461d, grey: 0x86868a, bleached: 0xd9c48f, darkbrown: 0x22160f };
 export class HumanLib {
-  rig!: RigDef; clips!: ClipSet; private head: any; private base = 0; private buf!: ArrayBuffer; private parts = new Map<string, PartDef>(); faces = 18;
+  rig!: RigDef; clips!: ClipSet; moves!: Moves; private head: any; private base = 0; private buf!: ArrayBuffer; private parts = new Map<string, PartDef>(); faces = 18;
   tex: Record<string, THREE.Texture> = {}; private texLoader = new THREE.TextureLoader(); private root = 'human/'; aniso = 4;
   async load(root = 'human/', onProgress?: (n: number) => void) {
-    this.root = root; const [h, a] = await Promise.all([gunzip(root + 'human.bin'), gunzip(root + 'anim.bin')]); onProgress?.(0.5);
+    this.root = root; const [h, a, mv] = await Promise.all([gunzip(root + 'human.bin'), gunzip(root + 'anim.bin'), gunzip(root + 'moves.bin')]); onProgress?.(0.5);
     const { head, base, buf } = parsePack(h); this.head = head; this.base = base; this.buf = buf; this.faces = head.faces;
     const J = new Float32Array(63); head.joints.forEach((j: number[], i: number) => J.set(j, i * 3)); this.rig = { bones: head.bones, parents: head.parents, joints: J };
-    for (const p of head.parts) this.parts.set(p.name + p.lod, p); setSeams(head.seams); this.clips = parseClips(a, MIRROR);
+    for (const p of head.parts) this.parts.set(p.name + p.lod, p); setSeams(head.seams); this.clips = parseClips(a, MIRROR); this.moves = buildMoves(mv, this.clips, this.rig.joints, this.rig.parents, MIRROR);
     await Promise.all(['skin_light.jpg', 'skin_light2.jpg', 'skin_dark.jpg', 'skin_dark2.jpg', 'skin_asian.jpg', 'skin_d.jpg', 'cloth.jpg', 'mask.png', 'brow.png', 'hair.png'].map((f) => this.texture(f))); onProgress?.(1);
   }
   async texture(f: string) { const k = f.replace(/\..*/, ''); if (this.tex[k]) return this.tex[k]; const t = await this.texLoader.loadAsync(this.root + f); t.colorSpace = ['mask', 'brow', 'skin_d', 'cloth', 'hair'].includes(k) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = this.aniso; if (k.startsWith('c_')) t.wrapS = t.wrapT = THREE.RepeatWrapping; this.tex[k] = t; return t; }
@@ -172,7 +173,7 @@ export interface HumanOpts { /** colour of a plain top, brightness of the trouse
 export class Human {
   group = new THREE.Group(); anim: Animator; skel: PoseSkeleton; private lod0: THREE.Object3D[] = []; private lod1: THREE.Object3D[] = []; mats: THREE.Material[] = []; look: Look; kit?: KitTex; clothU: any; skinU: any; hairU: any = null;
   constructor(lib: HumanLib, o: HumanOpts) {
-    const l = o.look, w = lib.weights(l); this.look = l; this.kit = o.kitTex; this.anim = new Animator(lib.rig, lib.clips, lib.joints(w)); this.anim.scale = l.height / (l.female ? 1.72 : 1.82); this.skel = new PoseSkeleton(this.anim.mats); const kit = o.outfit === 'kit' || o.outfit === 'keeper';
+    const l = o.look, w = lib.weights(l); this.look = l; this.kit = o.kitTex; this.anim = new Animator(lib.rig, lib.clips, lib.joints(w)); this.anim.moves = lib.moves; this.anim.scale = l.height / (l.female ? 1.72 : 1.82); this.skel = new PoseSkeleton(this.anim.mats); const kit = o.outfit === 'kit' || o.outfit === 'keeper';
     const skin = skinMaterial(lib, l, o.sleeve ?? null, !!o.kitTex); this.skinU = skin.userData.u; this.mats.push(skin);
     const blue = l.skin >= 0 && l.skin < 0.3 && l.hairColor !== 'black' && l.seed % 3 !== 0, light = l.skin >= 0 && l.skin < 0.45 && l.seed % 7 < 3, cell = [blue ? 138.2 : light ? 266.2 : 10.2, 892.9, 117.8, 117.8];
     const cloth = kit ? clothMaterial(o.kitTex!.map, 0.78, 1, undefined, o.kitTex, lib.tex.cloth) : null; if (cloth) { this.clothU = cloth.userData.u; this.mats.push(cloth); }

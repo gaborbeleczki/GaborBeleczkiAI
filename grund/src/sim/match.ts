@@ -111,7 +111,7 @@ export class Match {
     else if (a && a.k !== 'chest' && a.k !== 'thigh') {
       if (a.k === 'dive') { ux = a.dx * a.v * smooth(0.95, 0.35, a.t); uz = a.dz * a.v * smooth(0.95, 0.35, a.t); p.vx = ux; p.vz = uz; }
       else if (a.k === 'slide') { const v = a.v * smooth(0.85, 0.2, a.t); ux = p.vx = a.dx * v; uz = p.vz = a.dz * v; }
-      else if (a.k === 'fall' || a.k === 'getup') { ux = p.vx * 0.9; uz = p.vz * 0.9; }
+      else if (a.k === 'fall' || a.k === 'getup') { /* someone tripped at speed rolls on, someone knocked over drops on the spot */ const f = a.clip === 'tumble' ? Math.max(0, 1 - (3.6 * dt) / Math.max(sp, 0.1)) : 0.9; ux = p.vx * f; uz = p.vz * f; }
       else if (a.k === 'celebrate') { const v = a.v * (a.clip === 'kneeslide' ? 1 - smooth(1.5, 2.6, a.t) : 1); ux = a.dx * v; uz = a.dz * v; }
       else if (a.k === 'header') { ux = p.vx; uz = p.vz; }
       else if (a.t < a.hit) { const v = Math.min(sp, 4.6); ux = sp > 0.2 ? (p.vx / sp) * v : 0; uz = sp > 0.2 ? (p.vz / sp) * v : 0; if (!has && this.phase === 'play') { const T = Math.max(0.05, a.hit - a.t); ux = clamp((this.ball.p.x + this.ball.v.x * T - a.dx * 0.42 - p.x) / T, -5, 5); uz = clamp((this.ball.p.z + this.ball.v.z * T - a.dz * 0.42 - p.z) / T, -5, 5); } }
@@ -119,6 +119,7 @@ export class Match {
     } else {
       const [tx, tz] = Math.abs(p.x) > this.L2 ? this.round(p) : [p.tx, p.tz]; const dx = tx - p.x, dz = tz - p.z, d = Math.sqrt(dx * dx + dz * dz); let v = p.tv * cap; if (!(p as any).manual) v = Math.min(v, Math.sqrt(2 * 5.5 * Math.max(0, d - 0.12)) + d * 0.4); if (d < 0.18) v = 0; ux = d > 0.01 ? (dx / d) * v : 0; uz = d > 0.01 ? (dz / d) * v : 0;
     }
+    p.ux = ux; p.uz = uz; p.rem = a || (p as any).manual ? 99 : dist2(p.tx, p.tz, p.x, p.z);
     // limited forward drive, stronger brakes, limited sideways grip
     const acc = p.a('acc'), grip = this.cfg.surface === 'wet' ? 0.92 : this.cfg.surface === 'snow' ? 0.85 : 1; let ex = ux - p.vx, ez = uz - p.vz; const ox = p.vx, oz = p.vz;
     if (!a || (a.k !== 'dive' && a.k !== 'slide')) {
@@ -131,7 +132,7 @@ export class Match {
     p.ax = (p.vx - ox) / dt; p.az = (p.vz - oz) / dt; p.x += p.vx * dt; p.z += p.vz * dt; const s2 = p.speed; p.s.dist += s2 * dt;
     const drain = (dt * 45) / this.cfg.halfSec / 90; p.st -= drain * tune.fat * (0.16 + 0.5 * clamp((s2 - 4) / 4, 0, 1) ** 1.5) * (1.45 - p.a('sta')); if (this.tick % 120 === p.i) p.tune();
     // heading
-    let want: number; if (a && a.k === 'dive') want = p.face ?? p.h; else if (a && a.t < a.hit + 0.12 && (a.dx || a.dz)) want = Math.atan2(a.dx, a.dz); else if (s2 > (p.face === null ? 0.5 : 4.4)) want = Math.atan2(p.vx, p.vz); else want = p.face ?? p.h;
+    let want: number; if (a && a.k === 'dive') want = p.face ?? p.h; else if (a && a.t < a.hit + 0.12 && (a.dx || a.dz)) want = Math.atan2(a.dx, a.dz); else if (s2 > (p.face === null ? 0.5 : 4.4)) want = Math.atan2(p.vx, p.vz); else want = p.face ?? p.h; p.want = want;
     const dh = angDiff(p.h, want), rate = (a ? 15 : s2 > 5 ? 9 : 11) * dt; p.h += clamp(dh, -rate, rate); if (p.h > Math.PI) p.h -= 2 * Math.PI; else if (p.h < -Math.PI) p.h += 2 * Math.PI;
     if (this.cfg.solids) this.cfg.solids.push(p, 0.34); if (this.cfg.free) return; const m = this.cfg.pitch.walls ? -0.35 : 3.6; p.x = clamp(p.x, -this.L2 - m, this.L2 + m); p.z = clamp(p.z, -this.W2 - m, this.W2 + m);
   }
@@ -224,7 +225,7 @@ export class Match {
       const a = p.act; if (!a || p.off) continue; a.t += dt;
       if (a.k === 'slide' && a.t > 0.08 && a.t < 0.6) this.slideHit(p, a);
       if (!a.done && a.t >= a.hit) { a.done = true; if (a.spec) this.strike(p, a); else if (a.k === 'poke') this.poke(p, a); }
-      if (a.t >= a.dur) { p.act = null; if (a.k === 'fall') p.act = this.mk(p, 'getup', 0, 0.9, 0, 0); else if (a.k === 'dive') p.act = this.mk(p, 'gkup', 0, 0.55, 0, 0); else if (a.k === 'slide') p.stun = 0.12; }
+      if (a.t >= a.dur) { p.act = null; if (a.k === 'fall') p.act = this.mk(p, 'getup', 0, 0.9, 0, 0, { clip: a.clip }); else if (a.k === 'dive') p.act = this.mk(p, 'gkup', 0, 0.55, 0, 0, { y: a.y, v: a.dx * Math.cos(p.h) - a.dz * Math.sin(p.h) }); else if (a.k === 'slide') p.stun = 0.12; }
     }
   }
   private strike(p: P, a: Act) {
@@ -274,7 +275,7 @@ export class Match {
     if (o && !a.y && dist2(p.x + a.dx * 0.5, p.z + a.dz * 0.5, o.x, o.z) < 0.55) { a.y = 1; a.done = true; const behind = clamp(Math.sin(o.h) * a.dx + Math.cos(o.h) * a.dz, 0, 1); if (this.rng.chance(0.62 + behind * 0.3)) this.foul(p, o, 0.38 + behind * 0.35); else o.stun = 0.3; }
   }
   foul(p: P, o: P, card: number) {
-    o.act = this.mk(o, 'fall', 0, 1.25, 0, 0); p.stun = 0.5; if (!this.cfg.fouls || this.phase !== 'play') { this.owner = null; return; } p.s.fouls++; this.stat[p.team].fouls++; this.ev('foul', p.team, { p, p2: o }); this.ev('whistle', p.team, { v: 1 }); const clear = this.adv(o.team, o.x) > this.L2 - 30 && this.teams[p.team].filter((q) => !q.off && !q.gk && this.adv(o.team, q.x) > this.adv(o.team, o.x)).length === 0;
+    o.act = this.mk(o, 'fall', 0, 1.25, 0, 0, { clip: o.speed > 3 ? 'tumble' : 'fallback' }); p.stun = 0.5; if (!this.cfg.fouls || this.phase !== 'play') { this.owner = null; return; } p.s.fouls++; this.stat[p.team].fouls++; this.ev('foul', p.team, { p, p2: o }); this.ev('whistle', p.team, { v: 1 }); const clear = this.adv(o.team, o.x) > this.L2 - 30 && this.teams[p.team].filter((q) => !q.off && !q.gk && this.adv(o.team, q.x) > this.adv(o.team, o.x)).length === 0;
     if (this.rng.chance((card * 0.8 + (clear ? 0.3 : 0)) * (p.yellow ? 0.55 : 1)) || (p.s.fouls > 3 && !p.yellow)) { p.yellow++; const red = p.yellow > 1 || (clear && this.rng.chance(0.2)); this.stat[p.team][red ? 'red' : 'yellow']++; this.ev(red ? 'red' : 'yellow', p.team, { p }); if (red) { p.off = true; if (this.ctrl === p) this.ctrl = null; if (p.gk) { const s = this.teams[p.team].find((q) => !q.off && !q.gk); if (s) s.gk = true; } } }
     const pen = this.inBox(o.x, o.z, p.team); this.stop(pen ? 'penalty' : 'freekick', o.team, o.x, o.z, 1.7);
   }
