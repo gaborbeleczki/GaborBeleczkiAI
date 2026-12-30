@@ -87,9 +87,10 @@ func play(opt: Dictionary) -> Dictionary:
 	res.level = [cfg.level_, cfg.quality, snappedf(get_window().scaling_3d_scale, 0.01)]
 	_playing = true
 	draw(false)
-	for i in (100 if fast else 40):
+	for i in (100 if fast else 150):
 		await get_tree().process_frame
 	await shot("intro")
+	var needs: float = p.tuner.needs
 	await tap(KEY_SPACE)
 	var seen: Dictionary = {}
 	var ms := PackedFloat32Array()
@@ -176,6 +177,7 @@ func play(opt: Dictionary) -> Dictionary:
 	res.frames = n
 	res.sec = (Time.get_ticks_usec() - from) / 1e6
 	res.seen = seen
+	res.needs_ms = snappedf(needs, 0.1)
 	res.level_after = [cfg.level_, cfg.quality, snappedf(get_window().scaling_3d_scale, 0.01)]
 	if ms.size() > 20:
 		ms.sort()

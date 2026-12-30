@@ -26,6 +26,7 @@ var flags: ShaderMaterial
 var roof_h: float = 0.0
 var cam_d: float
 var _room: float = 0.0
+var _pit: Array = [] ## the benches stand between the high cameras and the touchline
 var cam_h: float
 var small: bool
 var _ex: float = 0.2
@@ -132,7 +133,7 @@ func plan(cfg: Dictionary, day: Daylight, quality: int) -> void:
 			return n if side == 2 else ((0 if cap < 4500 else roundi(n * 0.75)) if side == 0 else (0 if cap < 7000 else roundi(n * 0.55)))
 		return n if bowl else (0 if ti == T.size() - 1 and T.size() > 1 and side % 2 == 1 and cap < 26000 else n)
 	var B: Dictionary = {}
-	for k in ["seat", "conc", "dark", "steel", "roof", "glass", "crowd", "led", "lamp"]:
+	for k in ["seat", "conc", "dark", "steel", "roof", "glass", "crowd", "led", "lamp", "pit", "pseat"]:
 		B[k] = MeshKit.new()
 	var maxr: float = 0.0
 	for t in T:
@@ -237,12 +238,12 @@ func plan(cfg: Dictionary, day: Daylight, quality: int) -> void:
 	for s in [-1.0, 1.0]: # dugouts
 		var z: float = cfg.W / 2.0 + 4.6
 		var x: float = s * 14.0
-		B.dark.box(Vector3(9, 0.12, 1.9), Vector3(x, 2.15, z + 0.5))
-		B.dark.box(Vector3(9, 2.1, 0.1), Vector3(x, 1.1, z + 1.4))
-		B.dark.box(Vector3(0.1, 2.1, 1.8), Vector3(x - 4.5, 1.1, z + 0.5))
-		B.dark.box(Vector3(0.1, 2.1, 1.8), Vector3(x + 4.5, 1.1, z + 0.5))
+		B.pit.box(Vector3(9, 0.12, 1.9), Vector3(x, 2.15, z + 0.5))
+		B.pit.box(Vector3(9, 2.1, 0.1), Vector3(x, 1.1, z + 1.4))
+		B.pit.box(Vector3(0.1, 2.1, 1.8), Vector3(x - 4.5, 1.1, z + 0.5))
+		B.pit.box(Vector3(0.1, 2.1, 1.8), Vector3(x + 4.5, 1.1, z + 0.5))
 		for i in 9:
-			B.seat.box(Vector3(0.5, 0.5, 0.5), Vector3(x - 4 + i, 0.45, z + 1))
+			B.pseat.box(Vector3(0.5, 0.5, 0.5), Vector3(x - 4 + i, 0.45, z + 1))
 	# boards round the pitch and a ribbon between the tiers
 	var bx: float = cfg.L / 2.0 + 5.2
 	var bz: float = cfg.W / 2.0 + 4.4
@@ -267,9 +268,14 @@ func plan(cfg: Dictionary, day: Daylight, quality: int) -> void:
 	var c1: Vector3 = MeshKit.lin(Color(cfg.c1))
 	var c2: Vector3 = MeshKit.lin(Color(cfg.c2))
 	var M: Dictionary = { "seat": MeshKit.shader("res://stadium/seat.gdshader", { "c1": c1, "c2": c2, "pattern": float(int(cfg.seed) % 4) }), "conc": solid.call(Color("8d9096"), 0.9, 0.0, 0.35), "dark": solid.call(Color("2a2d33"), 0.7, 0.1, 0.2), "steel": solid.call(Color("c9ced6"), 0.42, 0.6, 0.12), "roof": solid.call(Color(r.pick(["dfe3e8", "bfc6cf", "3a3f48", "e8e6df"])), 0.55, 0.25, 0.18), "glass": solid.call(Color("20303c"), 0.12, 0.7, 0.0, { "glow": Vector3(0.30, 0.22, 0.13) if night else Vector3.ZERO }) }
+	M.pit = M.dark
+	M.pseat = M.seat
 	for k in M:
 		if B[k].pos.size():
-			_keep(B[k].node(M[k]))
+			var part: Node3D = B[k].node(M[k])
+			_keep(part)
+			if k in ["pit", "pseat"]:
+				_pit.append(part)
 	var shuffled: Array = r.shuffle(ADS.duplicate())
 	_strip = shuffled.slice(0, 9)
 	led = MeshKit.shader("res://stadium/led.gdshader", { "gain": 1.1 if night else 0.9 })
@@ -396,6 +402,8 @@ func set_led(texts: Array) -> void:
 
 ## metres in front of the camera without spectators
 func room(d: float) -> void:
+	for n in _pit:
+		n.visible = d < 10.0
 	if crowd and d != _room:
 		_room = d
 		crowd.set_shader_parameter("room", d)

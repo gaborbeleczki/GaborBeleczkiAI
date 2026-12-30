@@ -62,6 +62,7 @@ func start(tell: Callable) -> void:
 	v.intro = v.intro_len
 	v.cut()
 	_lineups()
+	tuner.probe()
 	snd.crowd_on(o.stadium.capacity * o.stadium.fill)
 	_ready_ = true
 
