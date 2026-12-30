@@ -8,6 +8,7 @@ var clubs: Array
 var radar_on: bool = true
 var live: bool = false
 var hints: bool = false
+var _ours: bool = false
 var ctl: Controls
 var score_t: float = 0.0
 var _toasts: VBoxContainer
@@ -171,7 +172,16 @@ func _goal_banner() -> void:
 		_text(_ban.b, 600, y + 106, 28, "archivo-500", Ui.DIM, 640)
 
 ## the buttons that matter right now
+## does this team have the ball? Between two touches and during a pass it still belongs to whoever had it
+static func ours(g: SimMatch, team: int, was: bool) -> bool:
+	if g.held:
+		return g.held.team == team
+	if g.owner:
+		return g.owner.team == team
+	return was
+
 func _hints(c: SimP) -> void:
+	_ours = ours(m, int(c.team), _ours)
 	var pad: bool = ctl.pad
 	var L: Array
 	var r = m.restart
@@ -179,7 +189,7 @@ func _hints(c: SimP) -> void:
 		L = [["Space", "A", Txt.t("a_pass")], ["WASD", "L", Txt.L("Irány", "Aim")]]
 		if r.type != "throw":
 			L.insert(1, ["L", "X", Txt.L("Beadás", "Cross")] if r.type == "corner" else ["K", "B", Txt.L("Lövés", "Shoot")])
-	elif r and r.team == c.team or m.owner and m.owner.team == c.team:
+	elif r and r.team == c.team or not r and _ours:
 		L = [["Space", "A", Txt.t("a_pass")], ["K", "B", Txt.L("Lövés", "Shoot")], ["I", "Y", Txt.t("a_through")], ["L", "X", Txt.L("Ívelés", "Lob")], ["Shift", "RT", Txt.t("a_sprint")]]
 	else:
 		L = [["Space", "A", Txt.L("Letámadás", "Press")], ["K", "B", Txt.t("a_tackle")], ["L", "X", Txt.t("a_slide")], ["Q", "LB", Txt.L("Váltás", "Switch")], ["Shift", "RT", Txt.t("a_sprint")]]
