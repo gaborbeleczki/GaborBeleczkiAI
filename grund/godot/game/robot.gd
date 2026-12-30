@@ -244,15 +244,9 @@ func bench(more: Dictionary, dir: String) -> Array:
 		await get_tree().create_timer(3.0).timeout
 		RenderingServer.viewport_set_measure_render_time(rid, true)
 		for h in [0, 1440, 1260, 1080, 830]:
-			for kind in (["plain"] if h == 0 else ["temporal", "spatial", "plain"]):
-				if kind == "plain" and h in [1260, 830] or kind == "spatial" and h == 1260:
-					continue
+			for kind in (["plain"] if h == 0 or Settings.plain else ["plain", "fsr"]):
 				cfg.picture(main)
-				var k: float = 1.0 if h == 0 else minf(1.0, float(h) / w.size.y)
-				var keep: int = cfg.quality
-				cfg.quality = {"temporal": 2, "spatial": 0, "plain": keep}[kind]
-				cfg.upscale(w, k)
-				cfg.quality = keep
+				cfg.upscale(w, 1.0 if h == 0 else minf(1.0, float(h) / w.size.y))
 				if kind == "plain":
 					w.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 				await get_tree().create_timer(0.8).timeout
@@ -288,6 +282,8 @@ func tour(args: PackedStringArray) -> void:
 	for k in Settings.KEYS:
 		own[k] = main.cfg.get(k)
 	fast = more.has("fast")
+	if more.has("plain"):
+		Settings.plain = more.plain == "1"
 	var info: Dictionary = { "system": OS.get_name() + " " + OS.get_version(), "cpu": OS.get_processor_name(), "threads": OS.get_processor_count(), "gpu": RenderingServer.get_video_adapter_name(), "driver": OS.get_video_adapter_driver_info(), "api": RenderingServer.get_video_adapter_api_version(), "method": RenderingServer.get_current_rendering_method(), "screen": DisplayServer.screen_get_size(), "hz": DisplayServer.screen_get_refresh_rate(), "window": get_window().size, "start_ms": Time.get_ticks_msec(), "pads": Input.get_connected_joypads().map(Input.get_joy_name) }
 	print("TEST ", JSON.stringify(info))
 	var out: Array = [info]
@@ -311,6 +307,10 @@ func tour(args: PackedStringArray) -> void:
 		f.store_string(JSON.stringify(out, "  "))
 		f.close()
 	own.erase("warm")
+	if own.auto and not more.has("auto"): # what was learned about this computer stays
+		own.erase("level_")
+		own.erase("cap")
+		own.erase("quality")
 	for k in own:
 		main.cfg.set(k, own[k])
 	main.cfg.save()

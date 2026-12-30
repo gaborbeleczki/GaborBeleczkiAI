@@ -22,6 +22,9 @@ var half: int = 2
 var tod: int = 3
 var weather: int = 0
 var ko: int = 0
+## Apple chips smooth edges almost for free. Measured on an M3: 1440 lines with 4x MSAA look better
+## and take less time than 1080 lines with MetalFX, which costs 8 ms for a screen that sharp
+static var plain: bool = OS.get_name() == "macOS"
 var warm: String = "" ## version whose graphics this computer has already prepared
 const FILE: String = "user://grund.cfg"
 const KEYS: Array = ["lang", "vol", "auto", "level_", "cap", "quality", "scale", "full", "cam", "radar", "text", "hints", "home", "away", "side", "level", "half", "tod", "weather", "ko", "warm"]
@@ -33,7 +36,7 @@ static func open() -> Settings:
 	var s := Settings.new()
 	s.lang = "hu" if OS.get_locale_language() == "hu" else "en"
 	# processors with built-in graphics start with lighter settings
-	s.level_ = 4 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else 2
+	s.level_ = 4 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else (3 if plain else 2)
 	var c := ConfigFile.new()
 	if c.load(FILE) == OK:
 		for k in KEYS:
@@ -78,16 +81,14 @@ func share(height: int) -> float:
 
 func upscale(w: Window, k: float) -> void:
 	w.scaling_3d_scale = k
-	if k >= 1.0:
+	if plain:
+		w.msaa_3d = [Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][quality]
+		w.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	if k >= 1.0 or plain:
 		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		return
-	var apple: bool = OS.get_name() == "macOS" and RenderingServer.get_current_rendering_driver_name() == "metal"
-	if quality > 0: # built up from several pictures: sharper, smooths edges as well, costs more
-		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if apple else Viewport.SCALING_3D_MODE_FSR2
-		w.msaa_3d = Viewport.MSAA_DISABLED
-	else:
-		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_SPATIAL if apple else Viewport.SCALING_3D_MODE_FSR
-		w.msaa_3d = Viewport.MSAA_2X if apple else Viewport.MSAA_DISABLED
+	w.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if quality > 0 else Viewport.SCALING_3D_MODE_FSR
+	w.msaa_3d = Viewport.MSAA_DISABLED
 
 ## the part of the graphics settings that can change while a match is running
 func picture(n: Node) -> void:

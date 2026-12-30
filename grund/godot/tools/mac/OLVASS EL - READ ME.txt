@@ -5,7 +5,7 @@ MAGYARUL
 
 1. Kattints duplán a ZIP-re, ettől kicsomagolódik.
 2. Kattints duplán a GRUND alkalmazásra. Telepíteni nem kell semmit.
-   Apple chipes Mac kell hozzá (M1 vagy újabb).
+   Apple chipes Mac kell hozzá (M1 vagy újabb), legalább macOS 14-gyel.
 
 Ha a Mac azt írja, hogy az Apple nem tudta ellenőrizni az alkalmazást:
 Kész > Rendszerbeállítások > Adatvédelem és biztonság > lent: Megnyitás mindenképp.
@@ -35,7 +35,7 @@ ENGLISH
 
 1. Double-click the ZIP to unpack it.
 2. Double-click the GRUND app. There is nothing to install.
-   It needs a Mac with an Apple chip (M1 or newer).
+   It needs a Mac with an Apple chip (M1 or newer) with macOS 14 or later.
 
 If the Mac says that Apple could not verify the app:
 Done > System Settings > Privacy & Security > at the bottom: Open Anyway.

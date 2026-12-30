@@ -5,6 +5,7 @@ extends Node3D
 const TOD: Array = ["day", "golden", "dusk", "night"]
 var flood: float
 var crowd := Vector3.ONE
+var soft: float = 0.5
 var night: bool
 var wet: float = 0.0
 var snow: float = 0.0
@@ -24,12 +25,17 @@ func lift(roof: float) -> void:
 	env.sky.sky_material.set_shader_parameter("sun", s)
 
 ## lighter graphics in the middle of a match
+## edges that get softer with distance take many random samples: grainy and slow with four floodlights
+func _edge(quality: int) -> float:
+	return soft if quality > 2 and not night else 0.0
+
 func lighten(quality: int) -> void:
 	env.glow_enabled = quality > 0
 	env.ssao_enabled = quality > 1
 	env.ssil_enabled = quality > 2
 	for i in suns.size():
 		suns[i].shadow_enabled = i < [1, 2, 4, 4][quality]
+		suns[i].light_angular_distance = _edge(quality)
 
 func _init(tod: String, weather: String, quality: int, seed_: float = 0.0) -> void:
 	night = tod == "night" or tod == "dusk"
@@ -95,7 +101,8 @@ func _init(tod: String, weather: String, quality: int, seed_: float = 0.0) -> vo
 		var l := DirectionalLight3D.new()
 		l.light_color = L.c
 		l.light_energy = L.i / dirs.size() * ([1.5, 1.1, 0.8, 0.6][i] if night else 1.0)
-		l.light_angular_distance = 0.5 if not overcast else 3.0
+		soft = 0.5 if not overcast else 3.0
+		l.light_angular_distance = _edge(quality)
 		l.shadow_enabled = i < [1, 2, 4, 4][quality]
 		l.shadow_blur = 1.4 if night else 1.0
 		l.shadow_opacity = 0.9 if not overcast else 0.6
