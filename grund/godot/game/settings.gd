@@ -8,7 +8,7 @@ var auto: bool = true ## the game picks graphics and resolution itself
 var level_: int = 2 ## place in AUTO
 var cap: int = 5 ## best place in AUTO that ran smoothly enough
 var quality: int = 2
-var scale: int = 0 ## render resolution: 0 full, 1 = 77 %, 2 = 59 % (sharpened by FSR)
+var scale: int = 0 ## resolution chosen by hand: 0 full, 1 = 77 %, 2 = 59 %
 var full: bool = not OS.has_feature("editor")
 var cam: String = "tele"
 var radar: bool = true
@@ -22,9 +22,12 @@ var half: int = 2
 var tod: int = 3
 var weather: int = 0
 var ko: int = 0
+var warm: String = "" ## version whose graphics this computer has already prepared
 const FILE: String = "user://grund.cfg"
-const KEYS: Array = ["lang", "vol", "auto", "level_", "cap", "quality", "scale", "full", "cam", "radar", "text", "hints", "home", "away", "side", "level", "half", "tod", "weather", "ko"]
-const AUTO: Array = [[0, 2], [0, 1], [1, 1], [1, 0], [2, 0], [3, 0]] ## quality and scale, from light to heavy
+const KEYS: Array = ["lang", "vol", "auto", "level_", "cap", "quality", "scale", "full", "cam", "radar", "text", "hints", "home", "away", "side", "level", "half", "tod", "weather", "ko", "warm"]
+## quality and height of the 3D picture in pixels, from light to heavy. What is missing up to the
+## size of the screen is added by upscaling: a sharp laptop screen has more pixels than anyone can see move
+const AUTO: Array = [[0, 640], [0, 830], [1, 830], [1, 1080], [2, 1260], [3, 1440]]
 
 static func open() -> Settings:
 	var s := Settings.new()
@@ -43,7 +46,6 @@ func pick() -> void:
 	level_ = clampi(level_, 0, mini(cap, AUTO.size() - 1))
 	if auto:
 		quality = AUTO[level_][0]
-		scale = AUTO[level_][1]
 
 func save() -> void:
 	var c := ConfigFile.new()
@@ -67,15 +69,31 @@ func apply(n: Node) -> void:
 			w.size = Vector2i(roundi(k * 16.0), roundi(k * 9.0))
 			w.position = room.position + (room.size - w.size) / 2 + Vector2i(0, 14)
 
+## how much of the screen height is really drawn, 1 = all of it
+func share(height: int) -> float:
+	if not auto:
+		return [1.0, 0.77, 0.59][scale]
+	var k: float = float(AUTO[level_][1]) / maxf(height, 1.0)
+	return 1.0 if k > 0.92 else maxf(k, 0.4)
+
+func upscale(w: Window, k: float) -> void:
+	w.scaling_3d_scale = k
+	if k >= 1.0:
+		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		return
+	var apple: bool = OS.get_name() == "macOS" and RenderingServer.get_current_rendering_driver_name() == "metal"
+	if quality > 0: # built up from several pictures: sharper, smooths edges as well, costs more
+		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if apple else Viewport.SCALING_3D_MODE_FSR2
+		w.msaa_3d = Viewport.MSAA_DISABLED
+	else:
+		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_SPATIAL if apple else Viewport.SCALING_3D_MODE_FSR
+		w.msaa_3d = Viewport.MSAA_2X if apple else Viewport.MSAA_DISABLED
+
 ## the part of the graphics settings that can change while a match is running
 func picture(n: Node) -> void:
 	var w: Window = n.get_tree().root
 	w.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][quality]
 	w.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
-	# FSR 2 looks better but costs built-in graphics too much
-	w.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if scale == 0 else (Viewport.SCALING_3D_MODE_FSR2 if quality > 0 else Viewport.SCALING_3D_MODE_FSR)
-	w.scaling_3d_scale = [1.0, 0.77, 0.59][scale]
-	if scale > 0:
-		w.msaa_3d = Viewport.MSAA_DISABLED
+	upscale(w, share(w.size.y))
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096, 8192][quality], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([0, 2, 3, 4][quality])

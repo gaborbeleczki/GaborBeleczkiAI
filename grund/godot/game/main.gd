@@ -17,6 +17,7 @@ func _ready() -> void:
 	get_window().title = "GRUND"
 	cfg = Settings.open()
 	cfg.apply(self)
+	get_window().size_changed.connect(func() -> void: cfg.picture(self))
 	_ui.layer = 10
 	add_child(_ui)
 	add_child(snd)
@@ -63,6 +64,8 @@ func _loading(o) -> void:
 	_bar.size = Vector2(0, 8)
 	rail.add_child(_bar)
 	kids.append(rail)
+	if cfg.warm != Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version"):
+		kids.append(Ui.label(Txt.L("Első indítás: a játék a gépedhez készíti elő a grafikát.\nEz egyszer eltarthat egy percig, utána gyors.", "First start: the game is preparing the graphics for your computer.\nThis can take a minute, but only once."), 25, "archivo-700", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
 	kids.append(Ui.label(Txt.tip() if o else Txt.t("loading"), 25, "archivo-500", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
 	var c := CenterContainer.new()
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -106,11 +109,13 @@ func _match(o: Dictionary) -> void:
 			_menu())
 	add_child(play)
 	await play.start(_tell)
+	cfg.warm = Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version")
+	cfg.save()
 	_loaded()
 
 func _process(_dt: float) -> void:
 	if _speed:
-		_speed.text = "%d FPS · %s · %s %s" % [roundi(Engine.get_frames_per_second()), RenderingServer.get_video_adapter_name(), Txt.t(["q_low", "q_medium", "q_high", "q_ultra"][cfg.quality]), ["100%", "77%", "59%"][cfg.scale]]
+		_speed.text = "%d FPS · %s · %s %s" % [roundi(Engine.get_frames_per_second()), RenderingServer.get_video_adapter_name(), Txt.t(["q_low", "q_medium", "q_high", "q_ultra"][cfg.quality]), "%d%%" % roundi(get_window().scaling_3d_scale * 100.0)]
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3: # how fast is it running?

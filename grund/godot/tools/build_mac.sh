@@ -6,7 +6,9 @@ cd "$(dirname "$0")/.."
 G=${GODOT:-godot}
 rm -rf build/mac && mkdir -p build/mac/GRUND
 "$G" --headless --path . --import >/dev/null 2>&1 || true
-"$G" --headless --path . --export-release macOS build/mac/GRUND.zip
+# On a Mac Godot opens a window for a moment: only then can it prepare the shaders, which makes the first start faster.
+H=--headless; [ "$(uname)" = Darwin ] && H=
+"$G" $H --path . --export-release macOS build/mac/GRUND.zip
 unzip -q build/mac/GRUND.zip -d build/mac/GRUND
 rm build/mac/GRUND.zip
 "$G" --headless --path . -s tools/licences.gd -- "$PWD/build/mac/licences.txt" >/dev/null

@@ -297,14 +297,18 @@ func _settings() -> void:
 		if set_.auto:
 			set_.cap = Settings.AUTO.size() - 1
 			set_.pick()
-			both[1].set_items(both[1].items, set_.scale)
+			both[1].set_items(both[1].items, 0)
 		else:
-			set_.quality = n - 1))
-	both.append(mk.call(Txt.L("Felbontás", "Resolution"), ["100%", "77% (FSR)", "59% (FSR)"], set_.scale, func(n: int) -> void:
-		set_.scale = n
+			set_.quality = n - 1
+			both[1].set_items(both[1].items, set_.scale + 1)))
+	both.append(mk.call(Txt.L("Felbontás", "Resolution"), [Txt.L("Automatikus", "Automatic"), "100%", "77%", "59%"], 0 if set_.auto else set_.scale + 1, func(n: int) -> void:
+		set_.auto = n == 0
 		if set_.auto:
-			set_.auto = false
-			both[0].set_items(both[0].items, set_.quality + 1)))
+			set_.cap = Settings.AUTO.size() - 1
+			set_.pick()
+		else:
+			set_.scale = n - 1
+		both[0].set_items(both[0].items, 0 if set_.auto else set_.quality + 1)))
 	var a: Control = Ui.col([both[0], both[1],
 		mk.call(Txt.t("fullscreen"), onoff, int(set_.full), func(n: int) -> void: set_.full = n == 1),
 		mk.call(Txt.t("vol"), range(11).map(func(n: int) -> String: return "%d%%" % (n * 10)), roundi(set_.vol * 10.0), func(n: int) -> void: set_.vol = n / 10.0)], 14)

@@ -13,6 +13,7 @@ var _t: float = 0.0
 var _n: int = 0
 var _late: int = 0 ## pictures that came too late: one long hiccup is not a slow computer
 var _slow: int = 0
+var _gaps: int = 0
 var _gpu: float = 0.0
 var _all: int = 0
 var _rid: RID
@@ -33,8 +34,14 @@ func tick() -> bool:
 	if not set_.auto:
 		return false
 	if _wait > 0.0:
-		_wait -= dt
+		_wait -= minf(dt, 0.1)
 		return false
+	if dt > 0.2: # the computer did something else for a moment; only counts when it goes on like that
+		_gaps += 1
+		if _gaps < 4:
+			return false
+	else:
+		_gaps = 0
 	_t += dt
 	_n += 1
 	_late += 1 if dt > 1.0 / (goal * 0.86) else 0

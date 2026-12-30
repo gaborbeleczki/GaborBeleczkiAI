@@ -84,7 +84,7 @@ func play(opt: Dictionary) -> Dictionary:
 	res.load_ms = Time.get_ticks_msec() - t0
 	var p: Play = main.play
 	res.teams = "%s - %s" % [p.m.cfg.teams[0].name, p.m.cfg.teams[1].name]
-	res.level = [cfg.level_, cfg.quality, cfg.scale]
+	res.level = [cfg.level_, cfg.quality, snappedf(get_window().scaling_3d_scale, 0.01)]
 	_playing = true
 	draw(false)
 	for i in (100 if fast else 40):
@@ -176,7 +176,7 @@ func play(opt: Dictionary) -> Dictionary:
 	res.frames = n
 	res.sec = (Time.get_ticks_usec() - from) / 1e6
 	res.seen = seen
-	res.level_after = [cfg.level_, cfg.quality, cfg.scale]
+	res.level_after = [cfg.level_, cfg.quality, snappedf(get_window().scaling_3d_scale, 0.01)]
 	if ms.size() > 20:
 		ms.sort()
 		var sum: float = 0.0
@@ -214,6 +214,68 @@ func _think(m: SimMatch, r: RandomNumberGenerator) -> void:
 	key(KEY_I, has and not near and r.randf() < 0.12)
 	key(KEY_L, has and r.randf() < 0.08)
 
+## how long does one picture take with each kind of graphics? The same match, no waiting for the screen
+## -- test bench [q=123] [sec=2.5]
+func bench(more: Dictionary, dir: String) -> Array:
+	var out: Array = []
+	var w: Window = get_window()
+	var rid: RID = w.get_viewport_rid()
+	var hz: DisplayServer.VSyncMode = DisplayServer.window_get_vsync_mode()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	for q in [1, 2, 3, 0]:
+		if not str(q) in more.get("q", "0123"):
+			continue
+		var cfg: Settings = main.cfg
+		cfg.auto = false
+		cfg.quality = q
+		cfg.scale = 0
+		cfg.cam = "tele"
+		cfg.apply(main)
+		while main.menu == null or main.menu._busy or main.menu._men[0] == null:
+			await get_tree().process_frame
+		main.menu.start.connect(func(o: Dictionary) -> void:
+			o.cfg.halfSec = 300.0
+			o.cfg.human = -1, CONNECT_ONE_SHOT)
+		await tap(KEY_ENTER)
+		while main.play == null or not main.play._ready_:
+			await get_tree().process_frame
+		var p: Play = main.play
+		p.v.intro = 0.0
+		await get_tree().create_timer(3.0).timeout
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+		for h in [0, 1440, 1260, 1080, 830]:
+			for kind in (["plain"] if h == 0 else ["temporal", "spatial", "plain"]):
+				if kind == "plain" and h in [1260, 830] or kind == "spatial" and h == 1260:
+					continue
+				cfg.picture(main)
+				var k: float = 1.0 if h == 0 else minf(1.0, float(h) / w.size.y)
+				var keep: int = cfg.quality
+				cfg.quality = {"temporal": 2, "spatial": 0, "plain": keep}[kind]
+				cfg.upscale(w, k)
+				cfg.quality = keep
+				if kind == "plain":
+					w.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				await get_tree().create_timer(0.8).timeout
+				var n: int = 0
+				var gpu: float = 0.0
+				var cpu: float = 0.0
+				var t0: int = Time.get_ticks_usec()
+				while Time.get_ticks_usec() - t0 < float(more.get("sec", "2.5")) * 1e6:
+					await get_tree().process_frame
+					n += 1
+					gpu += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+					cpu += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
+				var r: Dictionary = { "q": q, "h": h, "kind": kind, "mode": w.scaling_3d_mode, "ms": snappedf((Time.get_ticks_usec() - t0) / 1000.0 / n, 0.01), "gpu": snappedf(gpu / n, 0.01), "cpu": snappedf(cpu / n, 0.01), "script": snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.01) }
+				out.append(r)
+				print("TEST ", JSON.stringify(r))
+				if q == 2 and more.get("pics") != "0":
+					await RenderingServer.frame_post_draw
+					w.get_texture().get_image().save_jpg(dir + "bench_%d_%s.jpg" % [h, kind], 0.92)
+		p.done.emit({})
+		await get_tree().process_frame
+	DisplayServer.window_set_vsync_mode(hz)
+	return out
+
 ## several matches in a row with a report at the end; the player's own settings come back afterwards
 func tour(args: PackedStringArray) -> void:
 	var dir: String = "user://test/"
@@ -230,6 +292,9 @@ func tour(args: PackedStringArray) -> void:
 	print("TEST ", JSON.stringify(info))
 	var out: Array = [info]
 	var only: String = more.get("only", "")
+	if "bench" in args:
+		out.append_array(await bench(more, dir))
+		only = "-"
 	for i in TOUR.size():
 		if only != "" and not str(i) in only:
 			continue
@@ -245,6 +310,7 @@ func tour(args: PackedStringArray) -> void:
 		var f: FileAccess = FileAccess.open(dir + "report.json", FileAccess.WRITE)
 		f.store_string(JSON.stringify(out, "  "))
 		f.close()
+	own.erase("warm")
 	for k in own:
 		main.cfg.set(k, own[k])
 	main.cfg.save()
