@@ -6,12 +6,17 @@ A native version of the 11 v 11 match, with 144 clubs, 36 national teams and the
 
 ## Play
 
-On Windows: unpack `GRUND-Windows.zip` and double-click `GRUND.exe`. No Godot, nothing to install.
-The file is made by `tools/build_windows.sh` (Godot 4.8 and its export templates) and lands in `build/`.
+No Godot, nothing to install:
+
+- **Mac** with an Apple chip, macOS 14 or later: unpack `GRUND-Mac.zip` and double-click GRUND.
+- **Windows** (64-bit): unpack `GRUND-Windows.zip` and double-click `GRUND.exe`.
+
+The very first start prepares the graphics and takes about a minute, later ones a few seconds.
+Both files are made by `tools/build_mac.sh` and `tools/build_windows.sh` (Godot 4.8 and its export templates) and land in `build/`. Build the Mac version on a Mac: only there Godot can prepare the shaders.
 
 To work on the game: open Godot 4.4 or newer, choose **Import**, pick `project.godot`, press **F5**.
 
-F11 switches full screen, F3 shows the speed. The buttons that matter are shown during the match (Settings > Buttons on screen).
+F11 switches full screen (Cmd+F on a Mac), F3 shows the speed. The buttons that matter are shown during the match (Settings > Buttons on screen).
 
 | | Keyboard | Gamepad |
 |---|---|---|
@@ -30,7 +35,7 @@ Graphics are automatic: the game makes the picture lighter when the computer can
 
 ## Test runs
 
-`GRUND.exe -- test` plays four different matches by itself with real key presses, takes pictures and writes speed, graphics card and results to `%APPDATA%\GRUND\test\report.json`. Afterwards your own settings come back. `only=2`, `sec=60` or any setting (`quality=3 auto=0`) can be added.
+`GRUND.exe -- test` (on a Mac `GRUND.app/Contents/MacOS/GRUND -- test`) plays four different matches by itself with real key presses, takes pictures and writes speed, graphics card and results to `%APPDATA%\GRUND\test\report.json` (Mac: `~/Library/Application Support/GRUND/test`). Afterwards your own settings come back. `only=2`, `sec=60` or any setting (`quality=3 auto=0`) can be added. `-- test bench` measures how long one picture takes with each kind of graphics.
 
 ## What is different from the browser version
 
@@ -58,6 +63,6 @@ Sources and licences of the motion recordings, body model, fonts and statistics 
 
 ## Magyarul
 
-Windowson csomagold ki a `GRUND-Windows.zip` fájlt, és kattints duplán a `GRUND.exe`-re. Godot nem kell hozzá, telepíteni sem kell semmit.
+Godot nem kell hozzá, telepíteni sem kell semmit. Apple chipes Macen (macOS 14-től) csomagold ki a `GRUND-Mac.zip` fájlt, és kattints duplán a GRUND-ra. Windowson csomagold ki a `GRUND-Windows.zip` fájlt, és kattints duplán a `GRUND.exe`-re. A legelső indítás nagyjából egy perc, utána gyors.
 
 A nyelv a főmenüben egy gombbal váltható. A grafikát a játék magától a géphez igazítja. F11: teljes képernyő, F3: sebesség.

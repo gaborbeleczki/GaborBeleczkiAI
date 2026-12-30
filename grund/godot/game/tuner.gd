@@ -79,7 +79,8 @@ func finish() -> void:
 	if not set_.auto or changed or _all < 1200 or set_.level_ >= mini(set_.cap, Settings.AUTO.size() - 1):
 		return
 	var ms: float = _gpu / _all
-	if ms > 0.05 and ms * 1.7 < 1000.0 / goal * 0.85:
+	var next: float = ms * Settings.AUTO[set_.level_ + 1][2] / Settings.AUTO[set_.level_][2]
+	if ms > 0.05 and next < 1000.0 / goal * 0.8:
 		set_.level_ += 1
 		set_.pick()
 		set_.save()

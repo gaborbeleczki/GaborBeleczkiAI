@@ -6,7 +6,7 @@ var lang: String = "hu"
 var vol: float = 0.7
 var auto: bool = true ## the game picks graphics and resolution itself
 var level_: int = 2 ## place in AUTO
-var cap: int = 5 ## best place in AUTO that ran smoothly enough
+var cap: int = 6 ## best place in AUTO that ran smoothly enough
 var quality: int = 2
 var scale: int = 0 ## resolution chosen by hand: 0 full, 1 = 77 %, 2 = 59 %
 var full: bool = not OS.has_feature("editor")
@@ -30,13 +30,14 @@ const FILE: String = "user://grund.cfg"
 const KEYS: Array = ["lang", "vol", "auto", "level_", "cap", "quality", "scale", "full", "cam", "radar", "text", "hints", "home", "away", "side", "level", "half", "tod", "weather", "ko", "warm"]
 ## quality and height of the 3D picture in pixels, from light to heavy. What is missing up to the
 ## size of the screen is added by upscaling: a sharp laptop screen has more pixels than anyone can see move
-const AUTO: Array = [[0, 640], [0, 830], [1, 830], [1, 1080], [2, 1260], [3, 1440]]
+## Third number: milliseconds for one picture on an Apple M3, to foresee what the next step costs
+const AUTO: Array = [[0, 640, 3.6], [0, 830, 4.6], [1, 830, 6.0], [1, 1080, 8.2], [1, 1260, 10.0], [2, 1260, 15.5], [3, 1440, 28.5]]
 
 static func open() -> Settings:
 	var s := Settings.new()
 	s.lang = "hu" if OS.get_locale_language() == "hu" else "en"
 	# processors with built-in graphics start with lighter settings
-	s.level_ = 4 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else (3 if plain else 2)
+	s.level_ = 5 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else (3 if plain else 2)
 	var c := ConfigFile.new()
 	if c.load(FILE) == OK:
 		for k in KEYS:
