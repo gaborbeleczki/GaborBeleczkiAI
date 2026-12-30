@@ -27,9 +27,12 @@ var _card: Control
 var _started: Dictionary = {}
 var _lines: Array = []
 var _ready_: bool = false
+var set_: Settings
+var tuner: Tuner
 
 ## o: cfg, clubs, kits, sponsors, stadium, tod, weather, quality, cam, radar, text
-func _init(lib_: HumanLib, snd_: Sound, o_: Dictionary) -> void:
+func _init(lib_: HumanLib, snd_: Sound, o_: Dictionary, s: Settings) -> void:
+	set_ = s
 	lib = lib_
 	snd = snd_
 	o = o_
@@ -45,6 +48,10 @@ func start(tell: Callable) -> void:
 	hud = Hud.new(m, v, o.clubs)
 	hud.radar_on = o.radar
 	hud.live = m.cfg.human >= 0
+	hud.hints = set_.hints and m.cfg.human >= 0
+	hud.ctl = ctl
+	tuner = Tuner.new(set_, self)
+	tuner.rest()
 	_ui.add_child(hud)
 	for p in m.ps:
 		_started[int(p.def.id)] = 0.0
@@ -78,6 +85,12 @@ func _process(dt: float) -> void:
 	if not _ready_ or _over:
 		return
 	tick(minf(dt, 0.1))
+	if paused or _over:
+		tuner.rest()
+	elif tuner.tick():
+		v.lighten(set_.quality)
+		if tuner.changed == 1:
+			hud.toast(Txt.L("Egyszerűbb grafika", "Lighter graphics"), Txt.L("hogy a játék folyamatos maradjon", "to keep the game running smoothly"))
 
 func tick(dt: float) -> void:
 	ctl.poll()
@@ -478,8 +491,14 @@ func _finish(r: Dictionary) -> void:
 	if _over:
 		return
 	_over = true
+	tuner.finish()
 	snd.crowd_off()
 	done.emit(r)
+
+## nobody loses a goal because another window came to the front
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and m and m.cfg.human >= 0 and _ready_ and not get_parent().robot:
+		pause()
 
 func _unhandled_input(e: InputEvent) -> void:
 	var esc: bool = e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE

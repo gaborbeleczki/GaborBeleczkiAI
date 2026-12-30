@@ -9,6 +9,7 @@ uniform float seed = 0.0;
 uniform float flash = 0.0;
 uniform float top_shade = 0.3;
 uniform vec3 light = vec3(0.8);
+uniform float room = 3.0; // metres in front of the camera without people, so nobody blocks the view
 varying vec4 cr; // row, end of the ground, height 0..1, side
 float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void vertex() { cr = CUSTOM0; }
@@ -17,6 +18,12 @@ void fragment() {
 	vec2 k = vec2(id + seed, row * 7.0 + cr.y * 113.0);
 	float a = h1(k), b = h1(k + 17.3), c = h1(k + 5.1);
 	if (mod(UV.x, 15.4) < 1.15 || a > fill) discard;
+	if (-VERTEX.z < room + 2.0) { // whole people, judged by where they stand
+		vec3 px = dFdx(VERTEX), py = dFdy(VERTEX);
+		vec2 ux = dFdx(UV), uy = dFdy(UV);
+		vec3 along = (px * uy.y - py * ux.y) / (ux.x * uy.y - uy.x * ux.y);
+		if (length(VERTEX + along * ((id + 0.5) * 0.56 - UV.x)) < room) discard;
+	}
 	float away = cr.y > 2.5 ? 1.0 : 0.0, e = mix(ex, ex2, away), want = e * 1.25 - c * 0.55, ph = b * 6.28;
 	float who = away > 0.5 ? (b < 0.75 ? 8.0 + floor(c * 2.0) : 10.0 + floor(c * 6.0)) : (cr.y > 1.5 ? (b < 0.92 ? floor(c * 8.0) : 10.0 + floor(c * 6.0)) : (b < 0.36 ? floor(c * 8.0) : 10.0 + floor(c * 6.0)));
 	float r = want > 0.52 ? 4.0 + step(0.5, fract(TIME * mix(1.6, 2.7, e) + ph)) : (want > 0.18 ? 2.0 + step(0.5, fract(TIME * (2.4 + c) + ph)) : step(0.5, fract(TIME * 0.09 + b * 3.0)));

@@ -7,6 +7,8 @@ var v: MatchView
 var clubs: Array
 var radar_on: bool = true
 var live: bool = false
+var hints: bool = false
+var ctl: Controls
 var score_t: float = 0.0
 var _toasts: VBoxContainer
 var _line: Label
@@ -120,6 +122,8 @@ func _draw() -> void:
 		return
 	if live and m.ctrl:
 		_player(m.ctrl)
+		if hints and m.pens[0].is_empty() and not m.shoot:
+			_hints(m.ctrl)
 	if radar_on:
 		_radar()
 
@@ -165,6 +169,34 @@ func _goal_banner() -> void:
 		_text(Txt.t("goal") + "!", 40, y + 99, 94, "saira-800", ink, 500, HORIZONTAL_ALIGNMENT_CENTER)
 		_text(_ban.a, 600, y + 64, 50, "saira-800", Ui.INK, 640)
 		_text(_ban.b, 600, y + 106, 28, "archivo-500", Ui.DIM, 640)
+
+## the buttons that matter right now
+func _hints(c: SimP) -> void:
+	var pad: bool = ctl.pad
+	var L: Array
+	var r = m.restart
+	if r and not r.kicked and r.taker == c: # corner, free kick, throw-in ...
+		L = [["Space", "A", Txt.t("a_pass")], ["WASD", "L", Txt.L("Irány", "Aim")]]
+		if r.type != "throw":
+			L.insert(1, ["L", "X", Txt.L("Beadás", "Cross")] if r.type == "corner" else ["K", "B", Txt.L("Lövés", "Shoot")])
+	elif r and r.team == c.team or m.owner and m.owner.team == c.team:
+		L = [["Space", "A", Txt.t("a_pass")], ["K", "B", Txt.L("Lövés", "Shoot")], ["I", "Y", Txt.t("a_through")], ["L", "X", Txt.L("Ívelés", "Lob")], ["Shift", "RT", Txt.t("a_sprint")]]
+	else:
+		L = [["Space", "A", Txt.L("Letámadás", "Press")], ["K", "B", Txt.t("a_tackle")], ["L", "X", Txt.t("a_slide")], ["Q", "LB", Txt.L("Váltás", "Switch")], ["Shift", "RT", Txt.t("a_sprint")]]
+	var x: float = 40.0
+	var y: float = size.y - 138.0
+	var kf: Font = Kit.font("archivo-700")
+	var tf: Font = Kit.font("archivo-500")
+	for h in L:
+		var k: String = h[1 if pad else 0]
+		var kw: float = maxf(32.0, kf.get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 18.0)
+		draw_style_box(Ui.box(Color(Ui.INK, 0.92), 0, 5), Rect2(x, y, kw, 32))
+		draw_string(kf, Vector2(x, y + 23), k, HORIZONTAL_ALIGNMENT_CENTER, kw, 20, Color("191c1e"))
+		x += kw + 8.0
+		var tw: float = tf.get_string_size(h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+		draw_string_outline(tf, Vector2(x, y + 23), h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, 8, Color(0.05, 0.06, 0.07, 0.85))
+		draw_string(tf, Vector2(x, y + 23), h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Ui.INK)
+		x += tw + 24.0
 
 func _player(c: SimP) -> void:
 	var y: float = size.y - 92.0

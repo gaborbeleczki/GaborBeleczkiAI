@@ -6,12 +6,12 @@ A native version of the 11 v 11 match, with 144 clubs, 36 national teams and the
 
 ## Play
 
-1. Download this folder (`grund/godot`).
-2. Open Godot 4.4 or newer (the standard version, no C# needed) and choose **Import**.
-3. Pick `project.godot`, then **Import & Edit**. The first opening takes a moment.
-4. Press **F5**.
+On Windows: unpack `GRUND-Windows.zip` and double-click `GRUND.exe`. No Godot, nothing to install.
+The file is made by `tools/build_windows.sh` (Godot 4.8 and its export templates) and lands in `build/`.
 
-F11 switches to full screen. To make a program that runs without Godot: **Project > Export**, add your system, and let Godot download the export templates.
+To work on the game: open Godot 4.4 or newer, choose **Import**, pick `project.godot`, press **F5**.
+
+F11 switches full screen, F3 shows the speed. The buttons that matter are shown during the match (Settings > Buttons on screen).
 
 | | Keyboard | Gamepad |
 |---|---|---|
@@ -26,7 +26,11 @@ F11 switches to full screen. To make a program that runs without Godot: **Projec
 | Switch player | Q | LB |
 | Pause, tactics, substitutions | Esc | Start |
 
-If it stutters: Settings > Graphics one step down, or Resolution 77 %.
+Graphics are automatic: the game makes the picture lighter when the computer cannot keep up, and richer for the next match when there is room.
+
+## Test runs
+
+`GRUND.exe -- test` plays four different matches by itself with real key presses, takes pictures and writes speed, graphics card and results to `%APPDATA%\GRUND\test\report.json`. Afterwards your own settings come back. `only=2`, `sec=60` or any setting (`quality=3 auto=0`) can be added.
 
 ## What is different from the browser version
 
@@ -54,9 +58,6 @@ Sources and licences of the motion recordings, body model, fonts and statistics 
 
 ## Magyarul
 
-1. Töltsd le ezt a mappát (`grund/godot`).
-2. Nyisd meg a Godot 4.4-et vagy újabbat, és válaszd az **Importálás** gombot.
-3. Válaszd ki a `project.godot` fájlt. Az első megnyitás eltart egy kicsit.
-4. Nyomd meg az **F5**-öt.
+Windowson csomagold ki a `GRUND-Windows.zip` fájlt, és kattints duplán a `GRUND.exe`-re. Godot nem kell hozzá, telepíteni sem kell semmit.
 
-A játék nyelve a főmenüben egy gombbal váltható. Ha akadozik: Beállítások > Grafika eggyel lejjebb, vagy Felbontás 77%.
+A nyelv a főmenüben egy gombbal váltható. A grafikát a játék magától a géphez igazítja. F11: teljes képernyő, F3: sebesség.

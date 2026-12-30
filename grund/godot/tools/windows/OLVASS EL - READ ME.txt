@@ -1,0 +1,59 @@
+GRUND
+=====
+
+MAGYARUL
+
+1. Csomagold ki a ZIP-et (jobb gomb > Az összes kibontása).
+2. Kattints duplán a GRUND.exe fájlra. Telepíteni nem kell semmit.
+
+Ha a Windows kék ablakban figyelmeztet ("A Windows megvédte a számítógépet"):
+További információ > Futtatás mindenképpen. Azért jelenik meg, mert a programnak
+nincs megvásárolt digitális aláírása.
+
+Irányítás         Billentyűzet      Kontroller
+Mozgás            WASD / nyilak     bal kar
+Sprint            Shift             RT
+Passz, letámadás  Szóköz vagy J     A
+Lövés, szerelés   K                 B
+Ívelés, becsúszás L                 X
+Kiugratás         I                 Y
+Csel              O                 RB
+Játékosváltás     Q                 LB
+Szünet, taktika   Esc               Start
+
+Minél tovább tartod nyomva a passzt vagy a lövést, annál erősebb.
+F11: teljes képernyő ki/be.   F3: sebesség kijelzése.
+
+A grafikát a játék magától a géphez igazítja. Kézzel: Beállítások > Grafika.
+A nyelv a főmenüben váltható. A beállítások helye: %APPDATA%\GRUND
+
+
+ENGLISH
+
+1. Unpack the ZIP (right-click > Extract All).
+2. Double-click GRUND.exe. There is nothing to install.
+
+If Windows shows a blue warning ("Windows protected your PC"):
+More info > Run anyway. It appears because the program has no purchased
+digital signature.
+
+Controls          Keyboard          Gamepad
+Move              WASD / arrows     left stick
+Sprint            Shift             RT
+Pass, press       Space or J        A
+Shoot, tackle     K                 B
+Lob, slide        L                 X
+Through ball      I                 Y
+Skill move        O                 RB
+Switch player     Q                 LB
+Pause, tactics    Esc               Start
+
+Hold pass or shoot longer for more power.
+F11: full screen on/off.   F3: show the speed.
+
+The game adjusts the graphics to your computer by itself. By hand:
+Settings > Graphics. The language button is in the main menu.
+Settings are kept in %APPDATA%\GRUND
+
+
+Real club and player names are for private use only. Crests and sponsors are invented.

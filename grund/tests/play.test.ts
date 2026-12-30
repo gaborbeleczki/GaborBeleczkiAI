@@ -23,3 +23,13 @@ test('the ball stays with a man who sprints and turns', () => {
 test('an unopposed pass is always collected, whatever the stick says', () => {
   const miss: string[] = []; let ok = 0, n = 0; for (let q = 0; q < 24; q++) { const m = game(0, 20 + q); m.cfg.offside = false; open(m); const [a, b] = [m.teams[0][7], m.teams[0][9]]; alone(m, [a.i, b.i]); const an = (q / 24) * 6.283, D = 8 + (q % 4) * 6; a.x = a.z = 0; a.h = an; b.x = Math.sin(an) * D; b.z = Math.cos(an) * D; m.ball.place(Math.sin(an) * 0.5, Math.cos(an) * 0.5); m.owner = a; m.ctrl = a; a.stun = a.cool = b.stun = b.cool = 0; n++; let got = false; for (let k = 0; k < 260 && !got; k++) { const i = emptyInput(); i.mx = Math.sin(an); i.mz = Math.cos(an); i.pass = k > 2 && k < 12; m.input = i; m.clock = 5; m.step(); m.events.length = 0; got = m.owner === b; } if (got) ok++; else miss.push(`${D} m at ${((an * 180) / Math.PI).toFixed(0)}°`); } assert.equal(ok, n, 'not collected: ' + miss.join(', '));
 });
+test('a shoot-out does not change the match statistics', () => {
+  const m = game(-1, 11); m.cfg.penalties = true; let k = 0; while (m.phase !== 'full' && !m.shoot && k++ < 60000) { m.step(); m.score = [0, 0]; } assert.ok(m.shoot, 'there should be a shoot-out'); const was = JSON.stringify([m.stat, m.ps.map((p) => p.s)]);
+  while ((m.phase as string) !== 'full' && k++ < 90000) m.step(); assert.equal(m.phase, 'full'); assert.ok(m.pens[0].length >= 3); assert.equal(JSON.stringify([m.stat, m.ps.map((p) => p.s)]), was);
+});
+test('corners and throw-ins can only be aimed into the pitch', () => {
+  for (const [type, x, z] of [['corner', 1, 1], ['corner', -1, 1], ['corner', 1, -1], ['throw', 0.3, 1], ['throw', -0.5, -1], ['goalkick', 1, 0.1]] as const) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const m = game(0, 4); open(m); const t = m.teams[0][8]; m.phase = 'restart'; m.ball.place(x * m.L2 * (type === 'goalkick' ? 0.9 : 1), z * m.W2); m.restart = { type, team: 0, x: m.ball.p.x, z: m.ball.p.z, taker: t, t: 0, wait: 99, aim: Math.atan2(-x, -z), kicked: false } as any; m.ctrl = t;
+    for (let i = 0; i < 100 && m.restart && !m.restart.kicked; i++) { Object.assign(m.input, emptyInput(), { mx, mz }); m.step(); const r = m.restart; if (!r) break; const nx = r.x + Math.sin(r.aim) * 0.5, nz = r.z + Math.cos(r.aim) * 0.5; assert.ok(Math.abs(nx) <= m.L2 + 0.001 && Math.abs(nz) <= m.W2 + 0.001, `${type} aimed off the pitch: ${nx.toFixed(1)}, ${nz.toFixed(1)}`); }
+  }
+});

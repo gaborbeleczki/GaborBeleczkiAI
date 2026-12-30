@@ -201,6 +201,10 @@ static func humanControl(m: SimMatch, dt: float) -> void:
 		if (mag > 0.3 and r.type != "penalty") and (not (r.type == "freekick" and r.direct)):
 			var a: float = atan2(i.mx, i.mz)
 			r.aim += clampf(JS.angDiff(r.aim, a), (-3) * dt, 3 * dt)
+			var wide: float = (0.76 if r.type == "corner" else (1.4 if r.type == "throw" else (1.35 if r.type == "goalkick" else 0)))
+			if wide:
+				var inn: float = (atan2(-signf(r.x), -signf(r.z)) if r.type == "corner" else (atan2(0, -signf(r.z)) if r.type == "throw" else atan2(-signf(r.x), 0)))
+				r.aim = inn + (clampf(JS.angDiff(inn, r.aim), -wide, wide))
 		elif mag > 0.2:
 			var side: float = i.mz * m.dir[t]
 			r.aim = base + (clampf(JS.angDiff(base, r.aim) - ((side * 0.42) * dt), -0.42, 0.42))

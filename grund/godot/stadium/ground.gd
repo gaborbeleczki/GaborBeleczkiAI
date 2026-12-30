@@ -7,6 +7,11 @@ var blades: ShaderMaterial
 var pitch: ShaderMaterial
 var _field: MultiMeshInstance3D
 
+func lighten(quality: int) -> void:
+	if _field:
+		_field.visible = quality > 0
+		_field.multimesh.visible_instance_count = mini(_field.multimesh.instance_count, [0, 60000, 130000, 240000][quality])
+
 func _init(cfg: Dictionary, day: Daylight, quality: int, stripes: int, accent: Color) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = PlaneMesh.new()

@@ -23,6 +23,14 @@ func lift(roof: float) -> void:
 	suns[0].basis = Basis.looking_at(-s)
 	env.sky.sky_material.set_shader_parameter("sun", s)
 
+## lighter graphics in the middle of a match
+func lighten(quality: int) -> void:
+	env.glow_enabled = quality > 0
+	env.ssao_enabled = quality > 1
+	env.ssil_enabled = quality > 2
+	for i in suns.size():
+		suns[i].shadow_enabled = i < [1, 2, 4, 4][quality]
+
 func _init(tod: String, weather: String, quality: int, seed_: float = 0.0) -> void:
 	night = tod == "night" or tod == "dusk"
 	var az: float = 0.9

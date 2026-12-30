@@ -74,6 +74,7 @@ var _snap: bool = true
 var _shake: float = 0.0
 var _close: int = -1
 var _close_a: float = 0.0
+var _dodge: float = 0.0
 var _pro: float = 0.0
 var _phase1: bool = false
 var _ring: MeshInstance3D
@@ -88,6 +89,14 @@ func _init(m_: SimMatch, lib_: HumanLib, o_: Dictionary) -> void:
 	lib = lib_
 	o = o_
 	q = o.quality
+
+## lighter graphics in the middle of a match
+func lighten(quality: int) -> void:
+	q = quality
+	day.lighten(q)
+	ground.lighten(q)
+	if q < 2:
+		_attr.dof_blur_far_enabled = false
 
 ## builds everything; tell(0..1) drives the loading bar
 func build(tell: Callable) -> void:
@@ -401,6 +410,7 @@ func render(alpha: float, dt: float) -> void:
 				_swap(i)
 		_pose(alpha, dt)
 	_camera(dt)
+	_lens()
 	_overlays()
 	ground.follow(cam)
 	var att: int = 0
@@ -478,7 +488,28 @@ func close_up(i: int, sec: float) -> void:
 	_close = i
 	close_t = sec
 	_close_a = time * 1.7
+	_dodge = 0.0
 	_snap = true
+
+## how much stands between the camera at angle h and the man in close-up
+func _crowded(h: float, D: float) -> float:
+	var g: Vector3 = hum[_close].position
+	var to := Vector2(sin(h), cos(h))
+	var sum: float = 0.0
+	for i in hum.size():
+		var p := Vector2(hum[i].position.x - g.x, hum[i].position.z - g.z)
+		var far: float = p.dot(to)
+		if i != _close and far > 0.35 and far < D + 1.5:
+			sum += maxf(0.0, 1.0 - absf(p.cross(to)) / (0.75 + 0.1 * far)) * (1.0 + far * 0.5)
+	return sum
+
+## nobody stands in front of the lens
+func _lens() -> void:
+	if cam.position.y > 3.6:
+		return
+	for i in hum.size():
+		if Vector2(hum[i].position.x - cam.position.x, hum[i].position.z - cam.position.z).length() < 1.9:
+			hum[i].visible = false
 
 func cut() -> void:
 	_snap = true
@@ -532,7 +563,19 @@ func _camera(dt: float) -> void:
 		var party: bool = m.phase == "goal"
 		var h: float = hum[_close].rotation.y + sin(_close_a) * 0.5 + (sin(time * 0.5) * 0.5 if party else 0.0)
 		var D: float = 5.4 if party else 4.2
-		_view(Vector3(g.x + sin(h) * D, 1.55, g.z + cos(h) * D), Vector3(g.x, 1.2, g.z), 32.0 * sqrt(wide), 2.6, 7.0, dt, PI)
+		if _snap: # start where the view is free
+			var best: float = 1e9
+			for off in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0]:
+				var c: float = _crowded(h + off, D) + absf(off) * 0.25
+				if c < best:
+					best = c
+					_dodge = off
+		else: # and move aside when somebody runs into the picture
+			var a: float = _crowded(h + _dodge - 0.12, D)
+			var b: float = _crowded(h + _dodge + 0.12, D)
+			_dodge += clampf(a - b, -1.0, 1.0) * dt * 1.3
+		h += _dodge
+		_view(Vector3(g.x + sin(h) * D, 1.55, g.z + cos(h) * D), Vector3(g.x, 1.2, g.z), 32.0 * sqrt(wide), 2.6, 14.0, dt, PI)
 		_blur(g + Vector3.UP, 3.0)
 		return
 	if H >= 0 and rs and not rs.kicked and rs.team == H and rs.taker == m.ctrl and (rs.type == "penalty" or rs.type == "corner" or (rs.type == "freekick" and rs.get("direct"))):
@@ -595,4 +638,5 @@ func _view(p: Vector3, t: Vector3, fov: float, sm: float, st: float, dt: float, 
 	cam.look_at_from_position(_cp + Vector3(sin(w) * s, sin(w * 1.3) * s, 0), _ct)
 	cam.fov = clampf(_cf, 5.0, 120.0)
 	cam.near = clampf(_cp.distance_to(_ct) * 0.02, 0.1, 1.0)
+	arena.room(27.0 if _cp.y > 9.0 and intro <= 0.0 else 3.0)
 	yaw = yaw_

@@ -25,6 +25,7 @@ var led: ShaderMaterial
 var flags: ShaderMaterial
 var roof_h: float = 0.0
 var cam_d: float
+var _room: float = 0.0
 var cam_h: float
 var small: bool
 var _ex: float = 0.2
@@ -392,6 +393,12 @@ func set_led(texts: Array) -> void:
 			c.word(texts[i], i * w + w / 2.0, 64, 92, w * 0.86, Kit.font("archivo-800"), "0a0c10" if Color(b).get_luminance() > 0.55 else "ffffff")
 	v.add_child(g)
 	led.set_shader_parameter("strip", (await Kit.bake([v]))[0])
+
+## metres in front of the camera without spectators
+func room(d: float) -> void:
+	if crowd and d != _room:
+		_room = d
+		crowd.set_shader_parameter("room", d)
 
 ## how loud the fans are, 0..1 for the home side and the visitors
 func update(dt: float, a: float, b: float) -> void:

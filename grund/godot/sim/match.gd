@@ -34,6 +34,8 @@ var second: Array = [null, null]
 var presser: Array = [null, null]
 var offLine: Array = [0, 0]
 var stat: Array = [tstat(), tstat()]
+var keptStat: Array = []
+var keptS: Array = []
 var ctrl: SimP
 var input_ = SimP.emptyInput()
 var hs: SimHuman = SimHuman.new()
@@ -1823,6 +1825,14 @@ func startShootout() -> void:
 	shoot = { "turn": rng.int_(2), "t": 0, "state": "wait", "order": [0, 0] }
 	dir = [1, 1]
 	pens = [[], []]
+	keptStat = [JS.join(stat[0]), JS.join(stat[1])]
+	keptS = ps.map((func(p: SimP): return JS.join(p.s)))
+
+## kicks of a shoot-out belong to nobody's match statistics
+func uncount() -> void:
+	stat = [JS.join(keptStat[0]), JS.join(keptStat[1])]
+	for i in range(0, ps.size()):
+		ps[i].s = JS.join(keptS[i])
 
 func shootoutStep(dt: float) -> void:
 	var s = shoot
@@ -1893,6 +1903,7 @@ func shootResult(ok: bool) -> void:
 	var s = shoot
 	if s.state != "fly":
 		return
+	uncount()
 	pens[s.turn].append(ok)
 	var _t54 = null
 	if ok:

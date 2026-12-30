@@ -42,14 +42,14 @@ func _ready() -> void:
 	e.adjustment_saturation = 1.2
 	e.fog_enabled = true
 	e.fog_mode = Environment.FOG_MODE_DEPTH
-	e.fog_light_color = Color("0c1012")
+	e.fog_light_color = Color(0.041, 0.078, 0.060).linear_to_srgb() # as the foot of the backdrop
 	e.fog_depth_begin = 5.0
 	e.fog_depth_end = 17.0
 	e.fog_density = 1.0
 	e.ssao_enabled = set_.quality > 1
 	we.environment = e
 	add_child(we)
-	for l in [[Vector3(2.2, 3.0, 4.0), 2.1, Color("fff3e2"), true], [Vector3(-4.0, 3.4, -3.0), 2.4, Color("bcd4ff"), false], [Vector3(4.0, 3.0, -3.4), 1.7, Color("ffe0b8"), false]]:
+	for l in [[Vector3(2.2, 3.0, 4.0), 1.45, Color("fff3e2"), true], [Vector3(-4.0, 3.4, -3.0), 1.5, Color("bcd4ff"), false], [Vector3(4.0, 3.0, -3.4), 1.1, Color("ffe0b8"), false]]:
 		var d := DirectionalLight3D.new()
 		d.basis = Basis.looking_at(-l[0].normalized())
 		d.light_energy = l[1]
@@ -63,6 +63,13 @@ func _ready() -> void:
 	g.mesh.size = Vector2(60, 40)
 	g.mesh.material = MeshKit.shader("res://stadium/pitch.gdshader", { "size": Vector2(105, 68), "line_col": MeshKit.lin(Color("f3f5f0")) })
 	add_child(g)
+	var back := MeshInstance3D.new()
+	back.mesh = QuadMesh.new()
+	back.mesh.size = Vector2(46, 14)
+	back.mesh.material = MeshKit.shader("res://game/backdrop.gdshader")
+	back.position = Vector3(0, 7, -17)
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(back)
 	_cam.fov = 30
 	add_child(_cam)
 	_ui.layer = 1
@@ -284,14 +291,33 @@ func _settings() -> void:
 			snd.hit("move"))
 		return p
 	var cams: Array = ["tele", "high", "end", "pro"]
-	var a: Control = Ui.col([mk.call(Txt.t("quality"), ["q_low", "q_medium", "q_high", "q_ultra"].map(Txt.t), set_.quality, func(n: int) -> void: set_.quality = n),
-		mk.call(Txt.L("Felbontás", "Resolution"), ["100%", "77% (FSR)", "59% (FSR)"], set_.scale, func(n: int) -> void: set_.scale = n),
+	var both: Array = []
+	both.append(mk.call(Txt.t("quality"), [Txt.L("Automatikus", "Automatic")] + ["q_low", "q_medium", "q_high", "q_ultra"].map(Txt.t), 0 if set_.auto else set_.quality + 1, func(n: int) -> void:
+		set_.auto = n == 0
+		if set_.auto:
+			set_.cap = Settings.AUTO.size() - 1
+			set_.pick()
+			both[1].set_items(both[1].items, set_.scale)
+		else:
+			set_.quality = n - 1))
+	both.append(mk.call(Txt.L("Felbontás", "Resolution"), ["100%", "77% (FSR)", "59% (FSR)"], set_.scale, func(n: int) -> void:
+		set_.scale = n
+		if set_.auto:
+			set_.auto = false
+			both[0].set_items(both[0].items, set_.quality + 1)))
+	var a: Control = Ui.col([both[0], both[1],
 		mk.call(Txt.t("fullscreen"), onoff, int(set_.full), func(n: int) -> void: set_.full = n == 1),
 		mk.call(Txt.t("vol"), range(11).map(func(n: int) -> String: return "%d%%" % (n * 10)), roundi(set_.vol * 10.0), func(n: int) -> void: set_.vol = n / 10.0)], 14)
 	var b: Control = Ui.col([mk.call(Txt.t("camera"), cams.map(func(c: String) -> String: return Txt.t("cam_" + c)), cams.find(set_.cam), func(n: int) -> void: set_.cam = cams[n]),
 		mk.call(Txt.t("radar"), onoff, int(set_.radar), func(n: int) -> void: set_.radar = n == 1),
+		mk.call(Txt.L("Gombok a képernyőn", "Buttons on screen"), onoff, int(set_.hints), func(n: int) -> void: set_.hints = n == 1),
 		mk.call(Txt.t("commentary"), onoff, int(set_.text), func(n: int) -> void: set_.text = n == 1)], 14)
 	_sheet(Txt.t("settings"), Ui.row([a, b], 40))
+	# down and up walk through the left column, then the right one
+	var chain: Array = a.get_children() + b.get_children()
+	for i in chain.size() - 1:
+		chain[i].focus_neighbor_bottom = chain[i].get_path_to(chain[i + 1])
+		chain[i + 1].focus_neighbor_top = chain[i + 1].get_path_to(chain[i])
 
 func _start() -> void:
 	if _go:

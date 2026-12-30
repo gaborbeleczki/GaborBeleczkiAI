@@ -7,6 +7,8 @@ var cfg: Settings
 var snd := Sound.new()
 var menu: Menu
 var play: Play
+var robot: Robot
+var _speed: Label
 var _ui := CanvasLayer.new()
 var _load: Control
 var _bar: ColorRect
@@ -28,6 +30,11 @@ func _ready() -> void:
 	db = out.db
 	snd.use(out.snd)
 	_menu()
+	if "test" in OS.get_cmdline_user_args():
+		robot = Robot.new()
+		robot.main = self
+		add_child(robot)
+		robot.tour(OS.get_cmdline_user_args())
 
 func _exit_tree() -> void:
 	Jobs.finish()
@@ -85,7 +92,7 @@ func _match(o: Dictionary) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
-	play = Play.new(lib, snd, o)
+	play = Play.new(lib, snd, o, cfg)
 	play.done.connect(func(r: Dictionary) -> void:
 		var old: Play = play
 		play = null
@@ -101,7 +108,19 @@ func _match(o: Dictionary) -> void:
 	await play.start(_tell)
 	_loaded()
 
+func _process(_dt: float) -> void:
+	if _speed:
+		_speed.text = "%d FPS · %s · %s %s" % [roundi(Engine.get_frames_per_second()), RenderingServer.get_video_adapter_name(), Txt.t(["q_low", "q_medium", "q_high", "q_ultra"][cfg.quality]), ["100%", "77%", "59%"][cfg.scale]]
+
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3: # how fast is it running?
+		if _speed:
+			_speed.queue_free()
+			_speed = null
+		else:
+			_speed = Ui.label("", 20, "archivo-700")
+			_speed.position = Vector2(40, 96)
+			_ui.add_child(_speed)
 	if e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_F11 or (e.physical_keycode == KEY_ENTER and e.alt_pressed)):
 		cfg.full = not cfg.full
 		cfg.apply(self)
