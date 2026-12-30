@@ -95,6 +95,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
   sign: "Aláírni",
   buy: "Megvenni",
   reply: "Válaszolni",
+  decide: "Eldönteni",
   read: "Elolvasni",
   pay: "Fizetni",
   organize: "Szervezni",

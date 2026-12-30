@@ -1,6 +1,6 @@
 import type { Item } from "@/lib/db/schema";
 import { primaryAction, urgency } from "@/lib/attention";
-import { gmailUrl } from "@/lib/google/gmail";
+import { sourceLink } from "@/lib/source-link";
 import { formatHuf, huDate, huRelative } from "@/lib/time";
 import { ASSESSMENT_KIND, TYPE_META } from "@/lib/ui";
 import { toLite } from "@/components/items/ItemRow";
@@ -40,7 +40,7 @@ export function toCard(i: Item, today: string, account: string | null, calendarE
     payee: i.payee,
     quote: i.sourceQuote,
     contact: i.sourceContact,
-    mailUrl: i.sourceEmailId ? gmailUrl(i.sourceEmailId, account) : null,
+    link: sourceLink(i, account),
     needsReview: i.needsReview,
     primary: primaryAction(i.type, calendarEnabled, spotifyEnabled),
     date: i.date,

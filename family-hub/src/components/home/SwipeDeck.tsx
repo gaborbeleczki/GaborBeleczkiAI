@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { CalendarClock, CalendarDays, CalendarPlus, Check, Clock, Headphones, Hourglass, Mail, MoreHorizontal, PartyPopper, Pencil, Quote, Star, ThumbsUp, Wallet, X } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, Check, Clock, Headphones, Hourglass, MoreHorizontal, PartyPopper, Pencil, Quote, Star, ThumbsUp, Wallet, X } from "lucide-react";
 import { triageItem, undoActivity } from "@/lib/actions";
 import type { TriageAction } from "@/lib/attention";
 import type { Kid } from "@/lib/family/types";
+import type { SourceLink } from "@/lib/source-link";
+import { SourceIcon } from "@/components/items/SourceIcon";
 import type { Outcome } from "@/lib/outcome";
 import { addDaysISO, huDate, todayISO, weekdayISO } from "@/lib/time";
 import { ItemEditorDialog, type ItemLite } from "@/components/items/client";
@@ -31,7 +33,7 @@ export type SwipeCard = {
   payee: string | null;
   quote: string | null;
   contact: string | null;
-  mailUrl: string | null;
+  link: SourceLink | null;
   needsReview: boolean;
   primary: { action: TriageAction; label: string };
   date: string | null;
@@ -488,9 +490,9 @@ function OptionsSheet({
           <button type="button" onClick={onEdit} className="inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium ring-1 ring-line ring-inset hover:bg-surface-2">
             <Pencil className="h-4 w-4" /> Szerkesztés
           </button>
-          {card.mailUrl ? (
-            <a href={card.mailUrl} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium ring-1 ring-line ring-inset hover:bg-surface-2">
-              <Mail className="h-4 w-4" /> Eredeti levél
+          {card.link ? (
+            <a href={card.link.href} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm font-medium ring-1 ring-line ring-inset hover:bg-surface-2">
+              <SourceIcon kind={card.link.kind} className="h-4 w-4" /> {card.link.label}
             </a>
           ) : (
             <span />
@@ -578,10 +580,10 @@ function CardFace({ card, kids, glow }: { card: SwipeCard; kids: DeckKid[]; glow
             <Quote className="mb-1 h-4 w-4 text-stone-400" />
             <blockquote className="line-clamp-4 font-display text-[15px] italic leading-snug text-stone-700">„{card.quote}”</blockquote>
             <figcaption className="mt-2 flex items-center justify-between gap-2 text-xs text-stone-500">
-              <span className="truncate">— {card.contact ?? "levél"}</span>
-              {card.mailUrl && (
-                <a href={card.mailUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-stone-700 hover:text-stone-950">
-                  <Mail className="h-3.5 w-3.5" /> levél
+              <span className="truncate">— {card.contact ?? "forrás"}</span>
+              {card.link && (
+                <a href={card.link.href} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-stone-700 hover:text-stone-950">
+                  <SourceIcon kind={card.link.kind} className="h-3.5 w-3.5" /> {card.link.kind === "mail" ? "levél" : "poszt"}
                 </a>
               )}
             </figcaption>

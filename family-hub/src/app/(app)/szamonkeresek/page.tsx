@@ -7,6 +7,7 @@ import { SourceQuote } from "@/components/items/SourceQuote";
 import { pageContext } from "@/lib/page-context";
 import { listItems } from "@/lib/items/repo";
 import { gmailUrl } from "@/lib/google/gmail";
+import { sourceLink } from "@/lib/source-link";
 import { addDaysISO, diffDays, huDate, huRelative, huWeekday, mondayOf, todayISO } from "@/lib/time";
 import { ASSESSMENT_KIND, KID_STYLES, cx } from "@/lib/ui";
 import type { Item } from "@/lib/db/schema";
@@ -77,7 +78,7 @@ function AssessmentCard({ item, kids, account, calendarEnabled, today }: { item:
           </p>
         )}
         {item.details && !item.topics && <p className="mt-1 line-clamp-2 text-sm text-muted">{item.details}</p>}
-        <SourceQuote quote={item.sourceQuote} emailId={item.sourceEmailId} contact={item.sourceContact} account={account} />
+        <SourceQuote quote={item.sourceQuote} link={sourceLink(item, account)} contact={item.sourceContact} />
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
           <span>{fuzzy ? `${huDate(item.date!)} – ${item.endDate ? huDate(item.endDate) : "?"}` : huRelative(item.date!, today)}</span>
           {item.sourceContact && <span>{item.sourceContact}</span>}

@@ -2,6 +2,7 @@ import { ChevronRight, Mail } from "lucide-react";
 import type { Item } from "@/lib/db/schema";
 import type { Kid } from "@/lib/family/types";
 import { gmailUrl } from "@/lib/google/gmail";
+import { sourceLink } from "@/lib/source-link";
 import { formatHuf, huDate, huRelative, todayISO } from "@/lib/time";
 import { CATEGORY_LABEL, cx } from "@/lib/ui";
 import { KidChips, Pill } from "@/components/ui/primitives";
@@ -84,7 +85,7 @@ export function MoneyRow({
             </a>
           )}
         </div>
-        <SourceQuote quote={item.sourceQuote} emailId={item.sourceEmailId} contact={item.sourceContact} account={account} compact />
+        <SourceQuote quote={item.sourceQuote} link={sourceLink(item, account)} contact={item.sourceContact} compact />
         {!paid && (payLink || item.paymentInfo?.account || item.paymentInfo?.reference || item.paymentInfo?.invoiceNumber) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {payLink && <PayButton link={payLink} size="sm" />}

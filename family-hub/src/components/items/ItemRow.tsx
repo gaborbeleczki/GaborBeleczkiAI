@@ -1,7 +1,8 @@
-import { AlertTriangle, CalendarCheck2, Mail, Paperclip } from "lucide-react";
+import { AlertTriangle, CalendarCheck2, Paperclip } from "lucide-react";
 import type { Item } from "@/lib/db/schema";
 import type { Kid } from "@/lib/family/types";
-import { gmailUrl } from "@/lib/google/gmail";
+import { sourceLink } from "@/lib/source-link";
+import { SourceIcon } from "@/components/items/SourceIcon";
 import { formatHuf, huDate, huRelative, todayISO } from "@/lib/time";
 import { CATEGORY_LABEL, cx } from "@/lib/ui";
 import { AssessmentChip, KidChips, Pill, TypeChip } from "@/components/ui/primitives";
@@ -37,7 +38,7 @@ export function toLite(i: Item): ItemLite {
 
 export function DateLabel({ item, today = todayISO() }: { item: Item; today?: string }) {
   if (!item.date) return <span className="text-muted">nincs dátum</span>;
-  if (item.datePrecision === "week") {
+  if (item.datePrecision === "week" || (item.datePrecision === "month" && item.endDate)) {
     return (
       <span className="italic text-ink-2">
         {huDate(item.date)}–{item.endDate ? huDate(item.endDate) : ""} között
@@ -70,6 +71,7 @@ export function ItemRow({
   compact?: boolean;
 }) {
   const done = item.status === "done";
+  const link = sourceLink(item, account);
   return (
     <li
       id={`item-${item.id}`}
@@ -94,9 +96,9 @@ export function ItemRow({
           {item.category && CATEGORY_LABEL[item.category] && item.type === "task" && <span className="text-muted">{CATEGORY_LABEL[item.category]}</span>}
           {item.amount != null && <span className="font-semibold text-ink">{formatHuf(item.amount, item.currency ?? "HUF")}</span>}
           {item.sourceContact && !compact && <span className="text-muted">{item.sourceContact}</span>}
-          {item.sourceEmailId && (
-            <a href={gmailUrl(item.sourceEmailId, account)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted hover:text-ink" title="Eredeti levél">
-              <Mail className="h-3.5 w-3.5" />
+          {link && (
+            <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted hover:text-ink" title={link.label}>
+              <SourceIcon kind={link.kind} className="h-3.5 w-3.5" />
             </a>
           )}
           {item.calendarEventId && <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-600" aria-label="A naptárban" />}
@@ -106,7 +108,7 @@ export function ItemRow({
         {!compact && (item.topics || item.details) && (
           <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted">{item.type === "assessment" && item.topics ? item.topics : item.details}</p>
         )}
-        <SourceQuote quote={item.sourceQuote} emailId={item.sourceEmailId} contact={item.sourceContact} account={account} compact={compact} />
+        <SourceQuote quote={item.sourceQuote} link={link} contact={item.sourceContact} compact={compact} />
       </div>
       <ItemMenu item={toLite(item)} kids={kids} calendarEnabled={calendarEnabled} />
     </li>

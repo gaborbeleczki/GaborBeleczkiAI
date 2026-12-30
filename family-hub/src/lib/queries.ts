@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne } from "drizzle-orm";
 import { getDb, schema } from "./db";
 import { daysAgo } from "./time";
 
@@ -11,6 +11,24 @@ export async function recentEmails(days: number, opts: { categories?: string[]; 
     .where(and(gte(schema.emails.receivedAt, daysAgo(days)), opts.categories ? inArray(schema.emails.category, opts.categories) : undefined))
     .orderBy(desc(schema.emails.receivedAt))
     .limit(opts.limit ?? 150);
+}
+
+/** Posts worth showing from the class Facebook groups, newest first. */
+export async function recentGroupPosts(days: number, opts: { teachersOnly?: boolean; limit?: number } = {}) {
+  const db = await getDb();
+  return db
+    .select()
+    .from(schema.groupPosts)
+    .where(
+      and(
+        gte(schema.groupPosts.occurredAt, daysAgo(days)),
+        // a teacher's post is always listed, the parents' chatter only when it matters
+        opts.teachersOnly ? eq(schema.groupPosts.isTeacher, true) : undefined,
+        ne(schema.groupPosts.kind, "noise"),
+      ),
+    )
+    .orderBy(desc(schema.groupPosts.occurredAt))
+    .limit(opts.limit ?? 60);
 }
 
 export async function recentMedia(days: number, limit = 60) {

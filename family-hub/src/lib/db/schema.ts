@@ -8,8 +8,10 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /**
  * One table for every trackable thing (school todo, home todo, reminder, event,
@@ -46,7 +48,7 @@ export const items = pgTable(
     paymentInfo: jsonb("payment_info").$type<PaymentInfo>(),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     url: text("url"),
-    source: text("source").notNull().default("manual"), // email | manual | ai
+    source: text("source").notNull().default("manual"), // email | facebook | manual | ai
     sourceEmailId: text("source_email_id"),
     sourceContact: text("source_contact"),
     sourceQuote: text("source_quote"),
@@ -64,6 +66,8 @@ export const items = pgTable(
     index("items_type_status_idx").on(t.type, t.status),
     index("items_date_idx").on(t.date),
     index("items_source_email_idx").on(t.sourceEmailId),
+    // "<event id>:<n>" for items from a Facebook group: re-reading the log can never create the same item twice
+    uniqueIndex("items_fb_key_idx").on(sql`(${t.meta}->>'fbKey')`),
   ],
 );
 
@@ -76,6 +80,8 @@ export type PaymentInfo = {
 
 export type ItemMeta = {
   calendarDate?: string; // date the calendar events were computed for
+  /** Facebook event the item came from, "<event id>:<n>" (unique) */
+  fbKey?: string;
   /** Google calendar the item's events live in (missing = "primary", from before this was recorded) */
   calendarHome?: string;
   calendarKey?: string; // hash of fields that affect calendar placement
@@ -126,6 +132,30 @@ export const emails = pgTable(
   },
   (t) => [index("emails_received_idx").on(t.receivedAt), index("emails_category_idx").on(t.category)],
 );
+
+/**
+ * Every event of the class Facebook groups that was already looked at (one row per post / comment in the log).
+ * The primary key is what makes the hourly run process each event only once.
+ */
+export const groupPosts = pgTable(
+  "group_posts",
+  {
+    eventId: text("event_id").primaryKey(),
+    groupName: text("group_name").notNull(),
+    kidIds: text("kid_ids").array().notNull().default([]),
+    author: text("author"), // null = the log does not know who wrote it
+    isTeacher: boolean("is_teacher").notNull().default(false),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    url: text("url"),
+    kind: text("kind").notNull().default("noise"), // action | decision | info | noise
+    summary: text("summary"),
+    quote: text("quote"),
+    itemIds: text("item_ids").array().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("group_posts_occurred_idx").on(t.occurredAt)],
+);
+export type GroupPost = typeof groupPosts.$inferSelect;
 
 export const digests = pgTable("digests", {
   date: text("date").primaryKey(),

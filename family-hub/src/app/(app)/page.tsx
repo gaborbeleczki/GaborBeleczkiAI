@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { after } from "next/server";
-import { ArrowRight, CalendarDays, NotebookPen, PiggyBank, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowRight, CalendarDays, MessagesSquare, NotebookPen, PiggyBank, Sparkles, TriangleAlert } from "lucide-react";
 import { Banner, Card, SectionTitle, AssessmentChip } from "@/components/ui/primitives";
 import { ItemRow } from "@/components/items/ItemRow";
 import { DayHero, type AgendaEntry, type KidLane } from "@/components/home/DayHero";
@@ -17,7 +17,8 @@ import { listCalendarEvents } from "@/lib/events/sources";
 import { listICloudAccounts } from "@/lib/icloud/store";
 import { adultAgenda, eventWhen, readCalendarEvent } from "@/lib/events/agenda";
 import { canonicalEmail, ownerTags, parentShort } from "@/lib/events/classify";
-import { mailParticipants } from "@/lib/queries";
+import { mailParticipants, recentGroupPosts } from "@/lib/queries";
+import { GroupPosts } from "@/components/items/GroupPosts";
 import { AdultAgenda } from "@/components/home/AdultAgenda";
 import { getForecast } from "@/lib/weather/forecast";
 import { getTraining } from "@/lib/training/store";
@@ -63,7 +64,7 @@ export default async function TodayPage() {
   const family = ctx.family;
   const selfEmail = google.account;
   const AGENDA_DAYS = 7;
-  const [allOpen, sync, digestToday, digestLatest, doneToday, week, forecast, training] = await Promise.all([
+  const [allOpen, sync, digestToday, digestLatest, doneToday, week, forecast, training, teacherPosts] = await Promise.all([
     listItems({ statuses: ["open", "waiting"], types: ["task", "event", "reminder", "assessment", "payment", "bill"] }),
     lastSyncInfo(),
     getDigest(today),
@@ -74,6 +75,7 @@ export default async function TodayPage() {
       .catch(() => [] as GEvent[]),
     getForecast(),
     getTraining(),
+    recentGroupPosts(7, { teachersOnly: true, limit: 4 }),
   ]);
   const events = todaysEvents(week, day);
   const readCtx = { family, selfEmail };
@@ -241,6 +243,15 @@ export default async function TodayPage() {
 
       <DeckLauncher cards={cards} kids={kids} calendarEnabled={ctx.calendarEnabled} />
 
+      {teacherPosts.length > 0 && (
+        <Card className="mb-6 p-5">
+          <SectionTitle icon={<MessagesSquare className="h-4 w-4" />} action={<Link href="/iskola#tanitoi-posztok" className="text-xs font-medium text-muted hover:text-ink">Mind →</Link>}>
+            Tanítói posztok
+          </SectionTitle>
+          <GroupPosts posts={teacherPosts} kids={kids} showKids />
+        </Card>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {overdue.length > 0 && (
@@ -326,7 +337,7 @@ export default async function TodayPage() {
                           <span className="truncate text-sm font-medium">{a.subject ?? a.title}</span>
                         </div>
                         <p className="text-xs text-muted">
-                          {kid?.name} · {a.datePrecision === "week" ? "a héten (nap még nem ismert)" : huRelative(a.date!, today)}
+                          {kid?.name} · {a.datePrecision === "week" ? "a héten (nap még nem ismert)" : a.datePrecision === "month" ? "a hónapban (nap még nem ismert)" : huRelative(a.date!, today)}
                         </p>
                       </div>
                     </li>

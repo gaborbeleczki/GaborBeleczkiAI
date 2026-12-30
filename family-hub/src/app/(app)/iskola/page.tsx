@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons/pastel";
-import { ChevronLeft, ChevronRight, FileText, GraduationCap, Mail, MessageSquareQuote, Paperclip } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, GraduationCap, Mail, MessageSquareQuote, MessagesSquare, Paperclip } from "lucide-react";
 import { AssessmentChip, Card, EmptyState, KidChip, PageHeader, SectionTitle } from "@/components/ui/primitives";
 import { ItemRow } from "@/components/items/ItemRow";
 import { NewItemButton, SyncButton } from "@/components/items/client";
 import { pageContext } from "@/lib/page-context";
 import { listItems } from "@/lib/items/repo";
-import { recentEmails } from "@/lib/queries";
+import { recentEmails, recentGroupPosts } from "@/lib/queries";
+import { GroupPosts } from "@/components/items/GroupPosts";
+import { kvGet } from "@/lib/kv";
 import { gmailUrl } from "@/lib/google/gmail";
 import { addDaysISO, huDate, huWeekday, mondayOf, todayISO, weekdayISO } from "@/lib/time";
+import { isStale } from "@/lib/sync/run";
 import { KID_STYLES, cx } from "@/lib/ui";
 import type { Item } from "@/lib/db/schema";
 
@@ -44,7 +47,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
   const friday = addDaysISO(monday, 4);
   const activeKids = sp.kid ? kids.filter((k) => k.id === sp.kid) : kids;
 
-  const [weekItems, upcomingAll, mails] = await Promise.all([
+  const [weekItems, upcomingAll, mails, posts, fbSync] = await Promise.all([
     listItems({
       statuses: ["open", "waiting", "done"],
       from: monday,
@@ -53,7 +56,12 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
     }),
     listItems({ statuses: ["open", "waiting"], from: today, to: addDaysISO(today, 30), includeUndated: true, areas: ["school"] }),
     recentEmails(45, { categories: ["school", "kreta", "szmk", "school_money"], limit: 80 }),
+    recentGroupPosts(45),
+    kvGet<{ at?: string; logAt?: string }>("facebook_sync"),
   ]);
+  const logAt = fbSync?.logAt ? new Date(fbSync.logAt) : null;
+  // the log refreshes hourly – say so when it has stopped
+  const logStale = logAt ? isStale(fbSync!.logAt!, 6 * 60) : false;
   const schoolWeek = weekItems.filter((i) => i.area === "school" || i.kidIds.length);
   const upcoming = upcomingAll.filter((i) => !sp.kid || i.kidIds.includes(sp.kid));
 
@@ -69,7 +77,7 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
       <PageHeader
         eyebrow="Iskola"
         title="Mi vár ránk a suliban?"
-        subtitle="A tanítók leveleiből, a Krétából és az SZMK-tól kinyert teendők, gyerekenként és naponként."
+        subtitle="A tanítók leveleiből, a Krétából, az SZMK-tól és az osztályok Facebook-csoportjaiból kinyert teendők, gyerekenként és naponként."
         actions={
           <>
             {ctx.google.hasGmail && <SyncButton />}
@@ -199,10 +207,19 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
         </div>
       </Card>
 
-      <div className={cx("grid gap-6", activeKids.length > 1 ? "lg:grid-cols-2" : "")}>
+      {logStale && (
+        <p className="mb-4 rounded-2xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
+          A Facebook-napló {logAt!.toLocaleString("hu-HU", { timeZone: "Europe/Budapest", dateStyle: "medium", timeStyle: "short" })} óta nem frissült, ezért az újabb posztok hiányozhatnak.
+        </p>
+      )}
+
+      <div id="tanitoi-posztok" className={cx("grid scroll-mt-6 gap-6", activeKids.length > 1 ? "lg:grid-cols-2" : "")}>
         {activeKids.map((k) => {
           const kidUpcoming = upcoming.filter((i) => i.kidIds.includes(k.id));
           const kidMails = mails.filter((m) => m.kidIds.includes(k.id)).slice(0, 8);
+          const kidPosts = posts.filter((p) => p.kidIds.includes(k.id));
+          const teacherPosts = kidPosts.filter((p) => p.isTeacher).slice(0, 8);
+          const parentPosts = kidPosts.filter((p) => !p.isTeacher).slice(0, 6);
           const materials = mails.filter((m) => m.kidIds.includes(k.id) && m.attachments.length).flatMap((m) => m.attachments.map((a) => ({ ...a, mail: m }))).slice(0, 10);
           return (
             <div key={k.id} className="space-y-6">
@@ -223,6 +240,19 @@ export default async function SchoolPage({ searchParams }: { searchParams: Promi
                   )}
                 </div>
               </Card>
+
+              {teacherPosts.length > 0 && (
+                <Card className="p-5">
+                  <SectionTitle icon={<MessagesSquare className="h-4 w-4" />}>Tanítói posztok a Facebookon</SectionTitle>
+                  <GroupPosts posts={teacherPosts} kids={kids} />
+                </Card>
+              )}
+              {parentPosts.length > 0 && (
+                <Card className="p-5">
+                  <SectionTitle icon={<MessagesSquare className="h-4 w-4" />}>Szülők a Facebook-csoportban</SectionTitle>
+                  <GroupPosts posts={parentPosts} kids={kids} />
+                </Card>
+              )}
 
               <Card className="p-5">
                 <SectionTitle icon={<MessageSquareQuote className="h-4 w-4" />}>Üzenetek a suliból</SectionTitle>

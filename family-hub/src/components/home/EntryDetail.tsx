@@ -5,7 +5,8 @@ import type { Kid } from "@/lib/family/types";
 import type { GEvent } from "@/lib/google/calendar";
 import type { OwnerTag } from "@/lib/events/classify";
 import { eventWhen } from "@/lib/events/agenda";
-import { gmailUrl } from "@/lib/google/gmail";
+import { sourceLink } from "@/lib/source-link";
+import { SourceIcon } from "@/components/items/SourceIcon";
 import { htmlToPlain } from "@/lib/google/mime";
 import { formatHuf, huDate, huRelative, huWeekday } from "@/lib/time";
 import { CATEGORY_LABEL, cx, safeHref } from "@/lib/ui";
@@ -227,6 +228,7 @@ export function ItemDetail({
   }
   const list = LIST_PAGE[i.type] ?? LIST_PAGE.task;
   const open = i.status === "open" || i.status === "waiting";
+  const link = sourceLink(i, account);
   return (
     <div>
       <Header
@@ -301,7 +303,7 @@ export function ItemDetail({
         </div>
       )}
 
-      {(i.sourceQuote || i.sourceEmailId) && (
+      {(i.sourceQuote || link) && (
         <div className="mt-3 rounded-2xl border-l-2 border-orange-300 bg-white/60 px-3.5 py-3 text-sm ring-1 ring-white">
           {i.sourceQuote && (
             <p className="italic leading-snug text-stone-700">
@@ -310,9 +312,9 @@ export function ItemDetail({
           )}
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
             {i.sourceContact && <span>— {i.sourceContact}</span>}
-            {i.sourceEmailId && (
-              <a href={gmailUrl(i.sourceEmailId, account)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-stone-700 underline-offset-2 hover:underline">
-                <Mail className="h-3.5 w-3.5" /> Eredeti levél
+            {link && (
+              <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-stone-700 underline-offset-2 hover:underline">
+                <SourceIcon kind={link.kind} className="h-3.5 w-3.5" /> {link.label}
               </a>
             )}
           </p>

@@ -1,8 +1,9 @@
-import { Mail, Quote } from "lucide-react";
-import { gmailUrl } from "@/lib/google/gmail";
+import { Quote } from "lucide-react";
+import type { SourceLink } from "@/lib/source-link";
+import { SourceIcon } from "./SourceIcon";
 
-/** The verbatim sentence an item was extracted from, with a link to the original email. */
-export function SourceQuote({ quote, emailId, contact, account, compact }: { quote: string | null; emailId: string | null; contact?: string | null; account: string | null; compact?: boolean }) {
+/** The verbatim sentence an item was extracted from, with a link to the original mail or post. */
+export function SourceQuote({ quote, link, contact, compact }: { quote: string | null; link: SourceLink | null; contact?: string | null; compact?: boolean }) {
   if (!quote) return null;
   return (
     <details className="group/q mt-1.5 text-[12.5px]">
@@ -15,9 +16,9 @@ export function SourceQuote({ quote, emailId, contact, account, compact }: { quo
         „{quote}”
         <span className="mt-1 flex flex-wrap items-center gap-2 not-italic text-[11px] text-muted">
           {contact && <span>— {contact}</span>}
-          {emailId && (
-            <a href={gmailUrl(emailId, account)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:text-ink hover:underline">
-              <Mail className="h-3 w-3" /> eredeti levél megnyitása
+          {link && (
+            <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:text-ink hover:underline">
+              <SourceIcon kind={link.kind} className="h-3 w-3" /> {link.label}
             </a>
           )}
         </span>

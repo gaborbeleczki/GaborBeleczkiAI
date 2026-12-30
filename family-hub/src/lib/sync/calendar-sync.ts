@@ -4,6 +4,7 @@ import type { Item } from "../db/schema";
 import type { FamilyConfig, KidColor, Preferences } from "../family/types";
 import { deleteEvent, insertEvent, listEvents, moveEvent, patchEvent, type GEvent } from "../google/calendar";
 import { gmailUrl } from "../google/gmail";
+import { facebookUrl } from "../source-link";
 import { updateItem } from "../items/repo";
 import { addDaysISO, addMinutesHHMM, formatHuf, localToDate, TZ, todayISO, toLocal, weekdayISO } from "../time";
 import { findSlot } from "./slots";
@@ -114,6 +115,8 @@ export function describe(item: Item, ctx: Pick<CalendarContext, "prefs" | "accou
   if (item.paymentInfo?.reference && !booking) lines.push(`Közlemény: ${item.paymentInfo.reference}`);
   if (item.sourceContact) lines.push(`Forrás: ${item.sourceContact}`);
   if (item.sourceEmailId) lines.push(`Levél: ${gmailUrl(item.sourceEmailId, ctx.account)}`);
+  const post = item.source === "facebook" ? facebookUrl(item.url) : null;
+  if (post) lines.push(`Poszt: ${post}`);
   lines.push(`Family Hub: ${ctx.appUrl}/teendok?item=${item.id}`);
   return lines.join("\n");
 }

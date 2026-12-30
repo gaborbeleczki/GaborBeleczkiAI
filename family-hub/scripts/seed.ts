@@ -44,7 +44,7 @@ async function main() {
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
 
-  for (const t of [schema.items, schema.emails, schema.digests, schema.kv, schema.syncRuns]) await db.delete(t);
+  for (const t of [schema.items, schema.emails, schema.digests, schema.kv, schema.syncRuns, schema.groupPosts]) await db.delete(t);
 
   await db.insert(schema.kv).values([
     { key: "family", value: data.family },
@@ -80,6 +80,12 @@ async function main() {
   }));
   if (emailRows.length) await db.insert(schema.emails).values(emailRows);
 
+  const posts = (data.groupPosts ?? []).map((p: Record<string, unknown>) => ({ ...p, occurredAt: ts(p.occurredAt) }));
+  if (posts.length) {
+    await db.insert(schema.groupPosts).values(posts);
+    await db.insert(schema.kv).values({ key: "facebook_sync", value: { at: new Date().toISOString(), logAt: new Date().toISOString() } });
+  }
+
   const idByKey = new Map<string, string>();
   for (const it of data.items ?? []) {
     const [row] = await db
@@ -109,7 +115,7 @@ async function main() {
         paymentInfo: it.paymentInfo ?? null,
         paidAt: it.status === "done" && (it.type === "bill" || it.type === "payment") ? ts(it.paidAt ?? "-1") : null,
         url: it.url ?? null,
-        source: it.sourceEmailId ? "email" : "manual",
+        source: it.source ?? (it.sourceEmailId ? "email" : "manual"),
         sourceEmailId: it.sourceEmailId ?? null,
         sourceContact: it.sourceContact ?? null,
         sourceQuote: it.sourceQuote ?? null,

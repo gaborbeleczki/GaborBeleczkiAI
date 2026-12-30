@@ -7,6 +7,9 @@ import { pageContext } from "@/lib/page-context";
 import { listItems } from "@/lib/items/repo";
 import { recentEmails } from "@/lib/queries";
 import { gmailUrl } from "@/lib/google/gmail";
+import { sourceLink } from "@/lib/source-link";
+import { SourceIcon } from "@/components/items/SourceIcon";
+import type { Item } from "@/lib/db/schema";
 import { formatHuf, huDate, todayISO } from "@/lib/time";
 import { cx } from "@/lib/ui";
 
@@ -25,6 +28,16 @@ const CAT_LABEL: Record<string, string> = {
   other: "Egyéb",
   ignore: "Figyelmen kívül",
 };
+
+function ItemSource({ item, account }: { item: Item; account: string | null }) {
+  const link = sourceLink(item, account);
+  if (!link) return null;
+  return (
+    <a href={link.href} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 hover:text-ink">
+      <SourceIcon kind={link.kind} className="h-3.5 w-3.5" /> {link.kind === "mail" ? "levél" : "poszt"}
+    </a>
+  );
+}
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ cat?: string }> }) {
   const sp = await searchParams;
@@ -76,11 +89,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-muted">
                     {i.sourceContact}
-                    {i.sourceEmailId && (
-                      <a href={gmailUrl(i.sourceEmailId, ctx.account)} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 hover:text-ink">
-                        <Mail className="h-3.5 w-3.5" /> levél
-                      </a>
-                    )}
+                    <ItemSource item={i} account={ctx.account} />
                   </span>
                   <ReviewButtons id={i.id} />
                 </div>

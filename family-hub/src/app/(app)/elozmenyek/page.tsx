@@ -67,7 +67,10 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       key: `auto-${d}`,
       at: list.reduce((a, i) => (i.createdAt > a ? i.createdAt : a), list[0].createdAt),
       action: "auto",
-      title: list.length === 1 ? `Levélből: ${list[0].title}` : `${list.length} új tétel a levelekből`,
+      title:
+        list.length === 1
+          ? `${list[0].source === "facebook" ? "Facebookról" : "Levélből"}: ${list[0].title}`
+          : `${list.length} új tétel ${list.every((i) => i.source === "facebook") ? "a Facebook-csoportokból" : list.some((i) => i.source === "facebook") ? "a levelekből és a Facebook-csoportokból" : "a levelekből"}`,
       lines: list.map((i) => `＋ ${i.title}${i.sourceContact ? ` — ${i.sourceContact}` : ""}`),
       undoId: null,
       undone: false,

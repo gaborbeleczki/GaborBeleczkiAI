@@ -282,6 +282,21 @@
     "spotifyQuery": "Példa Podcast szülőként dolgozni",
     "minutes": 42
    }
+  },
+  {
+   "key": "fb-kori",
+   "type": "task",
+   "kidIds": [
+    "bence"
+   ],
+   "category": "decide",
+   "title": "Bence: jön-e korcsolyázni az osztálytársakkal?",
+   "details": "Kérdezi: Példa Dóra (szülő). Válasz a poszt alatt.",
+   "date": "+1",
+   "source": "facebook",
+   "url": "https://facebook.com/groups/1/permalink/2/",
+   "sourceContact": "Példa Dóra (szülő) – Harmadik A csoport",
+   "sourceQuote": "Holnap délután megyünk korizni! Esetleg valaki ráér?"
   }
  ],
  "emails": [
@@ -334,5 +349,49 @@
   ],
   "week_ahead": "Bence: felmérés, farsang, témazáró. Lili: angol dolgozat (nap még nem ismert), szülői értekezlet.",
   "family_tip": "Csütörtök este 10 perc: nézzétek át együtt a következő hét Számonkérések oldalát."
- }
+ },
+ "groupPosts": [
+  {
+   "eventId": "demo-fb-1",
+   "groupName": "Harmadik A",
+   "kidIds": [
+    "bence"
+   ],
+   "author": "Kovács Éva",
+   "isTeacher": true,
+   "occurredAt": "-1 14:30",
+   "url": "https://facebook.com/groups/1/permalink/1/",
+   "kind": "action",
+   "summary": "A mai házi a poszt fotóján van, nem volt idő felírni.",
+   "quote": "Mai házi. Nem volt idő felírni."
+  },
+  {
+   "eventId": "demo-fb-2",
+   "groupName": "Harmadik A",
+   "kidIds": [
+    "bence"
+   ],
+   "author": "Példa Dóra",
+   "isTeacher": false,
+   "occurredAt": "-1 20:10",
+   "url": "https://facebook.com/groups/1/permalink/2/",
+   "kind": "decision",
+   "summary": "Közös korcsolyázás holnap délután, várják, ki csatlakozik.",
+   "quote": "Holnap délután megyünk korizni! Esetleg valaki ráér?"
+  },
+  {
+   "eventId": "demo-fb-3",
+   "groupName": "Második B",
+   "kidIds": [
+    "lili"
+   ],
+   "author": "Szabó Ilona",
+   "isTeacher": true,
+   "occurredAt": "-2 16:00",
+   "url": "https://facebook.com/groups/1/permalink/3/",
+   "kind": "info",
+   "summary": "A szövegértés dolgozatok bekerültek a Krétába; januárban félévi felmérés lesz.",
+   "quote": "A következő felmérés januárban már a félévi felmérés lesz."
+  }
+ ]
 }
