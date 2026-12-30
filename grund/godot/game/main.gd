@@ -121,7 +121,7 @@ func _input(e: InputEvent) -> void:
 			_speed = Ui.label("", 20, "archivo-700")
 			_speed.position = Vector2(40, 96)
 			_ui.add_child(_speed)
-	if e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_F11 or (e.physical_keycode == KEY_ENTER and e.alt_pressed)):
+	if e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_F11 or (e.physical_keycode == KEY_ENTER and e.alt_pressed) or (e.keycode == KEY_F and e.meta_pressed)):
 		cfg.full = not cfg.full
 		cfg.apply(self)
 		cfg.save()

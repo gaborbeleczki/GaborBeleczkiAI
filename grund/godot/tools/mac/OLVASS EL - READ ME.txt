@@ -1,0 +1,65 @@
+GRUND
+=====
+
+MAGYARUL
+
+1. Kattints duplán a ZIP-re, ettől kicsomagolódik.
+2. Kattints duplán a GRUND alkalmazásra. Telepíteni nem kell semmit.
+   Apple chipes Mac kell hozzá (M1 vagy újabb).
+
+Ha a Mac azt írja, hogy az Apple nem tudta ellenőrizni az alkalmazást:
+Kész > Rendszerbeállítások > Adatvédelem és biztonság > lent: Megnyitás mindenképp.
+Egyszer kell megtenni. Azért jelenik meg, mert a programnak nincs megvásárolt
+Apple-aláírása.
+
+Irányítás         Billentyűzet      Kontroller
+Mozgás            WASD / nyilak     bal kar
+Sprint            Shift             RT
+Passz, letámadás  Szóköz vagy J     A
+Lövés, szerelés   K                 B
+Ívelés, becsúszás L                 X
+Kiugratás         I                 Y
+Csel              O                 RB
+Játékosváltás     Q                 LB
+Szünet, taktika   Esc               Start
+
+Minél tovább tartod nyomva a passzt vagy a lövést, annál erősebb.
+Cmd+F: teljes képernyő ki/be.   fn+F3: sebesség kijelzése.
+
+A grafikát a játék magától a géphez igazítja. Kézzel: Beállítások > Grafika.
+A nyelv a főmenüben váltható. A beállítások helye:
+~/Library/Application Support/GRUND
+
+
+ENGLISH
+
+1. Double-click the ZIP to unpack it.
+2. Double-click the GRUND app. There is nothing to install.
+   It needs a Mac with an Apple chip (M1 or newer).
+
+If the Mac says that Apple could not verify the app:
+Done > System Settings > Privacy & Security > at the bottom: Open Anyway.
+You only do this once. It appears because the program has no purchased
+Apple signature.
+
+Controls          Keyboard          Gamepad
+Move              WASD / arrows     left stick
+Sprint            Shift             RT
+Pass, press       Space or J        A
+Shoot, tackle     K                 B
+Lob, slide        L                 X
+Through ball      I                 Y
+Skill move        O                 RB
+Switch player     Q                 LB
+Pause, tactics    Esc               Start
+
+Hold pass or shoot longer for more power.
+Cmd+F: full screen on/off.   fn+F3: show the speed.
+
+The game adjusts the graphics to your computer by itself. By hand:
+Settings > Graphics. The language button is in the main menu.
+Settings are kept in
+~/Library/Application Support/GRUND
+
+
+Real club and player names are for private use only. Crests and sponsors are invented.
