@@ -2,7 +2,7 @@
 import { K } from './mesh.ts';
 import type { Words } from './sheet.ts';
 import type { CafeStyle } from './street.ts';
-export type WallItem = 'pots' | 'bike' | 'boxes' | 'sacks' | 'cabinet' | 'bench' | 'stools' | 'trough' | 'crates' | 'scooter';
+export type WallItem = 'pots' | 'bike' | 'boxes' | 'sacks' | 'cabinet' | 'bench' | 'stools' | 'trough' | 'crates' | 'scooter' | 'lamp';
 export interface Dress {
   words: Words; cafe: CafeStyle; /** terraces on fast computers */ terraces: number; picnic?: number; trough: 'wood' | 'steel' | 'clay' | 'stone'; pot: string[]; /** colours of what blooms in boxes and on balconies */ bloom: string[];
   /** what leans against walls and how often, metres apart */ wall: [WallItem, number][]; gap: number; bikes?: number; bollard?: 'iron' | 'steel' | 'stone' | 'plastic'; pillars?: number; kiosks?: number; stops?: number; poles?: boolean; lanterns?: boolean;
@@ -39,6 +39,6 @@ export const DRESS: Record<string, Dress> = {
   },
   tyo: {
     words: { plate: 'tyo', rows: ['ガード下通り|Guard-shita St.', '神社通り|Jinja-dori St.'], cols: ['裏通り|Ura-dori Ave.', '桜通り|Sakura-dori Ave.'], sub: '', derby: ['FC東京', 'ヴェルディ'], cup: '夜光カップ', show: ['ジャズ', '背番号10', '縁日', 'ライブ'], menu: [['居酒屋', ['焼き鳥|180円', '枝豆|350円', '唐揚げ|580円', 'おでん|420円', '生ビール|490円']], ['ラーメン', ['醤油|850円', '味噌|900円', '餃子|400円', '半熟玉子|120円', 'ご飯|150円']]], stop: '桜通り', press: '新聞・雑誌', city: 'TOKYO', cross: 'jp' },
-    cafe: { seat: { kind: 'crate', frame: '#8f2a22', seat: '#d9b52a' }, top: '#a8794a', topK: K.wood }, terraces: 4, trough: 'steel', pot: ['#3f4447', '#a9a294', '#7a4a38'], bloom: ['#e8b0c4', '#e8e2d8'], wall: [['bike', 5], ['pots', 3], ['crates', 2.4], ['sacks', 1.6], ['stools', 2], ['boxes', 1.6], ['cabinet', 1]], gap: 5, bikes: 5, bollard: 'plastic', poles: true, lanterns: true, fall: { col: ['#e6b8c8', '#efd0da', '#d99fb4', '#f2dde4'], n: 130, r: 4.2, s: 0.026 }, grass: ['#3f5a2a', '#6f7a44'], islands: 4, stone: '#7d8181', fumes: 'steam',
+    cafe: { seat: { kind: 'crate', frame: '#8f2a22', seat: '#d9b52a' }, top: '#a8794a', topK: K.wood }, terraces: 4, trough: 'steel', pot: ['#3f4447', '#a9a294', '#7a4a38'], bloom: ['#e8b0c4', '#e8e2d8'], wall: [['bike', 5], ['pots', 3], ['crates', 2.4], ['sacks', 1.6], ['stools', 2], ['boxes', 1.6], ['cabinet', 1], ['lamp', 4.5]], gap: 4.4, bikes: 5, bollard: 'plastic', poles: true, lanterns: true, fall: { col: ['#e6b8c8', '#efd0da', '#d99fb4', '#f2dde4'], n: 130, r: 4.2, s: 0.026 }, grass: ['#3f5a2a', '#6f7a44'], islands: 4, stone: '#7d8181', fumes: 'steam',
   },
 };

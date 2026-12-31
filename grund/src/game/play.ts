@@ -10,6 +10,7 @@ import { board, type BoardP } from '../ui/board.ts';
 import { crest } from '../ui/crest.ts';
 import { clear, h, seg, slider } from '../ui/dom.ts';
 import { dec, L, t } from '../ui/i18n.ts';
+import { PhotoMode } from '../ui/photo.ts';
 import { app } from './app.ts';
 import { comment, kickoffLine, speak } from './commentary.ts';
 import { TouchPad } from './input.ts';
@@ -100,7 +101,12 @@ export class Play {
   }
   pause() {
     if (this.done || this.ov || this.introOn) return; let tab = 0; const body = h('div'); const tabs: [number, string][] = [[0, t('stats')], ...(this.o.tactics !== false && this.human >= 0 ? [[1, t('tactics')] as [number, string]] : []), [2, t('settings')], [3, t('controls')]]; const show = () => { clear(body); if (tab === 0) body.append(this.statTable()); else if (tab === 1) body.append(this.tacticsUi()); else if (tab === 2) body.append(settingsPanel(true, () => { this.v.mode = this.human < 0 && app.set.cam === 'pro' ? 'tele' : app.set.cam; this.v.cut(); this.hud.radar.style.display = app.set.radar && !this.o.street ? '' : 'none'; })); else body.append(controlsPanel()); }; show();
-    this.overlay(h('h2', null, t('paused')), seg(tabs, 0, (v) => { tab = v; show(); }), body, h('footer', null, h('button.btn.dgr', { onclick: () => this.confirmQuit() }, t('quit')), h('button.btn.pri', { onclick: () => this.unover() }, t('resume')))); sound.click();
+    this.overlay(h('h2', null, t('paused')), seg(tabs, 0, (v) => { tab = v; show(); }), body, h('footer', null, h('button.btn.dgr', { onclick: () => this.confirmQuit() }, t('quit')), h('button.btn', { onclick: () => this.photo() }, t('photo')), h('button.btn.pri', { onclick: () => this.unover() }, t('resume')))); sound.click();
+  }
+  /** walk round the frozen match with a camera */
+  private photo() {
+    const m = this.m, b = m.ball.p, S = m.cfg.solids, T = m.cfg.teams, X = clamp(b.x, -m.L2, m.L2), Z = clamp(b.z, -m.W2, m.W2); this.unover(); this.paused = true; this.el.style.display = 'none';
+    new PhotoMode({ view: this.v, at: { x: X, z: Z }, reach: S ? 36 : 80, top: S ? 34 : 42, free: (x, y, z) => { if (S) return S.clear(x, y, z, 0.24); const k = 6 + Math.max(0, y - 3) * 0.9; return Math.abs(x) < m.L2 + k && Math.abs(z) < m.W2 + k; }, look: [b.x, Math.max(0.3, b.y), b.z], title: `${T[0].name} ${m.score[0]}–${m.score[1]} ${T[1].name}`, sub: m.cfg.pensOnly ? t('pens') : L(`${Math.ceil(m.clock + 0.01)}. perc`, `Minute ${Math.ceil(m.clock + 0.01)}`), done: () => { this.el.style.display = ''; this.paused = false; this.pause(); } });
   }
   private confirmQuit() { this.overlay(h('h2', null, t('quit')), h('p', null, t('quit_q')), h('footer', null, h('button.btn', { onclick: () => { this.unover(); this.pause(); } }, t('back')), h('button.btn.dgr', { onclick: () => this.finish(null) }, t('quit')))); }
   private tactics(back: () => void) { this.overlay(h('h2', null, t('tactics')), this.tacticsUi(), h('footer', null, h('button.btn.pri', { onclick: back }, t('ok')))); }

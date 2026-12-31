@@ -36,4 +36,4 @@ export class TouchPad {
   label(m: Partial<Record<Btn, string>>) { const k = JSON.stringify(m); if (k === this.labels) return; this.labels = k; for (const b in this.btns) { const e = this.btns[b as Btn]!, s = m[b as Btn]; e.style.display = s ? '' : 'none'; e.firstElementChild!.textContent = s ?? ''; } }
   remove() { this.el.remove(); }
 }
-export const KEY_HELP: [string, string, string][] = [['a_move', 'W A S D / ← ↑ ↓ →', 'L'], ['a_sprint', 'Shift', 'RT'], ['a_pass', 'J / Space', 'A'], ['a_shoot', 'K', 'B'], ['a_lob', 'L', 'X'], ['a_through', 'I', 'Y'], ['a_skill', 'O', 'RB'], ['a_close', 'U / Ctrl', 'LT'], ['a_tackle', 'K', 'B'], ['a_slide', 'L', 'X'], ['a_switch', 'Q', 'LB'], ['a_press', 'J', 'A'], ['a_pause', 'Esc', 'Start']];
+export const KEY_HELP: [string, string, string][] = [['a_move', 'W A S D / ← ↑ ↓ →', 'L'], ['a_sprint', 'Shift', 'RT'], ['a_pass', 'J / Space', 'A'], ['a_shoot', 'K', 'B'], ['a_lob', 'L', 'X'], ['a_through', 'I', 'Y'], ['a_skill', 'O', 'RB'], ['a_close', 'U / Ctrl', 'LT'], ['a_tackle', 'K', 'B'], ['a_slide', 'L', 'X'], ['a_switch', 'Q', 'LB'], ['a_press', 'J', 'A'], ['a_pause', 'Esc', 'Start'], ['a_photo', 'P', 'R3']];

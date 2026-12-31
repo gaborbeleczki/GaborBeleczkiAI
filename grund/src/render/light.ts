@@ -27,6 +27,7 @@ export const LU = {
   /** floodlights stand in for the sun at night: middle of the lit place, full to here, gone from there (0 = everywhere) */
   uPool: v4(0, 0, 0, 0),
   /** shadows of everything that never moves, to the horizon: drawn once. On, depth bias, reach of a tap, push along the normal */
+  /** turns the grain of the soft shadows from one frame of a photo to the next */ uJit: { value: 0 },
   uWide: { value: null as THREE.Texture | null }, uWideM: { value: new THREE.Matrix4() }, uWideP: v4(0, 0, 0, 0),
   /** horizon colours away from, beside and towards the sun */
   uFogA: v3(0.6, 0.7, 0.8), uFogB: v3(0.6, 0.7, 0.8), uFogC: v3(0.6, 0.7, 0.8),
@@ -37,7 +38,7 @@ export const LU = {
   /** the room the reflections were photographed in: corners and the spot of the camera (w = in use) */
   uBoxA: v4(), uBoxB: v4(), uBoxP: v4(),
 };
-const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft', 'uPool', 'uWide', 'uWideM', 'uWideP'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
+const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft', 'uPool', 'uJit', 'uWide', 'uWideM', 'uWideP'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
 export const pick = (...k: (keyof typeof LU)[]) => Object.fromEntries(k.map((n) => [n, LU[n]])) as Record<string, THREE.IUniform>;
 export const fogUniforms = () => pick(...fgNames);
 /** gives a hand written material (with fog: true) the haze of the scene */
@@ -67,7 +68,7 @@ uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirP;
 /* the scene in a level mirror: rough surfaces smear it into streaks that run towards the eye */
 vec4 glMirror(vec3 wp,vec3 n,float rough){ if(uMirP.x<.5) return vec4(0.); vec3 v=normalize(wp-cameraPosition),r=reflect(v,n); r.y=max(r.y,.015); float al=rough*rough,px=al*uMirP.w; vec3 s=vec3(0.); float w=0.,lod=log2(1.+px*.55); int N=px<3.?0:2; wp.y=uMirP.y; for(int i=-N;i<=N;i++){ float o=float(i)/2.; vec3 q=r; q.y=max(.004,q.y+o*al*1.7); vec4 c=uMirM*vec4(wp+q*uMirP.z,1.); float g=exp(-o*o*2.); s+=min(textureLod(uMir,c.xy/c.w,lod).rgb,vec3(40.))*g; w+=g; } return vec4(s/w,1.); }
 #endif`;
-const SHADOW_GLSL = `uniform sampler2D uBlk; uniform vec4 uBlkA,uSoft,uPool;
+const SHADOW_GLSL = `uniform sampler2D uBlk; uniform float uJit; uniform vec4 uBlkA,uSoft,uPool;
 #ifdef STANDARD
 uniform highp sampler2DShadow uWide; uniform mat4 uWideM; uniform vec4 uWideP;
 float glWide(vec3 p,vec3 n,float phi){ if(uWideP.x<.5) return 1.; vec3 c=(uWideM*vec4(p+n*uWideP.w,1.)).xyz; c.z-=uWideP.y; vec2 e=abs(c.xy-.5)*2.; float o=1.-smoothstep(.93,.99,max(e.x,e.y)); if(o<=0.||c.z>=1.) return 1.; float s=0.; for(int i=0;i<4;i++) s+=texture(uWide,vec3(c.xy+vogelDiskSample(i,4,phi)*uWideP.z,c.z)); return mix(1.,s*.25,o); }
@@ -99,7 +100,7 @@ function patchChunks() {
 		directionalLightShadow = directionalLightShadows[ i ];
 		if ( directLight.visible && receiveShadow && GLLIT ) {
 			#if UNROLLED_LOOP_INDEX == 0
-				float glPhi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] ), glS = 1.;
+				float glPhi = interleavedGradientNoise( gl_FragCoord.xy + uJit * 5.588238 ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] ), glS = 1.;
 				#if NUM_DIR_LIGHT_SHADOWS > 1
 				if ( glIn < 1. && uSoft.w > 1.5 ) { float o = glInside( vDirectionalShadowCoord[ 1 ] );
 					#ifdef STANDARD

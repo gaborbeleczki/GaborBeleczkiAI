@@ -113,9 +113,10 @@ export class MatchView {
 
   // ---------------------------------------------------------------- cameras
   closeUp(i: number, sec: number) { if (this.rep) return; this.closeP = i; this.closeT = sec; this.closeA = this.time * 1.7; this.snap = true; }
+  /** the world stands still and the camera goes wherever camFn says, tilted by roll */ still = false; roll = 0;
   cut() { this.snap = true; } bump(v: number) { this.shake = Math.max(this.shake, v); }
   private camera(dt: number) {
-    if (this.camFn && !this.rep) { const c = this.camFn(dt); this.setView(...c.p, ...c.t, c.fov, c.sm, c.st, dt, c.yaw); return; }
+    if (this.camFn && (!this.rep || this.still)) { const c = this.camFn(dt); this.setView(...c.p, ...c.t, c.fov, c.sm, c.st, dt, c.yaw); return; }
     const { m, cam, focus: f } = this, asp = this.eng.w / this.eng.h, W2 = m.W2, L2 = m.L2, k = clamp(m.cfg.pitch.L / 105, 0.36, 1); let px = 0, py = 0, pz = 0, tx = 0, ty = 1, tz = 0, fov = 28, sm = 3.2, st = 4.2; const bp = f, H = m.cfg.human as 0 | 1 | -1; const wide = asp < 1 ? 1.75 : asp < 1.4 ? 1.25 : 1; let yaw = 0;
     const r = this.rep, rs = m.restart;
     if (this.intro > 0) { const t = 1 - this.intro / this.introDur; this.intro -= dt; const hh = this.stadium ? 30 : 9; if (t < 0.55) { const a = lerp(0.6, 1.9, t / 0.55); px = Math.cos(a) * L2 * 1.0; pz = Math.sin(a) * W2 * 1.25; py = lerp(hh, hh * 0.55, t); tx = 0; tz = 0; ty = 0; fov = 48; } else { const q = (t - 0.55) / 0.45; px = lerp(-14, 10, q) * k; py = 1.7; pz = 13 * k; tx = px * 0.4; ty = 1.5; tz = -4; fov = 40; } if (this.introPhase !== t < 0.55) { this.introPhase = t < 0.55; this.snap = true; } sm = st = 30; }
@@ -131,7 +132,7 @@ export class MatchView {
   private introPhase = false;
   /** yaw: world heading of "up" on the stick */
   private setView(px: number, py: number, pz: number, tx: number, ty: number, tz: number, fov: number, sm: number, st: number, dt: number, yaw: number) {
-    const { cp, ct, cam } = this; if (this.snap) { cp.set(px, py, pz); ct.set(tx, ty, tz); this.cf = fov; this.snap = false; } else { cp.set(damp(cp.x, px, sm, dt), damp(cp.y, py, sm, dt), damp(cp.z, pz, sm, dt)); ct.set(damp(ct.x, tx, st, dt), damp(ct.y, ty, st, dt), damp(ct.z, tz, st, dt)); this.cf = damp(this.cf, fov, 2.4, dt); } this.shake = Math.max(0, this.shake - dt * 1.6); const s = this.shake * 0.08, t = this.time * 38; const o = this.root.position; cam.position.set(cp.x + o.x + Math.sin(t) * s, cp.y + o.y + Math.sin(t * 1.3) * s, cp.z + o.z); cam.up.set(0, 1, 0); cam.lookAt(ct.x + o.x, ct.y + o.y, ct.z + o.z); cam.fov = this.cf; cam.aspect = this.eng.w / this.eng.h; cam.near = clamp(cp.distanceTo(ct) * 0.02, 0.1, 1); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.yaw = yaw;
+    const { cp, ct, cam } = this; if (this.snap || this.still) { cp.set(px, py, pz); ct.set(tx, ty, tz); this.cf = fov; this.snap = false; } else { cp.set(damp(cp.x, px, sm, dt), damp(cp.y, py, sm, dt), damp(cp.z, pz, sm, dt)); ct.set(damp(ct.x, tx, st, dt), damp(ct.y, ty, st, dt), damp(ct.z, tz, st, dt)); this.cf = damp(this.cf, fov, 2.4, dt); } this.shake = Math.max(0, this.shake - dt * 1.6); const s = this.shake * 0.08, t = this.time * 38; const o = this.root.position; cam.position.set(cp.x + o.x + Math.sin(t) * s, cp.y + o.y + Math.sin(t * 1.3) * s, cp.z + o.z); cam.up.set(0, 1, 0); cam.lookAt(ct.x + o.x, ct.y + o.y, ct.z + o.z); if (this.still && this.roll) cam.rotateZ(this.roll); cam.fov = this.cf; cam.aspect = this.eng.w / this.eng.h; cam.near = clamp(cp.distanceTo(ct) * 0.02, 0.1, 1); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.yaw = yaw;
   }
   dispose() { for (const h of this.hum) { if (!h) continue; (h as any).kt?.dispose(); h.dispose(); this.root.remove(h.group); } this.stadium?.dispose(); this.atlas?.dispose(); this.scene.remove(this.root); this.sun?.dispose(); for (const f of this.fills) this.scene.remove(f); this.root.traverse((o) => { const q = o as THREE.Mesh; if (q.geometry) q.geometry.dispose(); }); if (this.precip) { this.scene.remove(this.precip); this.precip.geometry.dispose(); } this.hum = []; this.sky?.dispose(); this.mats?.dispose(); }
 }

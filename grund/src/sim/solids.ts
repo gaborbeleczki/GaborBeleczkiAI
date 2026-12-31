@@ -21,6 +21,8 @@ export class SolidSet {
   }
   /** distance along a ray until something solid, for the camera */
   ray(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number, r = 0.25): number { for (let t = 0.4; t < max; t += 0.35) { const X = x + dx * t, Y = y + dy * t, Z = z + dz * t; for (const s of this.near(X, Z)) { if (s.off || s.soft || Y < s.y0 - r || Y > s.y1 + r) continue; if (s.r ? Math.hypot(X - s.x, Z - s.z) < s.r + r : inBox(s, X, Z, r)) { if (s.r && s.r < 0.45) continue; return Math.max(0.6, t - 0.4); } } } return max; }
+  /** nothing solid at a point in the air */
+  clear(x: number, y: number, z: number, r: number) { for (const s of this.near(x, z)) if (!s.off && !s.soft && y > s.y0 - r && y < s.y1 + r && (s.r ? Math.hypot(x - s.x, z - s.z) < s.r + r : inBox(s, x, z, r))) return false; return true; }
   free(x: number, z: number, r: number) { for (const s of this.near(x, z)) if (!s.off && !s.soft && s.y0 < 1.5 && s.y1 > 0.3 && (s.r ? Math.hypot(x - s.x, z - s.z) < s.r + r : inBox(s, x, z, r))) return false; return true; }
 }
 const EMPTY: Solid[] = []; const inBox = (s: Solid, x: number, z: number, r: number) => { const c = Math.cos(s.a ?? 0), n = Math.sin(s.a ?? 0), dx = x - s.x, dz = z - s.z; return Math.abs(dx * c - dz * n) < s.hx + r && Math.abs(dx * n + dz * c) < s.hz + r; };

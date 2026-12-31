@@ -27,7 +27,7 @@ function pool() { if (blob) return blob; const S = 64, d = new Uint8Array(S * S 
 
 export class Bustle {
   root = new THREE.Group(); private runs: Run[] = []; private cars: THREE.InstancedMesh | null = null; private heads: THREE.Points | null = null; private left: number;
-  constructor(S: Street[], r: Rng, o: BustleOpts) {
+  constructor(S: Street[], r: Rng, o: BustleOpts) { this.root.userData.noBake = true;
     this.left = o.left ? -1 : 1; const total = S.reduce((a, s) => a + s.len, 0), n = Math.min(o.most, Math.round(total / o.gap));
     for (let i = 0; i < n; i++) { let q = r.next() * total, s = S[0]; for (const k of S) if ((q -= k.len) <= 0) { s = k; break; } const w = r.chance(0.5) ? 1 : -1, off = 1.9 * w * this.left; this.runs.push({ x: (w > 0 ? s.x : s.x + s.dx * s.len) - s.dz * off, z: (w > 0 ? s.z : s.z + s.dz * s.len) + s.dx * off, dx: s.dx * w, dz: s.dz * w, len: s.len, at: r.next() * s.len, v: 6.5 + r.next() * 5 }); }
     if (n) { const m = (this.cars = new THREE.InstancedMesh(carGeo(), sceneryMaterial(), n)), col = new THREE.Color(), M = new THREE.Matrix4(); this.runs.forEach((q, i) => { M.makeRotationY(Math.atan2(-q.dz, q.dx)); m.setMatrixAt(i, M); m.setColorAt(i, col.set(r.pick(o.paint && r.chance(0.35) ? o.paint : PAINT))); }); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.receiveShadow = true; this.root.add(m); }
