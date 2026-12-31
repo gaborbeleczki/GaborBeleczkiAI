@@ -425,6 +425,9 @@ func tour(args: PackedStringArray) -> void:
 	for k in Settings.KEYS:
 		own[k] = main.cfg.get(k)
 	fast = more.has("fast")
+	if fast:
+		for k in "smwk":
+			main.cfg.warmed(k)
 	if more.has("plain"):
 		Settings.plain = more.plain == "1"
 	var info: Dictionary = { "system": OS.get_name() + " " + OS.get_version(), "cpu": OS.get_processor_name(), "threads": OS.get_processor_count(), "gpu": RenderingServer.get_video_adapter_name(), "driver": OS.get_video_adapter_driver_info(), "api": RenderingServer.get_video_adapter_api_version(), "method": RenderingServer.get_current_rendering_method(), "screen": DisplayServer.screen_get_size(), "hz": DisplayServer.screen_get_refresh_rate(), "window": get_window().size, "start_ms": Time.get_ticks_msec(), "pads": Input.get_connected_joypads().map(Input.get_joy_name) }
