@@ -68,13 +68,18 @@ static func _prepare(tree: SceneTree) -> void:
 		for i in 3:
 			await tree.process_frame
 		var through: bool = await _through()
-		var n: int = 0
-		for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
-			n += RenderingServer.get_rendering_info(k)
+		var n: int = asked()
 		same = same + 1 if through and n == was else 0
 		was = n
 	preparing = false
 	took.append(Time.get_ticks_msec() - t0)
+
+## shaders the engine has asked for so far
+static func asked() -> int:
+	var n: int = 0
+	for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		n += RenderingServer.get_rendering_info(k)
+	return n
 
 ## The engine works shaders off one after another in the places meant for unimportant tasks. When tasks of
 ## ours fill all of these places at the same time, nothing else can be running there or waiting before them.

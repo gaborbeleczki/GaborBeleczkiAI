@@ -233,7 +233,8 @@ func _dress() -> void:
 	var look: Dictionary = Hero.body(T)
 	var opt: Dictionary = { "outfit": "kit", "map": tex[0], "print": tex[1], "boots": Hero.boots(T.boots).color }
 	var out: Array = [null]
-	await Jobs.done(Jobs.one(func() -> void: out[0] = Human.prepare(lib, look, opt)))
+	var L: HumanLib = lib # the city may be gone before this is finished
+	await Jobs.done(Jobs.one(func() -> void: out[0] = Human.prepare(L, look, opt)))
 	var h: Human = out[0]
 	if hum:
 		h.position = hum.position

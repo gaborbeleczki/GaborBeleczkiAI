@@ -86,13 +86,14 @@ func tick() -> bool:
 	_n = 0
 	_late = 0
 	_slow = _slow + 1 if fps < goal * 0.86 and often else 0
-	if set_.level_ == 0 or _slow == 0 or not (_slow >= 2 or fps < goal * 0.5):
+	if set_.level_ == 0 or _slow == 0 or _slow < 2:
 		return false
 	set_.level_ = maxi(0, set_.level_ - (2 if fps < goal * 0.5 else 1))
 	set_.cap = set_.level_
 	set_.pick()
 	set_.picture(node)
 	set_.save()
+	Jobs.calm(node.get_tree(), 0.0) # other graphics need other shaders
 	changed += 1
 	_slow = 0
 	_wait = 1.5

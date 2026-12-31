@@ -12,6 +12,7 @@ const TOUR: Array = [
 	{ "home": "IT1:9", "away": "L1:5", "tod": "2", "weather": "4", "side": "2", "lang": "en", "cam": "end" }]
 
 var main: Node
+var trace: bool = false ## prints every half second what takes the time
 var fast: bool = false ## pictures nobody looks at are not drawn (needs --fixed-fps)
 var pre: String = "" ## where pictures go, empty for none
 var held: Dictionary = {}
@@ -226,6 +227,10 @@ func _let_go() -> void:
 
 ## how evenly do the pictures come while `each` presses the keys? `each` gets the number of the picture
 func _watch(sec: float, each: Callable) -> Dictionary:
+	var view: RID = get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, trace)
+	var part: Array = [0, 0.0, 0.0, 0.0, 0.0] # half a second: pictures, longest, all, preparing the picture, graphics chip
+	var parts: Array = []
 	var ms := PackedFloat32Array()
 	for i in 20:
 		await get_tree().process_frame
@@ -238,8 +243,19 @@ func _watch(sec: float, each: Callable) -> Dictionary:
 		var now: int = Time.get_ticks_usec()
 		ms.append((now - was) / 1000.0)
 		was = now
+		if trace:
+			part[0] += 1
+			part[1] = maxf(part[1], ms[-1])
+			part[2] += ms[-1]
+			part[3] = maxf(part[3], RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu())
+			part[4] = maxf(part[4], RenderingServer.viewport_get_measured_render_time_gpu(view))
+			if part[2] > 500.0:
+				parts.append("%d/%d c%d g%d p%d %s%d" % [roundi(part[2] / part[0]), roundi(part[1]), roundi(part[3]), roundi(part[4]), Jobs.asked(), "w" if Jobs.preparing else "", main.cfg.level_])
+				part = [0, 0.0, 0.0, 0.0, 0.0]
 		n += 1
 	_let_go()
+	if trace:
+		print("  ", " | ".join(parts))
 	ms.sort()
 	var sum: float = 0.0
 	for x in ms:
@@ -258,6 +274,7 @@ func _ready_when(ok: Callable) -> bool:
 func world(more: Dictionary, dir: String) -> Array:
 	var out: Array = []
 	var sec: float = float(more.get("sec", "8"))
+	trace = more.has("trace")
 	var cfg: Settings = main.cfg
 	for k in ["lang", "cam", "auto", "level_", "cap", "quality", "scale", "full"]:
 		if more.has(k):

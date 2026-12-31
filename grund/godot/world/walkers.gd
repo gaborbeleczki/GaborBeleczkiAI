@@ -238,7 +238,8 @@ func hire(jobs: Array, tell: Callable = Callable()) -> Array[Walker]:
 		w.body = SolidSet.cyl(0, 0, 0.24, 1.75, "person", 0.35)
 		w.vmax = 1.05 + w.r.next() * 0.45
 		out.append(w)
-	await Jobs.each(func(i: int) -> void: out[i].hum = Human.prepare(lib, jobs[i][0], opt[i]), jobs.size(), tell)
+	var L: HumanLib = lib
+	await Jobs.each(func(i: int) -> void: out[i].hum = Human.prepare(L, jobs[i][0], opt[i]), jobs.size(), tell)
 	for w in out:
 		add_child(w.hum)
 		if city.day.wet > 0.0:

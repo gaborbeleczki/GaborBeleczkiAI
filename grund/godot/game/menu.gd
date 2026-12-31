@@ -230,7 +230,8 @@ func _dress() -> void:
 		views.append(Kit.player_print(self, K[i], best.num, best.short, c.has("iso"), 512))
 	var tex: Array = await Kit.bake(views)
 	var out: Array = [null, null]
-	await Jobs.each(func(i: int) -> void: out[i] = Human.prepare(lib, Human.look_of(want[i]), { "outfit": "kit", "map": tex[i * 2], "print": tex[i * 2 + 1], "boots": Kit.BOOTS[JS.hash_("b" + str(int(want[i].id))) % Kit.BOOTS.size()], "band": Kit.band(K[i]), "lods": true }), 2)
+	var L: HumanLib = lib # the menu may be gone before this is finished
+	await Jobs.each(func(i: int) -> void: out[i] = Human.prepare(L, Human.look_of(want[i]), { "outfit": "kit", "map": tex[i * 2], "print": tex[i * 2 + 1], "boots": Kit.BOOTS[JS.hash_("b" + str(int(want[i].id))) % Kit.BOOTS.size()], "band": Kit.band(K[i]), "lods": true }), 2)
 	for i in 2:
 		if _men[i]:
 			_men[i].queue_free()
