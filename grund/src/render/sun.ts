@@ -20,11 +20,11 @@ export class SunRig {
   bind(eng: Engine) { const o = this.o, D = o.depth ?? 260; LU.uBlk.value = this.atlas.texture; LU.uBlkA.value.set(D - 1, D - 1, o.near * 2, o.far * 2); setSoftness(o.tan, eng.lean ? 5 : this.taps, o.widest ?? 1.1, this.two ? 2 : 1); }
   /** right after the shadow maps are drawn: closest caster per block, for the width of the penumbra */
   after(eng: Engine) {
-    if (this.taps < 7) return; const { r, post } = eng, gl = r.getContext() as WebGL2RenderingContext, prev = r.getRenderTarget(), ac = r.autoClear; r.autoClear = false;
+    if (this.taps < 7) return; const { r, post } = eng, gl = r.getContext() as WebGL2RenderingContext, prev = r.getRenderTarget(), face = r.getActiveCubeFace(), level = r.getActiveMipmapLevel(), ac = r.autoClear; r.autoClear = false;
     for (const [l, k] of [[this.near, 0], [this.far, 1]] as const) { const t = (l.shadow.map as any)?.depthTexture as THREE.DepthTexture | undefined; if (!t || !l.castShadow || (k === 1 && !this.dirty)) continue; const w = (r.properties.get(t) as any).__webglTexture; if (!w) continue;
       const cmp = (m: number) => { r.state.activeTexture(gl.TEXTURE0); r.state.bindTexture(gl.TEXTURE_2D, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, m); }; cmp(gl.NONE); post.blk.uniforms.t.value = t; post.blk.uniforms.n.value = Math.max(1, Math.round(l.shadow.mapSize.x / 512)); post.fs.draw(r, post.blk, this.tmp); cmp(gl.COMPARE_REF_TO_TEXTURE);
       this.atlas.viewport.set(k * 256, 0, 256, 256); post.blk2.uniforms.t.value = this.tmp.texture; post.fs.draw(r, post.blk2, this.atlas); }
-    this.dirty = false; this.atlas.viewport.set(0, 0, 512, 256); r.autoClear = ac; r.setRenderTarget(prev);
+    this.dirty = false; this.atlas.viewport.set(0, 0, 512, 256); r.autoClear = ac; r.setRenderTarget(prev, face, level); // the side of a cube matters: windows show a photo of the square
   }
   dispose() { for (const l of [this.near, this.far]) { l.removeFromParent(); l.target.removeFromParent(); l.dispose(); } this.tmp.dispose(); this.atlas.dispose(); }
 }

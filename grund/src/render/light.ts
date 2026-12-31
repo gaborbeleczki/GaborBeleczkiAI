@@ -28,8 +28,12 @@ export const LU = {
   uFogA: v3(0.6, 0.7, 0.8), uFogB: v3(0.6, 0.7, 0.8), uFogC: v3(0.6, 0.7, 0.8),
   /** density per metre, height falloff, ground level, clear distance */
   uFogP: v4(0.001, 0.02, 0, 0), uFogS: v4(1, 0, 0, 0),
+  /** picture of the scene seen from below a level mirror, its camera, (on, height, typical distance, pixels per unit slope) */
+  uMir: { value: no2d as THREE.Texture }, uMirM: { value: new THREE.Matrix4() }, uMirP: v4(0, 0, 14, 400),
+  /** the room the reflections were photographed in: corners and the spot of the camera (w = in use) */
+  uBoxA: v4(), uBoxB: v4(), uBoxP: v4(),
 };
-const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const;
+const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
 export const pick = (...k: (keyof typeof LU)[]) => Object.fromEntries(k.map((n) => [n, LU[n]])) as Record<string, THREE.IUniform>;
 export const fogUniforms = () => pick(...fgNames);
 
@@ -44,6 +48,17 @@ vec3 glWorld(vec3 p){ return ((vec4(p,1.)-viewMatrix[3])*viewMatrix).xyz; }
 vec3 giEval(vec4 r,vec4 g,vec4 b,vec3 n){ vec3 R0=max(vec3(r.w,g.w,b.w),1e-5),L=max(vec3(length(r.xyz),length(g.xyz),length(b.xyz)),1e-6); vec3 q=clamp(.5+.5*vec3(dot(r.xyz,n),dot(g.xyz,n),dot(b.xyz,n))/L,0.,1.); vec3 k=min(L/R0,.97),p=1.+2.*k,a=(1.-k)/(1.+k); return PI*R0*(a+(1.-a)*(p+1.)*pow(q,p)); }
 float giFetch(vec3 wp,vec3 wn,out vec4 r,out vec4 g,out vec4 b){ vec3 s=uGiB.xyz,q=(wp+wn*uGiC.x-uGiA.xyz)/s; vec3 e=max(max(-q,q-1.),0.)*s; float w=uGiA.w*(1.-smoothstep(uGiC.z,uGiC.z*2.5,max(e.x,e.z)))*(1.-smoothstep(0.,9.,max(q.y-1.,0.)*s.y)); if(w<=0.) return 0.; float nz=uGiB.w,D=3.*(nz+2.); q=clamp(q,0.,1.); q.y=pow(q.y,.588235); vec2 n=vec2(textureSize(uGi,0).xy); q.xy=(q.xy*(n-1.)+.5)/n; float z=q.z*(nz-1.)+1.5; r=textureLod(uGi,vec3(q.xy,z/D),0.); g=textureLod(uGi,vec3(q.xy,(z+nz+2.)/D),0.); b=textureLod(uGi,vec3(q.xy,(z+2.*nz+4.)/D),0.); return w; }`;
 
+const BOX_GLSL = `#ifdef GLX
+uniform vec4 uBoxA,uBoxB,uBoxP;
+/* reflections from the square itself: where does this ray meet its walls? */
+vec3 glBox(vec3 r){ if(uBoxP.w<.5) return r; vec3 p=cameraPosition+transformDirectionByInverseViewMatrix(-vViewPosition,viewMatrix)*length(vViewPosition),q=clamp(p,uBoxA.xyz,uBoxB.xyz),i=1./(r+vec3(equal(r,vec3(0.)))*1e-5),t=max((uBoxA.xyz-q)*i,(uBoxB.xyz-q)*i); return normalize(q+r*min(min(t.x,t.y),t.z)-uBoxP.xyz); }
+#endif
+`;
+const MIR_GLSL = `#ifdef GLMIRROR
+uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirP;
+/* the scene in a level mirror: rough surfaces smear it into streaks that run towards the eye */
+vec4 glMirror(vec3 wp,vec3 n,float rough){ if(uMirP.x<.5) return vec4(0.); vec3 v=normalize(wp-cameraPosition),r=reflect(v,n); r.y=max(r.y,.015); float al=rough*rough,px=al*uMirP.w; vec3 s=vec3(0.); float w=0.,lod=log2(1.+px*.55); int N=px<3.?0:2; wp.y=uMirP.y; for(int i=-N;i<=N;i++){ float o=float(i)/2.; vec3 q=r; q.y=max(.004,q.y+o*al*1.7); vec4 c=uMirM*vec4(wp+q*uMirP.z,1.); float g=exp(-o*o*2.); s+=min(textureLod(uMir,c.xy/c.w,lod).rgb,vec3(40.))*g; w+=g; } return vec4(s/w,1.); }
+#endif`;
 const SHADOW_GLSL = `uniform sampler2D uBlk; uniform vec4 uBlkA,uSoft;
 float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.;
  if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 u=clamp(c.xy+vogelDiskSample(i,9,phi)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5) return 1.; pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
@@ -98,7 +113,10 @@ function patchChunks() {
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 		}`);
   // ---- light from everywhere else
-  C.envmap_physical_pars_fragment += `\n#ifdef GLX\n${GI_GLSL}\nfloat glLift=1.; vec3 glBounce=vec3(-1.); float glWet=0.;\n#endif\n`;
+  C.envmap_physical_pars_fragment = BOX_GLSL + C.envmap_physical_pars_fragment.replace('reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );', `reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );
+			#ifdef GLX
+			reflectVec = glBox( reflectVec );
+			#endif`) + `\n#ifdef GLX\n${GI_GLSL}\n${MIR_GLSL}\nfloat glLift=1.; vec3 glBounce=vec3(-1.); float glWet=0.;\n#endif\n`;
   swap('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', `#if defined( GLX ) && defined( STANDARD )
 				vec3 glWp = glWorld( geometryPosition ), glN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ); vec4 glr, glg, glb; float glK = giFetch( glWp, glN, glr, glg, glb );
 				vec3 glE = getIBLIrradiance( geometryNormal );
@@ -111,6 +129,9 @@ function patchChunks() {
 			#endif`);
   swap('lights_fragment_maps', 'radiance += iblRadiance;', `#if defined( GLX ) && defined( STANDARD ) && defined( ENVMAP_TYPE_PMREM )
 		if ( glK > 0. ) { vec3 r = transformDirectionByInverseViewMatrix( reflect( - geometryViewDir, geometryNormal ), viewMatrix ); float a = dot( giEval( glr, glg, glb, r ), vec3( .333 ) ) * uGiC.w, b = dot( getIBLIrradiance( reflect( - geometryViewDir, geometryNormal ) ), vec3( .333 ) ); iblRadiance *= mix( 1., clamp( a / max( b, 1e-4 ), .04, 1.6 ), glK * uGiC.y * mix( .6, 1., material.roughness ) ); }
+	#endif
+	#if defined( GLMIRROR ) && defined( GLX )
+	{ vec4 m = glMirror( glWorld( geometryPosition ), transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), material.roughness ); iblRadiance = mix( iblRadiance, m.rgb, m.a ); }
 	#endif
 	radiance += iblRadiance;`);
   // ---- how much of a pixel is direct light (alpha); see-through things add to it by themselves
@@ -131,7 +152,7 @@ ${C.fog_fragment}
 
 const hook = function (this: any, s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) {
   this.__own?.call(this, s, r); if (this.userData.plainLight) return;
-  for (const k of [...giNames, ...shNames, ...fgNames]) s.uniforms[k] = LU[k]; s.fragmentShader = '#define GLX\n' + s.fragmentShader;
+  for (const k of [...giNames, ...shNames, ...fgNames, ...mrNames]) s.uniforms[k] = LU[k]; s.fragmentShader = '#define GLX\n' + s.fragmentShader;
 };
 let installed = false;
 /** must run before the first material is compiled */
