@@ -7,6 +7,7 @@ import type { City } from './city.ts';
 import { DRESS, type Dress, type WallItem } from './dressdata.ts';
 import { scooter } from './marks1.ts';
 import { Geo, K, rgb } from './mesh.ts';
+import { fountainGeo } from './life.ts';
 import { STORY } from './quests.ts';
 import { Sheet } from './sheet.ts';
 import * as S from './street.ts';
@@ -48,7 +49,7 @@ export class Dressing {
   }
   static async make(c: City) {
     const d = new Dressing(c), ld = new THREE.TextureLoader(), dir = import.meta.env.BASE_URL + 'tree/s/ash'; const [map, nrm] = await Promise.all([ld.loadAsync(dir + '.webp'), ld.loadAsync(dir + '_n.webp')]); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; d.tex = [map, nrm]; d.leaf = foliage(map, nrm, { tint: [0.92, 0.98, 0.86], thru: [0.5, 0.62, 0.16] }, c.eng.set.msaa > 0); d.leafD = leafDepth(map);
-    d.crossings(); d.plates(); d.stops(); d.stands(); if (d.d.poles) d.wires(); d.cafes(); d.squares(); d.walls(); d.racks(); d.covers(); d.bills(); d.litter(); return d;
+    d.fountain(); d.crossings(); d.plates(); d.stops(); d.stands(); if (d.d.poles) d.wires(); d.cafes(); d.squares(); d.walls(); d.racks(); d.covers(); d.bills(); d.litter(); return d;
   }
   private note(k: string, n = 1) { this.log[k] = (this.log[k] ?? 0) + n; }
   private share(n: number) { return Math.max(1, Math.round(n * { low: 0.4, medium: 0.7, high: 1, ultra: 1 }[this.q])); }
@@ -117,8 +118,9 @@ export class Dressing {
     for (const s of [-1, 1]) for (const k of [0.95, 2.25, 3.55]) { const [x, z] = this.along(t, s * (t.w / 2 + 0.12), k); this.trough(x, z, t.a + Math.PI / 2); }
     const [mx, mz] = this.along(t, t.w / 2 - 0.35, 4.55); if (this.ok(mx, mz, 0.4)) this.menu(mx, mz, t.a - 0.35, no % sheet.boards.length);
     if (d.lanterns) { const m = Math.floor(t.w / 0.8); for (let i = 0; i < m; i++) { const [x, z] = this.along(t, (i - (m - 1) / 2) * 0.8, 1.5); this.near.add('lantern', () => ({ geo: S.lanternGeo('#a81a0c'), r: 120 }), x, 2.06, z, 0, 0.92); } this.c.g.at(t.x, 2.7, t.z, t.a, () => { this.c.g.bar([-t.w / 2, 0.02, 1.5], [t.w / 2, 0.02, 1.5], 0.016, '#2a2420', K.wood, 5); for (const s of [-1, 1]) this.c.g.bar([(s * t.w) / 2, 0.02, 0], [(s * t.w) / 2, 0.02, 1.52], 0.016, '#2a2420', K.wood, 5); }); const [x, z] = this.along(t, 0, 2.7); c.glow(x, 1.9, z, '#ff9a5c', 0.42, 10); } else { const [x, z] = this.along(t, 0, 1.4); c.glow(x, 2.5, z, '#ffc27a', 0.55, 10); }
-    this.note('terrace');
+    if (d.fumes && no % 2) { const [x, z] = this.along(t, t.w * 0.36, 0.35); c.vents.push({ x, y: 2.75, z, s: d.fumes === 'steam' ? 0.8 : 0.9, kind: d.fumes }); } this.note('terrace');
   }
+  private fountain() { const { c, d } = this; if (!d.fountain) return; const X = c.cx(d.fountain[0]), Z = c.cz(d.fountain[1]); for (let k = 0; k < 160; k++) { const a = k * 2.4, e = Math.sqrt(k) * 1.1, x = X + Math.cos(a) * e, z = Z + Math.sin(a) * e; if (Math.hypot(x, z) < 15 || !this.ok(x, z, 3.1) || !this.wide(x, z, 4.1)) continue; this.near.add('fountain', () => ({ geo: fountainGeo(d.basin?.[0] ?? d.stone ?? '#b3ab9a', d.basin?.[1]), r: 400 }), x, 0, z); c.solids.add(cyl(x, z, 3.0, 0.58, { tag: 'fountain', e: 0.4 })); c.solids.add(cyl(x, z, 0.9, 2.3, { tag: 'fountain', e: 0.4 })); c.fount = [x, z]; this.keep.push([x, z, 4.6]); this.note('fountain'); return; } }
   /** beds with trees, tables for a game, carts with oranges */
   private squares() {
     const { c, d, r, near } = this, l: { x: number; z: number; q: number }[] = []; for (let j = 0; j < c.nz; j++) for (let i = 0; i < c.nx; i++) if (c.at(i, j) === 'c' || (c.at(i, j) === '.' && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => '.ctb'.includes(c.at(i + a, j + b))))) for (const [a, b] of [[0, 0], [2, 2], [-2, 2], [2, -2], [-2, -2]]) { const x = c.cx(i) + a, z = c.cz(j) + b; l.push({ x, z, q: Math.hypot(x, z) * 0.35 + r.next() * 30 }); } l.sort((p, q) => p.q - q.q); const got: P2[] = [], pick = (R: number, gap: number): P2 | null => { for (const s of l) if (Math.hypot(s.x, s.z) < 78 && got.every((q) => Math.hypot(q[0] - s.x, q[1] - s.z) > gap) && c.stand.every((q) => Math.hypot(q[0] - s.x, q[1] - s.z) > 5) && this.ok(s.x, s.z, R) && this.wide(s.x, s.z, R + 1.6)) { got.push([s.x, s.z]); return [s.x, s.z]; } return null; };
