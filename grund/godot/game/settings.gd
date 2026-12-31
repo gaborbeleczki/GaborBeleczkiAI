@@ -26,7 +26,6 @@ var ko: int = 0
 ## and take less time than 1080 lines with MetalFX, which costs 8 ms for a screen that sharp
 static var plain: bool = OS.get_name() == "macOS"
 var warm: String = "" ## version whose graphics this computer has already prepared, and for what: s start, m match, w world tour, k street match
-var settle: int = 0 ## until then the computer may still be busy with preparing, which says nothing about its speed
 const FILE: String = "user://grund.cfg"
 const KEYS: Array = ["lang", "vol", "auto", "level_", "cap", "quality", "scale", "full", "cam", "radar", "text", "hints", "home", "away", "side", "level", "half", "tod", "weather", "ko", "warm"]
 ## quality and height of the 3D picture in pixels, from light to heavy. What is missing up to the
@@ -45,7 +44,6 @@ func warmed(kind: String) -> void:
 	if not cold(kind):
 		return
 	warm = (warm if warm.begins_with(_version()) else _version()) + kind
-	settle = Time.get_ticks_msec() + 20000
 	save()
 
 static func open() -> Settings:

@@ -84,16 +84,14 @@ func enter(id: String, new: bool = false, tab: String = "") -> void:
 		roam.hud.toast(City.ls(City.info(id).name), City.ls(City.info(id).country), 2.6, Ui.GOLD)
 	screen.call(null)
 
-## The very first time: the graphics chip gets to know the city and the globe while the loading screen is
-## still up, so that neither freezes later.
+## The very first time: the graphics chip gets to know the globe while the loading screen is still up.
 func _prepare() -> void:
-	await Jobs.calm(get_tree())
 	var g := Globe.new(City.shared().cities, City.info(T.city), _is_open)
 	g.theme = Ui.theme()
 	_ui.add_child(g)
 	g.select(City.info("lon" if T.city != "lon" else "bud")) # with a route and the ball on it
 	g.flight()
-	await Jobs.calm(get_tree())
+	await Jobs.calm(get_tree(), 60.0)
 	g.queue_free()
 	await get_tree().process_frame
 

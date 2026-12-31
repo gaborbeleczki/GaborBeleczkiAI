@@ -110,6 +110,13 @@ func enter(id: String, tell: Callable) -> void:
 	folk.update(0.016, Vector3(hero.x, 1.5, hero.z), yaw, Vector3(hero.x, 1.5, hero.z))
 	cam.make_current()
 	_view(0.0)
+	for i in 4: # looks round once behind the loading screen, so that all shaders are ready
+		yaw += PI / 2.0
+		_snap = true
+		_view(0.0)
+		for n in 2:
+			await get_tree().process_frame
+	await Jobs.calm(get_tree(), 120.0 if set_.cold("w") else 20.0)
 	snd.air_on(city.J.air)
 	Hero.save(T)
 	live = true

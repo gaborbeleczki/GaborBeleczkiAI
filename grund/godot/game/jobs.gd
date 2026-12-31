@@ -29,6 +29,7 @@ static func done(t: int) -> void:
 
 ## workers may be waiting for the graphics server, so keep serving it until they are through
 static func finish() -> void:
+	_stop = true
 	for g in _groups:
 		while not WorkerThreadPool.is_group_task_completed(g):
 			RenderingServer.force_sync()
@@ -42,16 +43,59 @@ static func finish() -> void:
 	_groups.clear()
 	_tasks.clear()
 
-## Waits until the pictures come evenly, but not for ever: the graphics chip may still be preparing shaders.
-static func calm(tree: SceneTree) -> void:
+## Shaders are being prepared: until then the engine draws with slow stand-ins, so the speed of the
+## pictures says nothing about the computer.
+static var preparing: bool = false
+static var took: Array = [] ## how long that lasted, in milliseconds
+static var _stop: bool = false
+
+## Waits until the shaders for everything drawn so far are ready, but at most so many seconds.
+static func calm(tree: SceneTree, most: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var even: int = 0
-	var best: float = 1000.0
-	var end: int = Time.get_ticks_msec() + 45000
-	while even < 20 and Time.get_ticks_msec() < end:
-		var t: int = Time.get_ticks_usec()
+	if not preparing:
+		_prepare(tree)
+	var end: int = Time.get_ticks_msec() + int(most * 1000.0)
+	while preparing and Time.get_ticks_msec() < end:
 		await tree.process_frame
-		var ms: float = (Time.get_ticks_usec() - t) / 1000.0
-		best = minf(best, ms)
-		even = even + 1 if ms < maxf(45.0, best * 1.5) else 0
+
+static func _prepare(tree: SceneTree) -> void:
+	preparing = true
+	var t0: int = Time.get_ticks_msec()
+	var was: int = -1
+	var same: int = 0
+	while same < 2 and not _stop:
+		for i in 3:
+			await tree.process_frame
+		var through: bool = await _through()
+		var n: int = 0
+		for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+			n += RenderingServer.get_rendering_info(k)
+		same = same + 1 if through and n == was else 0
+		was = n
+	preparing = false
+	took.append(Time.get_ticks_msec() - t0)
+
+## The engine works shaders off one after another in the places meant for unimportant tasks. When tasks of
+## ours fill all of these places at the same time, nothing else can be running there or waiting before them.
+static func _through() -> bool:
+	var places: int = clampi(int(OS.get_processor_count() * float(ProjectSettings.get_setting("threading/worker_pool/low_priority_thread_ratio", 0.3))), 1, maxi(1, OS.get_processor_count() - 1))
+	var here: Array = [0]
+	var lock := Mutex.new()
+	var f := func() -> void:
+		lock.lock()
+		here[0] += 1
+		lock.unlock()
+		var end: int = Time.get_ticks_msec() + 1000 # never blocks them for long
+		while here[0] < places and not _stop and Time.get_ticks_msec() < end:
+			OS.delay_msec(1)
+		if here[0] < places: # the others are still busy: gives the place back
+			lock.lock()
+			here[0] -= 1
+			lock.unlock()
+	var all: Array = []
+	for i in places:
+		all.append(one(f))
+	for t in all:
+		await done(t)
+	return here[0] >= places

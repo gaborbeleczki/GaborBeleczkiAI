@@ -77,10 +77,9 @@ func start(tell: Callable) -> void:
 		_lineups()
 	v.intro = v.intro_len
 	v.cut()
-	if set_.cold("k" if v.city else "m"): # the first one ever: behind the loading screen until it runs smoothly
-		v.render(1.0, 0.0)
-		await Jobs.calm(get_tree())
-		v.cut()
+	v.render(1.0, 0.0)
+	await Jobs.calm(get_tree(), 90.0 if set_.cold("k" if v.city else "m") else 15.0) # behind the loading screen
+	v.cut()
 	tuner.probe()
 	snd.crowd_on(o.stadium.capacity * o.stadium.fill)
 	_ready_ = true

@@ -26,7 +26,7 @@ func _init(s: Settings, n: Node) -> void:
 ## How fast could it go? For a second the pictures do not wait for the screen: a graphics chip that has
 ## time to spare runs slowly to save power, so what it needs while waiting says little.
 func probe() -> void:
-	if not set_.auto or DisplayServer.get_name() == "headless":
+	if not set_.auto or Jobs.preparing or DisplayServer.get_name() == "headless":
 		return
 	var tree: SceneTree = node.get_tree()
 	await tree.create_timer(1.2).timeout
@@ -63,7 +63,7 @@ func tick() -> bool:
 	var now: int = Time.get_ticks_usec()
 	var dt: float = (now - _last) / 1e6
 	_last = now
-	if not set_.auto or Time.get_ticks_msec() < set_.settle:
+	if not set_.auto or Jobs.preparing:
 		return false
 	if _wait > 0.0:
 		_wait -= minf(dt, 0.1)

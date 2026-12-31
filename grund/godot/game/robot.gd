@@ -251,7 +251,7 @@ func _ready_when(ok: Callable) -> bool:
 	var t0: int = Time.get_ticks_msec()
 	while main._load != null or not ok.call():
 		await get_tree().process_frame
-		if Time.get_ticks_msec() - t0 > 150000:
+		if Time.get_ticks_msec() - t0 > 240000:
 			return false
 	return true
 
@@ -283,6 +283,7 @@ func world(more: Dictionary, dir: String) -> Array:
 	await tap(KEY_ENTER) # the first button leads to the lot
 	await get_tree().create_timer(1.5).timeout
 	first.pali = main.tour.roam.talking.size() > 0
+	first.prepared_ms = Jobs.took.duplicate()
 	await shot("pali")
 	out.append(first)
 	print("TEST ", JSON.stringify(first))
@@ -336,6 +337,8 @@ func world(more: Dictionary, dir: String) -> Array:
 				R.busy = false
 				break
 		await get_tree().create_timer(0.3).timeout
+		res.prepared_ms = Jobs.took.slice(-2)
+		res.place = cfg.level_
 		print("TEST ", JSON.stringify(res))
 	var W: WorldTour = main.tour
 	var last: Dictionary = {}
