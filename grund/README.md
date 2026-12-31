@@ -37,11 +37,12 @@ A teljes lista a főmenü **Irányítás** pontjában van. The full list is unde
 ## Felépítés / Structure
 
 - `src/sim` – physics and football: ball flight (drag, Magnus, bounce, spin), contacts, AI, keeper, rules. Fixed 60 Hz, no rendering.
-- `src/render` – three.js renderer: players, animation, stadiums, crowd, grass, sky, weather.
+- `src/render` – three.js renderer: players, animation, stadiums, crowd, grass, sky, weather. `light.ts` patches the light model (soft shadows, bounce light, haze), `gi.ts` loads the path-traced light of a city, `mirror.ts` draws wet streets and water, `post.ts` does ambient occlusion, light shafts, bloom, depth of field and the film look, `engine.ts` also develops the pictures of the photo mode.
 - `src/anim` – how bodies move: `drive.ts` turns the match state into a request, `moves.ts` holds the library of recorded movement and finds the best next piece, `animator.ts` blends it, plants the feet and aims the head. No three.js, so `tests/motion.ts` can measure sliding feet from the command line.
-- `src/world` – the eight cities, people, quests, globe, tour progress.
+- `src/world` – the eight cities, people, quests, globe, tour progress. `cities1.ts`/`cities2.ts` describe the maps, `facade.ts`, `marks*.ts`, `dress.ts`, `trees.ts` and `cars.ts` build them, `surfaces.ts` gives every surface its scanned material, `hours.ts` lists the times of day, `arrival.ts` flies in, `life.ts` adds birds, fountains, boats and leaves.
 - `src/manager`, `src/ui` – career world, fast match engine, screens.
 - `tools` – the scripts that build the data and the human model. `public/data/db.json` and `public/human` are their output. The players are built in this order: `hair.py` (haircuts), `skinpaint.py` (skin, hairline, beard, brows), `kitcut.py` (cloth simulation of shirt and shorts), `kitflat.py` (sewing pattern, seams and folds), `build_human.py` (packs everything). The motion comes from the CMU recordings: `build_mocap.py` (kicks, dives, falls, gestures) and `build_moves.py` (running, turning, stopping).
+- Light and materials: `build_mats.py` (scanned surfaces), `build_sky.py` (360 degree sky photos), `build_leaves.py`, `build_cars.py`, `build_earth.py`; `tools/bake` traces the light of every city and hour with Blender Cycles into `public/light`, `smooth.py` then cleans the night hours.
 - `tests` – `npm test` for the rules, physics and career; `tests/street.ts` measures small-sided balance.
 
 See [CREDITS.md](CREDITS.md) for sources and licences.

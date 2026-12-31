@@ -13,7 +13,7 @@ const S: Record<TreeKind, Species> = {
   linden: { tex: 'ash', tint: [0.62, 0.62, 0.62], thru: [1.18, 1.08, 0.4], bark: '#6b5a48', h: 2.5, r: 0.17, rx: 2.7, ry: 2.9, card: 0.88, n: 300, far: 84, hang: 0.25 },
   plane: { tex: 'oak', tint: [0.6, 0.66, 0.62], thru: [1.12, 1.14, 0.4], bark: '#8a806a', h: 3.1, r: 0.24, rx: 3.5, ry: 3.6, card: 1.05, n: 380, far: 104, hang: 0.35 },
   cherry: { tex: 'cherry', tint: [0.86, 0.86, 0.86], thru: [1.0, 0.8, 0.85], bark: '#4c3a35', h: 1.75, r: 0.17, rx: 3.0, ry: 1.9, card: 0.95, n: 280, far: 84, hang: 0.3 },
-  jacaranda: { tex: 'cherry', tint: [0.36, 0.34, 0.95], thru: [0.9, 0.75, 1.0], bark: '#6d6154', h: 2.3, r: 0.19, rx: 3.3, ry: 2.2, card: 1.0, n: 290, far: 84, hang: 0.2 },
+  jacaranda: { tex: 'cherry', tint: [0.4, 0.32, 0.68], thru: [0.92, 0.8, 0.98], bark: '#6d6154', h: 2.3, r: 0.19, rx: 3.3, ry: 2.2, card: 1.0, n: 290, far: 84, hang: 0.2 },
   pine: { tex: 'pine', tint: [0.7, 0.8, 0.7], thru: [0.9, 1.0, 0.4], bark: '#665448', h: 6.6, r: 0.23, rx: 3.9, ry: 1.5, dome: true, card: 0.95, n: 300, far: 90, hang: -0.35, lean: 0.12 },
   fan: { tex: 'fan', tint: [0.95, 1.0, 0.9], thru: [1.2, 1.2, 0.4], bark: '#8b7860', h: 9.5, r: 0.19, rx: 0, ry: 0, card: 1.85, n: 46, far: 28, hang: 0 },
   date: { tex: 'frond', tint: [0.9, 1.0, 1.05], thru: [1.0, 1.1, 0.4], bark: '#7c6549', h: 6.6, r: 0.25, rx: 0, ry: 0, card: 3.5, n: 44, far: 26, hang: 0 },
