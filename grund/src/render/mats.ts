@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Engine } from './engine.ts';
 import { MATS, type Mat } from './matlist.ts';
 import { fsMat, FsPass } from './post.ts';
+import { asset } from '../core/asset.ts';
 
 /**
  * Photo scanned surfaces (tools/build_mats.py) in two texture arrays: colour + roughness, relief + height.
@@ -25,7 +26,7 @@ export type MatUse = Record<number, [Mat, number?, number?, number?]>;
 export class MatSet {
   private c: THREE.WebGLArrayRenderTarget | null = null; private n: THREE.WebGLArrayRenderTarget | null = null; private k: THREE.Vector4[] = [];
   static async load(eng: Engine, use: MatUse): Promise<MatSet> {
-    const s = new MatSet(), names = [...new Set(Object.values(use).map((u) => u[0]))], N = eng.set.tex >= 1024 ? 1024 : 512, dir = 'mat/' + (N < 1024 ? 's/' : ''), tl = new THREE.TextureLoader(), r = eng.r, fs = new FsPass();
+    const s = new MatSet(), names = [...new Set(Object.values(use).map((u) => u[0]))], N = eng.set.tex >= 1024 ? 1024 : 512, dir = asset('mat/' + (N < 1024 ? 's/' : '')), tl = new THREE.TextureLoader(), r = eng.r, fs = new FsPass();
     const mk = (srgb: boolean) => { const t = new THREE.WebGLArrayRenderTarget(N, N, names.length, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: eng.set.aniso, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace }); return t; }; s.c = mk(true); s.n = mk(false);
     const F = `uniform sampler2D t,d; vec4 q(ivec2 o){ ivec2 p=ivec2(gl_FragCoord.xy); return texelFetch(d,p+o*${N},0); }`, mc = fsMat(`${F} void main(){ gl_FragColor=vec4(texelFetch(t,ivec2(gl_FragCoord.xy),0).rgb,q(ivec2(0,0)).r); }`, { t: { value: null }, d: { value: null } }), mn = fsMat(`${F} void main(){ gl_FragColor=vec4(q(ivec2(0,1)).r,q(ivec2(1,1)).r,q(ivec2(1,0)).r,1.); }`, { d: { value: null }, t: { value: null } });
     const got = await Promise.all(names.map((m) => Promise.all([tl.loadAsync(`${dir}${m}.webp`), tl.loadAsync(`${dir}${m}_d.webp`)]).catch(() => null))), prev = r.getRenderTarget();

@@ -4,16 +4,17 @@ import { Rng } from '../core/math.ts';
 import type { Engine } from '../render/engine.ts';
 import { Geo, K, rgb } from './mesh.ts';
 import { windU } from './things.ts';
+import { asset } from '../core/asset.ts';
 type C3 = [number, number, number]; type V3 = THREE.Vector3; const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0);
 
 export type TreeKind = 'linden' | 'plane' | 'cherry' | 'jacaranda' | 'pine' | 'fan' | 'date' | 'coco';
 interface Species { tex: string; /** colour of the leaves on top of the photo, light that shines through them */ tint: C3; thru: C3; bark: string; /** first fork, trunk radius */ h: number; r: number; /** crown: half width, half height, 1 = flat bottom like an umbrella */ rx: number; ry: number; dome?: boolean; /** size of a clump, clumps near and far, how much they hang */ card: number; n: number; far: number; hang: number; lean?: number }
 const S: Record<TreeKind, Species> = {
-  linden: { tex: 'ash', tint: [0.62, 0.62, 0.62], thru: [1.5, 1.35, 0.5], bark: '#6b5a48', h: 2.5, r: 0.17, rx: 2.7, ry: 2.9, card: 0.88, n: 300, far: 84, hang: 0.25 },
-  plane: { tex: 'oak', tint: [0.6, 0.66, 0.62], thru: [1.4, 1.4, 0.5], bark: '#8a806a', h: 3.1, r: 0.24, rx: 3.5, ry: 3.6, card: 1.05, n: 380, far: 104, hang: 0.35 },
+  linden: { tex: 'ash', tint: [0.62, 0.62, 0.62], thru: [1.18, 1.08, 0.4], bark: '#6b5a48', h: 2.5, r: 0.17, rx: 2.7, ry: 2.9, card: 0.88, n: 300, far: 84, hang: 0.25 },
+  plane: { tex: 'oak', tint: [0.6, 0.66, 0.62], thru: [1.12, 1.14, 0.4], bark: '#8a806a', h: 3.1, r: 0.24, rx: 3.5, ry: 3.6, card: 1.05, n: 380, far: 104, hang: 0.35 },
   cherry: { tex: 'cherry', tint: [0.86, 0.86, 0.86], thru: [1.0, 0.8, 0.85], bark: '#4c3a35', h: 1.75, r: 0.17, rx: 3.0, ry: 1.9, card: 0.95, n: 280, far: 84, hang: 0.3 },
   jacaranda: { tex: 'cherry', tint: [0.36, 0.34, 0.95], thru: [0.9, 0.75, 1.0], bark: '#6d6154', h: 2.3, r: 0.19, rx: 3.3, ry: 2.2, card: 1.0, n: 290, far: 84, hang: 0.2 },
-  pine: { tex: 'pine', tint: [0.7, 0.8, 0.7], thru: [0.9, 1.0, 0.4], bark: '#7a5a43', h: 6.6, r: 0.23, rx: 3.9, ry: 1.5, dome: true, card: 0.95, n: 300, far: 90, hang: -0.35, lean: 0.12 },
+  pine: { tex: 'pine', tint: [0.7, 0.8, 0.7], thru: [0.9, 1.0, 0.4], bark: '#665448', h: 6.6, r: 0.23, rx: 3.9, ry: 1.5, dome: true, card: 0.95, n: 300, far: 90, hang: -0.35, lean: 0.12 },
   fan: { tex: 'fan', tint: [0.95, 1.0, 0.9], thru: [1.2, 1.2, 0.4], bark: '#8b7860', h: 9.5, r: 0.19, rx: 0, ry: 0, card: 1.85, n: 46, far: 28, hang: 0 },
   date: { tex: 'frond', tint: [0.9, 1.0, 1.05], thru: [1.0, 1.1, 0.4], bark: '#7c6549', h: 6.6, r: 0.25, rx: 0, ry: 0, card: 3.5, n: 44, far: 26, hang: 0 },
   coco: { tex: 'frond', tint: [1.15, 1.2, 0.95], thru: [1.2, 1.3, 0.4], bark: '#8d8474', h: 8.4, r: 0.15, rx: 0, ry: 0, card: 3.9, n: 28, far: 20, hang: 0 },
@@ -89,7 +90,7 @@ export class Trees {
   constructor(kind: TreeKind, eng: Engine) { this.kind = kind; this.eng = eng; this.range = { low: 0, medium: 24, high: 40, ultra: 65 }[eng.q]; this.nv = eng.q === 'low' ? 2 : 3; }
   add(x: number, y: number, z: number, a: number, k: number, r: Rng, tint?: string) { const q = 0.82 + r.next() * 0.3; this.items.push({ v: r.int(this.nv), m: new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, a), v3(k, k * (0.94 + r.next() * 0.12), k)), c: new THREE.Color(tint ?? '#ffffff').multiply(new THREE.Color(q * (0.94 + r.next() * 0.12), q, q)) }); }
   async build(wood: THREE.Material) {
-    if (!this.items.length) return; const e = this.eng, s = S[this.kind], hi = e.q === 'high' || e.q === 'ultra', dir = import.meta.env.BASE_URL + 'tree/', ld = new THREE.TextureLoader(); const [map, nrm] = await Promise.all([ld.loadAsync(dir + (hi ? '' : 's/') + s.tex + '.webp'), ld.loadAsync(dir + 's/' + s.tex + '_n.webp')]); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = nrm.anisotropy = Math.min(8, e.set.aniso); this.tex = [map, nrm]; const lm = foliage(map, nrm, s, e.set.msaa > 0), dm = leafDepth(map); this.mats = [lm, dm];
+    if (!this.items.length) return; const e = this.eng, s = S[this.kind], hi = e.q === 'high' || e.q === 'ultra', dir = asset('tree/'), ld = new THREE.TextureLoader(); const [map, nrm] = await Promise.all([ld.loadAsync(dir + (hi ? '' : 's/') + s.tex + '.webp'), ld.loadAsync(dir + 's/' + s.tex + '_n.webp')]); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = nrm.anisotropy = Math.min(8, e.set.aniso); this.tex = [map, nrm]; const lm = foliage(map, nrm, s, e.set.msaa > 0), dm = leafDepth(map); this.mats = [lm, dm];
     const n = Math.round(s.n * { low: 0.42, medium: 0.7, high: 1, ultra: 1.35 }[e.q]); for (let v = 0; v < this.nv; v++) { const l = this.items.filter((q) => q.v === v); if (!l.length) continue; const r = new Rng(v * 31 + this.kind.length * 7 + 5), G = this.kind === 'fan' || this.kind === 'date' || this.kind === 'coco' ? palm(this.kind, s, r, n, v) : broadleaf({ ...s, h: s.h * (0.94 + v * 0.08), rx: s.rx * (0.92 + ((v * 2) % 3) * 0.08), ry: s.ry * (0.9 + v * 0.1) }, r, n); const st: Stand = { mesh: [], m: [], c: [], n: l.length }; for (const q of l) { st.m.push(...q.m.elements); st.c.push(q.c.r, q.c.g, q.c.b); }
       G.forEach((g, i) => { const near = i === 0 || i === 2, leaf = i > 1, q = new THREE.InstancedMesh(g, leaf ? lm : wood, l.length); q.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(st.m), 16); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (leaf) q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(st.c), 3); q.castShadow = q.receiveShadow = true; if (leaf) q.customDepthMaterial = dm; q.matrixAutoUpdate = false; q.frustumCulled = false; q.count = near === this.range > 0 ? l.length : 0; q.visible = q.count > 0; q.userData.tree = i; st.mesh.push(q); this.root.add(q); }); this.stands.push(st); }
     this.items = [];

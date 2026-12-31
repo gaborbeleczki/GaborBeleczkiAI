@@ -83,6 +83,11 @@ const swap = (k: string, a: string | RegExp, b: string) => { const s = C[k], t =
 
 function patchChunks() {
   if (done || (C as any).__glx) return; done = true; (C as any).__glx = '1';
+  // ---- a rough surface seen from afar: whatever the bumps inside one pixel do to the light belongs to its roughness, otherwise wet stone glitters
+  swap('lights_physical_fragment', 'material.roughness = min( material.roughness, 1.0 );', `material.roughness = min( material.roughness, 1.0 );
+{ vec3 ga = dFdx( normal ), gb = dFdy( normal ); material.roughness = min( 1., sqrt( sqrt( pow2( pow2( material.roughness ) ) + min( .5 * ( dot( ga, ga ) + dot( gb, gb ) ), .2 ) ) ) ); }`);
+  // dry stone, plaster and cloth are full of pores: at a flat angle they shine far less than a smooth surface would
+  C.lights_physical_fragment += '\nmaterial.specularF90 *= mix( 1., .42, smoothstep( .5, .85, material.roughness ) );\n';
   // ---- sun shadows
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/#endif\s*$/, `
 	#if defined( GLX ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -98,9 +103,12 @@ function patchChunks() {
 `);
   swap('lights_fragment_begin', /#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS \)[\s\S]*?#endif\s*\n\s*RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/, `#if defined( SUNX ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
 		directionalLightShadow = directionalLightShadows[ i ];
+		#if UNROLLED_LOOP_INDEX == 0
+		float glS = 1.;
+		#endif
 		if ( directLight.visible && receiveShadow && GLLIT ) {
 			#if UNROLLED_LOOP_INDEX == 0
-				float glPhi = interleavedGradientNoise( gl_FragCoord.xy + uJit * 5.588238 ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] ), glS = 1.;
+				float glPhi = interleavedGradientNoise( gl_FragCoord.xy + uJit * 5.588238 ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] );
 				#if NUM_DIR_LIGHT_SHADOWS > 1
 				if ( glIn < 1. && uSoft.w > 1.5 ) { float o = glInside( vDirectionalShadowCoord[ 1 ] );
 					#ifdef STANDARD
@@ -109,12 +117,18 @@ function patchChunks() {
 					if ( o > 0. ) glS = mix( glS, glCascade( directionalShadowMap[ 1 ], vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias, 1, glPhi ), o ); }
 				#endif
 				if ( glIn > 0. ) glS = mix( glS, glCascade( directionalShadowMap[ 0 ], vDirectionalShadowCoord[ 0 ], directionalLightShadow.shadowBias, 0, glPhi ), glIn );
-				directLight.color *= mix( 1., glS, directionalLightShadow.shadowIntensity );
-				#ifdef STANDARD
-				if ( uPool.w > 0. ) directLight.color *= mix( 1., .08, smoothstep( uPool.z, uPool.w, distance( glWorld( geometryPosition ).xz, uPool.xy ) ) );
-				#endif
 			#endif
 		}
+		#if UNROLLED_LOOP_INDEX == 0
+		// every pixel of a block of four has looked at other spots of the light: their mean is worth four times the samples
+		{ vec2 q = mod( floor( gl_FragCoord.xy ), 2. ) - .5; glS -= dFdx( glS ) * q.x; glS -= dFdy( glS ) * q.y; }
+		if ( directLight.visible && receiveShadow ) {
+			directLight.color *= mix( 1., clamp( glS, 0., 1. ), directionalLightShadow.shadowIntensity );
+			#ifdef STANDARD
+			if ( uPool.w > 0. ) directLight.color *= mix( 1., .08, smoothstep( uPool.z, uPool.w, distance( glWorld( geometryPosition ).xz, uPool.xy ) ) );
+			#endif
+		}
+		#endif
 		#elif defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
 		directionalLightShadow = directionalLightShadows[ i ];
 		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Engine } from './engine.ts';
 import { fsMat } from './post.ts';
 import { noiseTex } from './noise.ts';
+import { asset } from '../core/asset.ts';
 
 /** The earth from space: satellite picture, city lights, clouds that throw shadows, and air that really scatters the sunlight. */
 const UV = `vec2 uvOf(vec3 d){ return vec2(atan(d.x,d.z)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.31830989+.5); }
@@ -45,7 +46,7 @@ export class Earth {
   }
   /** four grey pictures become one on the graphics card, so that nothing bleeds from one into the other */
   async load(e: Engine) {
-    const small = e.q === 'low', L = new THREE.TextureLoader(), one = async (n: string, c: THREE.ColorSpace) => { const t = await L.loadAsync(`earth/${n}.webp`); t.colorSpace = c; t.wrapS = THREE.RepeatWrapping; t.anisotropy = e.set.aniso; return t; }; const [day, night, land, clouds, height] = await Promise.all([one('day', THREE.SRGBColorSpace), ...['night', 'land', 'clouds', 'height'].map((n) => one(n, THREE.NoColorSpace))]); const src = [night, land, clouds, height]; if (this.gone) { for (const t of [day, ...src]) t.dispose(); return; }
+    const small = e.q === 'low', L = new THREE.TextureLoader(), one = async (n: string, c: THREE.ColorSpace) => { const t = await L.loadAsync(asset(`earth/${n}.webp`)); t.colorSpace = c; t.wrapS = THREE.RepeatWrapping; t.anisotropy = e.set.aniso; return t; }; const [day, night, land, clouds, height] = await Promise.all([one('day', THREE.SRGBColorSpace), ...['night', 'land', 'clouds', 'height'].map((n) => one(n, THREE.NoColorSpace))]); const src = [night, land, clouds, height]; if (this.gone) { for (const t of [day, ...src]) t.dispose(); return; }
     const W = small ? 2048 : 4096, rt = (this.map = new THREE.WebGLRenderTarget(W, W / 2, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, anisotropy: e.set.aniso })); for (const t of src) { t.generateMipmaps = small; t.minFilter = small ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; } const m = fsMat('varying vec2 vUv; uniform sampler2D a,b,c,d; void main(){ gl_FragColor=vec4(texture2D(a,vUv).r,texture2D(b,vUv).r,texture2D(c,vUv).r,texture2D(d,vUv).r); }', { a: { value: night }, b: { value: land }, c: { value: clouds }, d: { value: height } }); m.blending = THREE.NoBlending; const old = e.r.getRenderTarget(); e.fs.draw(e.r, m, rt); e.r.setRenderTarget(old); m.dispose(); for (const t of src) t.dispose(); this.u.tDay.value = day; this.u.tMap.value = rt.texture; this.want = 1;
   }
   update(dt: number) { this.u.uT.value += dt; const o = this.u.uOn; o.value += (this.want - o.value) * (1 - Math.exp(-dt * 3.2)); }

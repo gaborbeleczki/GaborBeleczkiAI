@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { LU } from './light.ts';
+import { asset, binary } from '../core/asset.ts';
 
 /** Path traced light of a place (tools/bake/light.py): a grid of probes for everything that stands or moves, a map for the ground. */
 export interface Gi { use(): void; dispose(): void; /** light of the surroundings at a point, for things with their own shader */ at(x: number, y: number, z: number): THREE.Color }
-async function unzip(r: Response): Promise<Uint8Array> { const b = new Uint8Array(await r.arrayBuffer()); if (b[0] !== 0x1f || b[1] !== 0x8b) return b; /* the server may already have unpacked it */ return gunzipSync(b); }
 
 export async function loadGi(name: string): Promise<Gi | null> {
-  let u: Uint8Array, g: THREE.Texture; try { const [r, t] = await Promise.all([fetch(`light/${name}.bin`), new THREE.TextureLoader().loadAsync(`light/${name}.webp`)]); if (!r.ok) return null; u = await unzip(r); g = t; } catch { return null; }
+  let u: Uint8Array, g: THREE.Texture; try { const [r, t] = await Promise.all([binary(`light/${name}.bin`), new THREE.TextureLoader().loadAsync(asset(`light/${name}.webp`))]); u = new Uint8Array(r); g = t; } catch { return null; }
   const hl = u[0] | (u[1] << 8) | (u[2] << 16) | (u[3] << 24), H = JSON.parse(new TextDecoder().decode(u.subarray(4, 4 + hl))) as { n: number[]; min: number[]; size: number[]; pow: number; k: number }; const [nx, ny, nz] = H.n, N = nx * ny * nz, o = 4 + hl;
   for (let p = 0; p < 14; p++) { const s = o + p * N; let v = 0; for (let i = 0; i < N; i++) { v = (v + u[s + i]) & 255; u[s + i] = v; } } const F = THREE.DataUtils, S = nx * ny, D = 3 * (nz + 2), d = new Uint16Array(S * D * 4), r0 = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) { const l = F.fromHalfFloat(u[o + i] | (u[o + N + i] << 8)), z = Math.floor(i / S); for (let c = 0; c < 3; c++) { const q = u[o + (2 + c) * N + i] / 255, R = q * q * 4 * l; r0[i * 3 + c] = R; const j = (c * (nz + 2) * S + S + i) * 4; for (let a = 0; a < 3; a++) { const s = u[o + (5 + a * 3 + c) * N + i]; d[j + a] = F.toHalfFloat(((s > 127 ? s - 256 : s) / 127) * R); } d[j + 3] = F.toHalfFloat(R); if (z === 0) d.copyWithin(j - S * 4, j, j + 4); if (z === nz - 1) d.copyWithin(j + S * 4, j, j + 4); } }

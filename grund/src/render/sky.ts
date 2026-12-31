@@ -3,6 +3,7 @@ import type { Engine } from './engine.ts';
 import { FOG_GLSL, fogUniforms, LU, setHaze, type Haze } from './light.ts';
 import { noiseTex } from './noise.ts';
 import { SKIES } from './skies.ts';
+import { asset } from '../core/asset.ts';
 export type Tod = 'day' | 'golden' | 'night' | 'dusk'; export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow' | 'fog';
 /** all light is on one scale: a white sheet on open ground in daylight shines with 1 */
 export interface LightSet { sun: THREE.Vector3; sunColor: THREE.Color; sunI: number; /** light of the sky alone on open ground */ amb: THREE.Color; exposure: number; fog: THREE.Color; fogD: number; crowd: THREE.Color; flood: number; bloom: number; sky: string; level: number; haze: Haze; disc: number; wet?: number }
@@ -26,7 +27,7 @@ void main(){ vec3 d=normalize(vD); float el=degrees(asin(clamp(d.y,-1.,1.))); ve
  else c=mix(c,uGround,smoothstep(.01,-.02,d.y));
  gl_FragColor=vec4(c,1.); }`;
 type Pair = { b: THREE.Texture; g: THREE.Texture }; const CACHE = new Map<string, Promise<Pair>>();
-const load = (n: string) => { let p = CACHE.get(n); if (!p) { const one = async (f: string) => { const t = await new THREE.TextureLoader().loadAsync(`sky/${f}.webp`); t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.userData.shared = true; return t; }; p = Promise.all([one(n), one(n + '_g')]).then(([b, g]) => ({ b, g })); CACHE.set(n, p); while (CACHE.size > 3) { const k = CACHE.keys().next().value!; CACHE.get(k)!.then((q) => { q.b.dispose(); q.g.dispose(); }); CACHE.delete(k); } } return p; };
+const load = (n: string) => { let p = CACHE.get(n); if (!p) { const one = async (f: string) => { const t = await new THREE.TextureLoader().loadAsync(asset(`sky/${f}.webp`)); t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.userData.shared = true; return t; }; p = Promise.all([one(n), one(n + '_g')]).then(([b, g]) => ({ b, g })); CACHE.set(n, p); while (CACHE.size > 3) { const k = CACHE.keys().next().value!; CACHE.get(k)!.then((q) => { q.b.dispose(); q.g.dispose(); }); CACHE.delete(k); } } return p; };
 
 /** The photo of a sky: a dome for the eye, light and reflections for everything under it. */
 export class Sky {

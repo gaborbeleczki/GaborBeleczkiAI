@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import type { Engine } from '../render/engine.ts';
 import type { Solid } from '../sim/solids.ts';
 import { Rng } from '../core/math.ts';
 import { facU } from './surfaces.ts';
+import { asset, binary } from '../core/asset.ts';
 
 /** Cars built by tools/build_cars.py, parked along the kerb or driving through the streets, keeping their distance and braking for people and the ball. */
 export type CarKind = 'hatch' | 'sedan' | 'van' | 'mini' | 'cab' | 'decker' | 'bus' | 'tram' | 'mid';
@@ -37,8 +37,8 @@ vec3 turned(vec3 p, vec3 o){ if(uv.y>.03||uv.x<.93||position.y>uAx.z*2.1) return
   }; mt.customProgramCacheKey = () => 'car3'; mt.userData.car = true; return mt;
 }
 async function load(k: CarKind, small: boolean, aniso: number): Promise<Omit<Model, 'mesh'>> {
-  const dir = import.meta.env.BASE_URL + 'car/', ld = new THREE.TextureLoader(), p = dir + (small ? 's/' : '') + k; const [r, c, d, m] = await Promise.all([fetch(dir + k + '.bin'), ld.loadAsync(p + '.webp'), ld.loadAsync(p + '_d.webp'), ld.loadAsync(p + '_m.webp')]); if (!r.ok) throw new Error('car ' + k);
-  let b = new Uint8Array(await r.arrayBuffer()); if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipSync(b); const buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), hl = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as { lod: [number, number][]; ax: number[]; R: number; q: number }; let o = 4 + hl;
+  const ld = new THREE.TextureLoader(), p = asset('car/' + (small ? 's/' : '') + k); const [buf, c, d, m] = await Promise.all([binary('car/' + k + '.bin'), ld.loadAsync(p + '.webp'), ld.loadAsync(p + '_d.webp'), ld.loadAsync(p + '_m.webp')]);
+  const hl = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as { lod: [number, number][]; ax: number[]; R: number; q: number }; let o = 4 + hl;
   const geo = H.lod.map(([n, t]) => { const q = new Int16Array(buf, o, n * 3), pos = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) pos[i] = q[i] / H.q; o += n * 6 + (n % 2) * 6; const nor = new Int8Array(buf.slice(o, o + n * 4)); o += n * 4; const uv = new Uint16Array(buf.slice(o, o + n * 4)); o += n * 4; const ix = new Uint16Array(buf.slice(o, o + t * 6)); o += t * 6 + (t % 2) * 6; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.computeBoundingSphere(); return g; });
   c.colorSpace = THREE.SRGBColorSpace; for (const t of [c, d, m]) t.anisotropy = aniso; return { geo, mat: carMaterial(c, d, m, H.ax, H.R, SIZE[k].belt), tex: [c, d, m] };
 }

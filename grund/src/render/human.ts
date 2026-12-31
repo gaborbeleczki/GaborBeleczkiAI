@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Animator, MIRROR, type RigDef } from '../anim/animator.ts';
-import { gunzip, parseClips, parsePack, type ClipSet } from '../anim/clips.ts';
+import { parseClips, parsePack, type ClipSet } from '../anim/clips.ts';
+import { asset, binary } from '../core/asset.ts';
 import { buildMoves, type Moves } from '../anim/moves.ts';
 import { clamp, hash, Rng } from '../core/math.ts';
 import { ATLAS, PRINT, setSeams, type KitTex } from './kit.ts';
@@ -31,13 +32,13 @@ export class HumanLib {
   rig!: RigDef; clips!: ClipSet; moves!: Moves; private head: any; private base = 0; private buf!: ArrayBuffer; private parts = new Map<string, PartDef>(); faces = 18;
   tex: Record<string, THREE.Texture> = {}; private texLoader = new THREE.TextureLoader(); private root = 'human/'; aniso = 4;
   async load(root = 'human/', onProgress?: (n: number) => void) {
-    this.root = root; const [h, a, mv] = await Promise.all([gunzip(root + 'human.bin'), gunzip(root + 'anim.bin'), gunzip(root + 'moves.bin')]); onProgress?.(0.5);
+    this.root = root; const [h, a, mv] = await Promise.all([binary(root + 'human.bin'), binary(root + 'anim.bin'), binary(root + 'moves.bin')]); onProgress?.(0.5);
     const { head, base, buf } = parsePack(h); this.head = head; this.base = base; this.buf = buf; this.faces = head.faces;
     const J = new Float32Array(63); head.joints.forEach((j: number[], i: number) => J.set(j, i * 3)); this.rig = { bones: head.bones, parents: head.parents, joints: J };
     for (const p of head.parts) this.parts.set(p.name + p.lod, p); setSeams(head.seams); this.clips = parseClips(a, MIRROR); this.moves = buildMoves(mv, this.clips, this.rig.joints, this.rig.parents, MIRROR);
     await Promise.all(['skin_light.jpg', 'skin_light2.jpg', 'skin_dark.jpg', 'skin_dark2.jpg', 'skin_asian.jpg', 'skin_d.jpg', 'cloth.jpg', 'mask.png', 'brow.png', 'hair.png'].map((f) => this.texture(f))); onProgress?.(1);
   }
-  async texture(f: string) { const k = f.replace(/\..*/, ''); if (this.tex[k]) return this.tex[k]; const t = await this.texLoader.loadAsync(this.root + f); t.colorSpace = ['mask', 'brow', 'skin_d', 'cloth', 'hair'].includes(k) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = this.aniso; if (k.startsWith('c_')) t.wrapS = t.wrapT = THREE.RepeatWrapping; this.tex[k] = t; return t; }
+  async texture(f: string) { const k = f.replace(/\..*/, ''); if (this.tex[k]) return this.tex[k]; const t = await this.texLoader.loadAsync(asset(this.root + f)); t.colorSpace = ['mask', 'brow', 'skin_d', 'cloth', 'hair'].includes(k) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = this.aniso; if (k.startsWith('c_')) t.wrapS = t.wrapT = THREE.RepeatWrapping; this.tex[k] = t; return t; }
 
   weights(l: Look): Record<string, number> {
     const r = new Rng(l.seed), w: Record<string, number> = {}, dark = l.skin < 0 ? 0 : l.skin; w.african = clamp((dark - 0.35) * 1.7, 0, 1); w.asian = l.skin < 0 ? 0.95 : 0; w.bulk = l.bulk ?? 0; w.slim = l.slim ?? 0; w.heavy = l.heavy ?? 0; w.female = l.female ?? 0;

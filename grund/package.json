@@ -14,8 +14,7 @@
   "dependencies": {
     "@fontsource-variable/archivo": "*",
     "@fontsource/saira-extra-condensed": "*",
-    "three": "0.188.0",
-    "world-atlas": "^2.0.2"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@types/node": "^22",

@@ -5,7 +5,7 @@ import { farMesh, mural } from './cities1.ts';
 import { FLEET } from './cars.ts';
 import type { FacadeStyle } from './facade.ts';
 import { G, Geo, K } from './mesh.ts';
-import { boxStadium, ironBridge, koutoubia, latticeTower, obelisco, parasolGeo, rampart, rioHills, rugs, shrine, snowRange, torii, towers, vending, viaduct, volleyNet } from './marks2.ts';
+import { beachBar, boxStadium, ironBridge, koutoubia, latticeTower, obelisco, parasolGeo, rampart, rioHills, rugs, shrine, snowRange, torii, towers, vending, viaduct, volleyNet } from './marks2.ts';
 import { bunting, laundry } from './relief.ts';
 import { crateGeo, stallGeo } from './things.ts';
 
@@ -32,13 +32,13 @@ const copa2: FacadeStyle = { wall: 'tile', base: '#c9c2b0', win: { w: 1.5, h: 1.
 export const rio: CityDef = {
   id: 'rio', name: ['Rio de Janeiro', 'Rio de Janeiro'], country: ['Brazília', 'Brazil'], iso: 'br', lat: -22.9, lon: -43.2, tod: 'day', az: 1.15, seed: 1950, folk: 'br', air: 'sea',
   map: ['.8888.=.999999.=.7777.T.', '.8888.=.999999.=.7777.T.', '......=........=........', '========================', '......=........=........', '.6666.=.TggggT.=.7777.T.', '.6666.=.gbggbg.=.7777.T.', '......=........=........', '========================', 'cctccccctcccccctccccctcc', 'cccccccccccccccccccccccc', 'ssssssssssssssssssssssss', 'ssssssssspppppssssssssss', 'sssssssspp+ppsssssssssss', 'ssssssssspppppssssssssss', 'ssssssssssssssssssssssss', 'ssssssssssssssssssssssss', 'wwwwwwwwwwwwwwwwwwwwwwww'],
-  styles: [copa, copa2], tints: ['#efe9da', '#d9cdb0', '#e8d6c2', '#c9d6d4', '#e6c9a8'], side: 'plaster', sideCol: '#c9c0ac', roof: 'flat', roofCol: ['#8a8a84'], cornice: '#e3dfd2', balcony: 0.35, awning: 0.25, road: [G.asphalt, '#4d4e50'], walk: [G.slabs, '#8d8678'], alt: [G.wave, '#ffffff'], sand: '#d9bd8c', grass: '#2f5a1e', apron: [G.sand, '#d9bd8c'], blank: [{ x0: -96, x1: -44, z0: -64, z1: -44, side: 's' }],
+  styles: [copa, copa2], tints: ['#efe9da', '#d9cdb0', '#e8d6c2', '#c9d6d4', '#e6c9a8'], side: 'plaster', sideCol: '#c9c0ac', roof: 'flat', roofCol: ['#8a8a84'], cornice: '#e3dfd2', balcony: 0.35, awning: 0.25, road: [G.asphalt, '#4d4e50'], walk: [G.slabs, '#8d8678'], alt: [G.wave, '#ffffff'], sand: '#d9bd8c', grass: '#43521f', apron: [G.sand, '#d9bd8c'], blank: [{ x0: -96, x1: -44, z0: -64, z1: -44, side: 's' }],
   pitch: { L: 28, W: 16, ground: 'sand', surface: 'sand', fence: 'net', tint: '#f6ecd8', lines: '#1f6fb0', board: '#1f6fb0' }, signs: ['PADARIA', 'LANCHONETE', 'SUCOS', 'AÇAÍ', 'BOTECO DO ZÉ', 'FARMÁCIA', 'CHURRASCARIA', 'HOTEL', 'SORVETES', 'BANCA', 'ARTIGOS DE PRAIA', 'ACADEMIA', 'CHINELOS', 'LIVRARIA'],
   tree: 'coco', lamp: 'modern', fleet: [...FLEET, { k: 'hatch', w: 3, col: ['#f2c100'], tone: ['#1f4fa0', 2], sign: '#f3efe2' }, { k: 'sedan', w: 2, col: ['#f2c100'], tone: ['#1f4fa0', 2], sign: '#f3efe2' }], keep: { r: [8] }, outer: { n: 'city', s: 'water', e: 'city', w: 'city' }, outerH: [6, 9], fly: [[170, 66, 176, -60, 90, -330], [58, 42, 84, -24, 14, -70]], land: { bx: 8, bz: 8, deep: 14, fl: [6, 11], far: [5, 14], zones: [[-96, -480, 268, -112, 'g'], [-560, -1000, 440, -330, 'g'], [188, -120, 420, 60, 'g']] }, water: '#1a5f70', waterY: -0.35, people: 30,
   sights: (c) => [{ name: ['Megváltó Krisztus', 'Christ the Redeemer'], p: [c.x0 + 30, 222, c.z0 - 430], s: 90 }, { name: ['Cukorsüveg', 'Sugarloaf'], p: [c.x1 + 330, 92, 60], s: 178 }],
   extras(c) {
     farMesh(c, (g) => rioHills(g, c)); mural(c, 'king', c.cx(3) - 4, 10.4, c.cz(6) + 4.07, 25, 14); const P = ['#e0432e', '#f0c23a', '#2f8fb0', '#4fa35a']; for (let i = 0; i < 26; i++) { const x = c.x0 + 6 + (i % 13) * 14.6 + c.r.next() * 3, z = c.cz(i < 13 ? 11 : 15) + (c.r.next() - 0.5) * 5 + (i < 13 ? -1 : 3); if (Math.abs(x) < 17 && Math.abs(z) < 11.5) continue; const k = i % 4; c.thing('par' + k, () => parasolGeo(P[k], k), x, z, c.r.next() * 0.6, 1); c.solids.add(cyl(x, z, 0.08, 2.2, { tag: 'pole' })); }
-    volleyNet(c.g, c.cx(3), c.cz(14)); volleyNet(c.g, c.cx(18), c.cz(13)); for (const i of [3, 11, 18, 22]) { c.g.box(c.cx(i), 0, c.cz(10) + 1.5, 4.2, 2.7, 3, '#f1ede0', K.paint); c.g.box(c.cx(i), 1.0, c.cz(10) + 3.02, 3.6, 1.2, 0.05, '#1b2226', K.glass); c.g.box(c.cx(i), 2.7, c.cz(10) + 1.8, 5.4, 0.16, 4.4, ['#2f8f5a', '#e0a21c'][i % 2], K.paint); c.board(c.cx(i), 2.42, c.cz(10) + 3.05, 0, 3.6, [2, 3, 8, 1][i % 4], 0.42); c.solids.add(box(c.cx(i), c.cz(10) + 1.5, 4.2, 3, 2.8, { tag: 'kiosk' })); }
+    volleyNet(c.g, c.cx(3), c.cz(14)); volleyNet(c.g, c.cx(18), c.cz(13)); [3, 11, 18, 22].forEach((i, k) => beachBar(c, c.cx(i), c.cz(10) + 1.5, k, [[2, 3, 8, 1][k], [3, 2, 1, 8][k], [8, 1, 2, 3][k]]));
     c.bus({ k: 'bus', w: 1, col: ['#1f5fa8'], tone: ['#e9e6de', 1] }, 2, (w) => Math.abs(w.p[1] - c.cz(8)) < 4 && Math.abs(w.p[(w.n - 1) * 4 + 1] - c.cz(8)) < 4); for (const x of [-9, 9]) c.bench(x, 11.6, Math.PI);
   },
 };
