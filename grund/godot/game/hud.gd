@@ -52,22 +52,7 @@ func _init(m_: SimMatch, v_: MatchView, clubs_: Array) -> void:
 	add_child(_rep)
 
 func toast(a: String, b: String = "", c: Color = Ui.INK, sec: float = 2.6) -> void:
-	var l: Array = [Ui.label(a, 34, "saira-800", c, HORIZONTAL_ALIGNMENT_CENTER)]
-	if b != "":
-		l.append(Ui.label(b, 22, "archivo-500", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
-	var p: PanelContainer = Ui.panel(Ui.col(l, 0), 12, Color(Ui.DARK, 0.86))
-	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	p.custom_minimum_size.x = 300
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toasts.add_child(p)
-	if _toasts.get_child_count() > 3:
-		_toasts.get_child(0).free()
-	var tw: Tween = p.create_tween()
-	p.modulate.a = 0.0
-	tw.tween_property(p, "modulate:a", 1.0, 0.15)
-	tw.tween_interval(sec)
-	tw.tween_property(p, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(p.queue_free)
+	Ui.toast(_toasts, a, b, c, sec)
 
 func say(s: String, pri: int) -> void:
 	if pri == 0 and _line_t > 1.0:
@@ -137,7 +122,13 @@ func _board() -> void:
 		draw_rect(Rect2(bx + (0.0 if i == 0 else 98.0), y, 10, 58), _cols[i])
 		_text(m.cfg.teams[i].code, bx + (16.0 if i == 0 else 0.0), y + 42, 38, "saira-800", Ui.INK, 92, HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(x + 108, y, 80, 58), Ui.GOLD.lerp(Color.WHITE, score_t))
-	_text("%d–%d" % [m.score[0], m.score[1]], x + 108, y + 43, 40, "saira-800", Color("191c1e"), 80, HORIZONTAL_ALIGNMENT_CENTER)
+	_text("%d–%d" % ([m.pens[0].count(true), m.pens[1].count(true)] if m.cfg.get("pensOnly") else [m.score[0], m.score[1]]), x + 108, y + 43, 40, "saira-800", Color("191c1e"), 80, HORIZONTAL_ALIGNMENT_CENTER)
+	if m.cfg.get("pensOnly"):
+		_text(Txt.L("Büntetők", "Penalties"), x + 290, y + 39, 24, "saira-600", Ui.INK, 112, HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	if m.cfg.get("firstTo"):
+		_text(Txt.L("%d gólig", "First to %d") % int(m.cfg.firstTo), x + 290, y + 39, 26, "saira-600", Ui.INK, 112, HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	_text(clock_text(), x + 298, y + 41, 34, "saira-600", Ui.INK, 104, HORIZONTAL_ALIGNMENT_CENTER)
 	var end: float = m.half * 45.0 if m.half <= 2 else 90.0 + (m.half - 2) * 15.0
 	if m.clock > end - 0.5 and not m.shoot and m.phase != "full":
@@ -193,19 +184,22 @@ func _hints(c: SimP) -> void:
 		L = [["Space", "A", Txt.t("a_pass")], ["K", "B", Txt.L("Lövés", "Shoot")], ["I", "Y", Txt.t("a_through")], ["L", "X", Txt.L("Ívelés", "Lob")], ["Shift", "RT", Txt.t("a_sprint")]]
 	else:
 		L = [["Space", "A", Txt.L("Letámadás", "Press")], ["K", "B", Txt.t("a_tackle")], ["L", "X", Txt.t("a_slide")], ["Q", "LB", Txt.L("Váltás", "Switch")], ["Shift", "RT", Txt.t("a_sprint")]]
+	keys(self, L, pad, size.y - 138.0)
+
+## what the buttons do: [key, gamepad button, meaning]
+static func keys(on: Control, L: Array, pad_: bool, y: float) -> void:
 	var x: float = 40.0
-	var y: float = size.y - 138.0
 	var kf: Font = Kit.font("archivo-700")
 	var tf: Font = Kit.font("archivo-500")
 	for h in L:
-		var k: String = h[1 if pad else 0]
+		var k: String = h[1 if pad_ else 0]
 		var kw: float = maxf(32.0, kf.get_string_size(k, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 18.0)
-		draw_style_box(Ui.box(Color(Ui.INK, 0.92), 0, 5), Rect2(x, y, kw, 32))
-		draw_string(kf, Vector2(x, y + 23), k, HORIZONTAL_ALIGNMENT_CENTER, kw, 20, Color("191c1e"))
+		on.draw_style_box(Ui.box(Color(Ui.INK, 0.92), 0, 5), Rect2(x, y, kw, 32))
+		on.draw_string(kf, Vector2(x, y + 23), k, HORIZONTAL_ALIGNMENT_CENTER, kw, 20, Color("191c1e"))
 		x += kw + 8.0
 		var tw: float = tf.get_string_size(h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-		draw_string_outline(tf, Vector2(x, y + 23), h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, 8, Color(0.05, 0.06, 0.07, 0.85))
-		draw_string(tf, Vector2(x, y + 23), h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Ui.INK)
+		on.draw_string_outline(tf, Vector2(x, y + 23), h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, 8, Color(0.05, 0.06, 0.07, 0.85))
+		on.draw_string(tf, Vector2(x, y + 23), h[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Ui.INK)
 		x += tw + 24.0
 
 func _player(c: SimP) -> void:

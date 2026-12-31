@@ -27,12 +27,53 @@ func _walk(what: String) -> void:
 	var all: Array = root.find_children("*", "Control", true, false).filter(func(c) -> bool: return c.focus_mode == Control.FOCUS_ALL and c.is_visible_in_tree())
 	var miss: Array = all.filter(func(c) -> bool: return not seen.has(c)).map(_name)
 	print(what, ": starts at ", _name(start), ", reaches ", seen.size(), " of ", all.size(), ("" if miss.is_empty() else "  MISSING " + str(miss)))
+## -- tour: the same for the sheets of the world tour
+func _tour(main: Node) -> void:
+	Hero.FILE = "user://focus_tour.json"
+	if FileAccess.file_exists(Hero.FILE):
+		DirAccess.remove_absolute(Hero.FILE)
+	main.menu.tour.emit()
+	while main.tour == null or main.tour._kind != "create" or main._load != null:
+		await process_frame
+	var W: WorldTour = main.tour
+	await _walk("new footballer")
+	W._shut()
+	for i in 200:
+		await process_frame
+		if W.roam.talking:
+			W.roam.choose(0)
+	W.T.merge({ "money": 900, "fame": 150, "pts": 4, "lvl": 6 }, true)
+	W.T.done.bud7 = 1
+	for t in ["hero", "kit", "club", "album", "set"]:
+		W.menu(t)
+		await _walk("tour " + t)
+	W.menu("shop")
+	await _walk("tour shop")
+	W.menu("club")
+	for b in W.find_children("*", "Button", true, false):
+		if b.text == Txt.L("Aláírom", "Sign"):
+			b.pressed.emit()
+			break
+	await process_frame
+	await _walk("tour club signed")
+	W._shut()
+	W.travel()
+	await _walk("globe")
+	W._home()
+	W.quit(true)
+	while main.menu == null:
+		await process_frame
+	await _walk("menu again")
+	quit()
 func _run() -> void:
 	var main: Node = load("res://game/main.tscn").instantiate()
 	root.add_child(main)
 	while main.menu == null:
 		await process_frame
 	await _walk("menu")
+	if "tour" in OS.get_cmdline_user_args():
+		await _tour(main)
+		return
 	main.menu._settings()
 	await _walk("settings")
 	main.menu._show()

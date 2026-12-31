@@ -41,9 +41,22 @@ static func prepare(lib: HumanLib, l: Dictionary, o: Dictionary = {}) -> Human:
 			h._kit_geo(lib, w, J, d, outfit == "keeper").surface(m, h.cloth)
 		else:
 			var c: HumanLib.Geo = lib.part(outfit, 0, w).mark(5.0)
+			if outfit == "c_fem2": # jeans from the scan, but a plain shirt on top
+				c.cut(func(_x: float, y: float) -> bool: return y > 0.97)
+				var t: HumanLib.Geo = lib.part("shirt", 0, w).mark(0.0)
+				for i in t.pos.size():
+					t.pos[i] += t.nor[i] * 0.008
+				var tm: ShaderMaterial = h._plain(lib.plain(), 0.85)
+				tm.set_shader_parameter("folds", lib.tex.cloth)
+				tm.set_shader_parameter("civil", true)
+				tm.set_shader_parameter("top", _lin(o.get("top", Color("d8d4c8"))))
+				tm.set_shader_parameter("split", -1.0)
+				t.surface(m, tm)
 			c.surface(m, h.cloth)
-			if not l.get("female"):
-				lib.part("c_shoes", 0, w).mark(5.0).surface(m, h._plain(lib.tex.c_shoes, 0.6))
+			var sh: HumanLib.Geo = lib.part("c_shoes", 0, w).mark(5.0)
+			if l.get("female"):
+				sh.cut(func(_x: float, y: float) -> bool: return y > 0.1)
+			sh.surface(m, h._plain(lib.tex.c_shoes, 0.6))
 		var st: String = HumanLib.HAIR[HumanLib.hair_style(l)][0]
 		var hg: HumanLib.Geo = null
 		if st != "":
@@ -178,6 +191,7 @@ func _materials(lib: HumanLib, l: Dictionary, o: Dictionary) -> void:
 		cloth.set_shader_parameter("civil", true)
 		cloth.set_shader_parameter("top", _lin(o.top))
 		cloth.set_shader_parameter("split", o.get("split", 9.0))
+		cloth.set_shader_parameter("leg", o.get("leg", 1.0))
 
 static func _plain(map: Texture2D, rough: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()

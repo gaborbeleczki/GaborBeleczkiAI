@@ -130,6 +130,14 @@ func cloth_tex(name: String) -> ImageTexture:
 		tex[name] = picture(ART + name + ".jpg")
 	return tex[name]
 
+## one grey pixel for clothes without a pattern
+func plain() -> ImageTexture:
+	if not tex.has("plain"):
+		var im := Image.create(1, 1, false, Image.FORMAT_RGB8)
+		im.fill(Color8(212, 212, 212))
+		tex["plain"] = ImageTexture.create_from_image(im)
+	return tex["plain"]
+
 static func picture(path: String) -> ImageTexture:
 	var b: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	var im := Image.new()

@@ -41,6 +41,7 @@ static func atlas(host: Node, lib: HumanLib, home: Texture2D, away: Texture2D, c
 			o.outfit = r.pick(["c_jacket", "c_jacket", "c_shirt"]) if cold else (r.pick(["c_fem1", "c_fem2"]) if fem else r.pick(["c_tee", "c_white", "c_shirt", "c_jacket"]))
 			o.map = lib.cloth_tex(o.outfit)
 			lib.cloth_tex("c_shoes")
+			lib.plain()
 		jobs.append([look, o, (r.next() - 0.5) * 0.7])
 	var made: Array = []
 	made.resize(16)

@@ -234,13 +234,13 @@ static func humanControl(m: SimMatch, dt: float) -> void:
 					var L: float = 14 + (pw * 32)
 					var tx: float = clampf(r.x + (ax * L), (-m.L2) + 1, m.L2 - 1)
 					var tz: float = clampf(r.z + (az * L), (-m.W2) + 2, m.W2 - 2)
-					var q2: SimP = (JS.sort((m.teams[t].filter((func(q: SimP): return ((not q.off) and q != c[0]) and (not q.gk)))), (func(a2: SimP, d: SimP): return JS.dist2(a2.x, a2.z, tx, tz) - JS.dist2(d.x, d.z, tx, tz))))[0]
+					var q2: SimP = JS.at((JS.sort((m.teams[t].filter((func(q: SimP): return ((not q.off) and q != c[0]) and (not q.gk)))), (func(a2: SimP, d: SimP): return JS.dist2(a2.x, a2.z, tx, tz) - JS.dist2(d.x, d.z, tx, tz)))), 0)
 					sp = ({ "kind": "pass", "to": q2, "x": q2.x, "z": q2.z, "y": 0.2, "power": pw, "side": 0 } if b2 == "pass" else { "kind": "cross", "to": q2, "x": lerpf(tx, q2.x, 0.55), "z": lerpf(tz, q2.z, 0.55), "y": 1.85, "power": pw, "side": (0.7 * signf(r.z)) * m.dir[t] })
 				else:
 					sp = specFor(m, c[0], ("lob" if b2 == "shoot" else b2), pw, ax, az, false, false)
 					if r.type == "throw":
 						if not (sp.get("to")):
-							sp.to = (JS.sort((m.teams[t].filter((func(q3: SimP): return q3 != c[0] and (not q3.off)))), (func(a3: SimP, d2: SimP): return JS.dist2(a3.x, a3.z, c[0].x, c[0].z) - JS.dist2(d2.x, d2.z, c[0].x, c[0].z))))[0]
+							sp.to = JS.at((JS.sort((m.teams[t].filter((func(q3: SimP): return q3 != c[0] and (not q3.off)))), (func(a3: SimP, d2: SimP): return JS.dist2(a3.x, a3.z, c[0].x, c[0].z) - JS.dist2(d2.x, d2.z, c[0].x, c[0].z)))), 0)
 						sp.kind = "throw"
 				if r.type == "throw":
 					m.kick(c[0], sp)
@@ -396,7 +396,7 @@ static func humanControl(m: SimMatch, dt: float) -> void:
 			var a5: float = (atan2((m.ball.px + (m.ball.vx * 0.22)) - c[0].x, (m.ball.pz + (m.ball.vz * 0.22)) - c[0].z) if D2 < 4 else c[0].h)
 			c[0].act = m.mk(c[0], "slide", 0.3, 1.25, sin(a5), cos(a5), { "v": maxf(6, c[0].speed) })
 		if i["pass"] or i.press:
-			var q5: SimP = (JS.sort((m.teams[t].filter((func(q4: SimP): return ((not q4.off) and (not q4.gk)) and q4 != c[0]))), (func(a6: SimP, b5: SimP): return a6.it - b5.it)))[0]
+			var q5: SimP = JS.at((JS.sort((m.teams[t].filter((func(q4: SimP): return ((not q4.off) and (not q4.gk)) and q4 != c[0]))), (func(a6: SimP, b5: SimP): return a6.it - b5.it))), 0)
 			if q5:
 				m.presser[t] = q5
 	else:

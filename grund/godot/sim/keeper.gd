@@ -33,7 +33,7 @@ static func keeperAct(m: SimMatch, p: SimP, dt: float) -> void:
 					o.get("spec").kind = "pass"
 				m.kick(p, o.get("spec"))
 			else:
-				var f2: SimP = (JS.sort((m.teams[t].filter((func(q: SimP): return (not q.off) and (not q.gk)))), (func(a: SimP, c: SimP): return m.adv(t, c.x) - m.adv(t, a.x))))[int(m.rng.int_(3))]
+				var f2: SimP = JS.at((JS.sort((m.teams[t].filter((func(q: SimP): return (not q.off) and (not q.gk)))), (func(a: SimP, c: SimP): return m.adv(t, c.x) - m.adv(t, a.x)))), int(m.rng.int_(3)))
 				if f2:
 					m.kick(p, { "kind": "lob", "to": f2, "x": f2.x, "z": f2.z, "y": 1.6, "power": 0.8, "side": 0 })
 		return

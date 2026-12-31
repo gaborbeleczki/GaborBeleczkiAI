@@ -176,7 +176,7 @@ class Mod {
   }
   mnameOf(c, k) { return RESERVED.has(k) ? k + '_' : k; }
   elem(n, lhs) {
-    if (!lhs && ts.isOptionalChain(n)) return this.prop(n, false); const T = ck.getTypeAtLocation(n.expression), b = this.par(n.expression), a = unp(n.argumentExpression); if (isArr(T)) { const p = n.parent, soft = !lhs && ((ts.isBinaryExpression(p) && p.operatorToken.kind === K.QuestionQuestionToken && p.left === n) || (ts.isPropertyAccessExpression(p) && p.questionDotToken)); return soft ? `JS.at(${b}, ${this.int(a)})` : `${b}[${this.int(a)}]`; }
+    if (!lhs && ts.isOptionalChain(n)) return this.prop(n, false); const T = ck.getTypeAtLocation(n.expression), b = this.par(n.expression), a = unp(n.argumentExpression); if (isArr(T)) { const p = n.parent, soft = !lhs && ((ts.isBinaryExpression(p) && p.operatorToken.kind === K.QuestionQuestionToken && p.left === n) || (ts.isPropertyAccessExpression(p) && p.questionDotToken) || ts.isCallExpression(unp(n.expression))); /* a filtered list may be empty */ return soft ? `JS.at(${b}, ${this.int(a)})` : `${b}[${this.int(a)}]`; }
     const p = n.parent, soft = !lhs && ts.isBinaryExpression(p) && p.operatorToken.kind === K.QuestionQuestionToken; const kx = ts.isNumericLiteral(a) ? a.text : this.ex(a); return soft ? `${b}.get(${kx})` : `${b}[${kx}]`;
   }
   tern(n) { const c = this.cond(n.condition); const [h1, a] = this.pre(() => this.value(n.whenTrue)), [h2, b] = this.pre(() => this.value(n.whenFalse)); if (h1.length || h2.length) { const t = this.t(); this.hoist.push(`var ${t} = null`, `if ${c}:`, [...h1, `${t} = ${a}`], 'else:', [...h2, `${t} = ${b}`]); return t; } return `(${a} if ${c} else ${b})`; }

@@ -16,7 +16,7 @@ Kész csomag / production build: `npm run build` → `dist/` (any static host).
 
 ## Godot
 
-A 11 a 11 elleni meccs natív Godot 4 változata a [`godot/`](godot/README.md) mappában van. / A native Godot 4 version of the 11 v 11 match lives in [`godot/`](godot/README.md).
+A 11 a 11 elleni meccs és a világjárás natív Godot 4 változata a [`godot/`](godot/README.md) mappában van. / A native Godot 4 version of the 11 v 11 match and the world tour lives in [`godot/`](godot/README.md).
 
 ## Irányítás / Controls
 

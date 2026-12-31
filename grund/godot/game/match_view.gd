@@ -42,7 +42,10 @@ var m: SimMatch
 var lib: HumanLib
 var kits: Array ## home, away, keeper home, keeper away, referee
 var day: Daylight
-var arena: Arena
+var arena: Arena ## null in the street
+var city: City ## the district a street match is played in
+var folk: Walkers
+var goals: Array = []
 var ground: Ground
 var ball: BallView
 var cam := Camera3D.new()
@@ -83,18 +86,25 @@ var _chev: MeshInstance3D
 var _aim: MeshInstance3D
 var _busy: Dictionary = {}
 var _attr := CameraAttributesPractical.new()
+var _cheer: int = 0
 
 func _init(m_: SimMatch, lib_: HumanLib, o_: Dictionary) -> void:
 	m = m_
 	lib = lib_
 	o = o_
 	q = o.quality
+	city = o.get("city")
+	folk = o.get("folk")
 
 ## lighter graphics in the middle of a match
 func lighten(quality: int) -> void:
 	q = quality
-	day.lighten(q)
-	ground.lighten(q)
+	if city:
+		city.lighten(q)
+		city.open_side(true)
+	else:
+		day.lighten(q)
+		ground.lighten(q)
 	if q < 2:
 		_attr.dof_blur_far_enabled = false
 
@@ -126,35 +136,44 @@ func build(tell: Callable) -> void:
 	var tex: Array = await Kit.bake(views)
 	sheets = tex.slice(0, 5)
 	tell.call(0.2)
-	day = Daylight.new(o.tod, o.weather, q, int(o.stadium.seed) % 17 * 0.137)
-	arena = Arena.new()
-	var plan: int = Jobs.one(func() -> void: arena.plan(o.stadium, day, q))
+	var plan: int = -1
+	if city:
+		day = city.day
+	else:
+		day = Daylight.new(o.tod, o.weather, q, int(o.stadium.seed) % 17 * 0.137)
+		arena = Arena.new()
+		plan = Jobs.one(func() -> void: arena.plan(o.stadium, day, q))
 	# people are put together on all processor cores
 	for t in ["c_suit", "c_jacket", "c_shoes"]:
 		lib.cloth_tex(t)
-	var n: int = m.ps.size() + EXTRA
+	var extra: int = 0 if city else EXTRA
+	var n: int = m.ps.size() + extra
 	hum.resize(n)
 	var r := JSRng.new(int(o.stadium.seed) * 31 + 5)
 	var jobs: Array = []
 	for i in m.ps.size():
 		jobs.append(_job(m.ps[i], tex[5 + i]))
-	for e in EXTRA:
+	for e in extra:
 		var coach: bool = e > 2
 		var look: Dictionary = { "seed": int(o.stadium.seed) * 91 + e * 17, "height": 1.78 + r.next() * 0.08, "skin": r.next() * 0.35 + (0.45 if r.chance(0.25) else 0.0), "hair": r.pick(["short", "side", "buzz", "bald"]), "hairColor": r.pick(["grey", "black", "brown"]) if coach else r.pick(["black", "brown", "darkbrown"]), "beard": r.int_(3), "heavy": 0.5 if coach else 0.0 }
 		var fit: String = ("c_jacket" if o.weather == "snow" or e == 4 else "c_suit") if coach else "kit"
 		jobs.append([look, { "outfit": fit, "map": lib.tex[fit] if coach else sheets[4], "boots": "111111" }])
 	await Jobs.each(func(i: int) -> void: hum[i] = Human.prepare(lib, jobs[i][0], jobs[i][1]), n, func(k: float) -> void: tell.call(0.2 + 0.35 * k))
-	await Jobs.done(plan)
-	tell.call(0.6)
-	day.lift(arena.roof_h)
-	add_child(day)
-	var atlas: Texture2D = await Fans.atlas(self, lib, sheets[0], sheets[1], o.weather == "snow")
-	tell.call(0.85)
-	add_child(arena)
-	await arena.build(atlas)
-	var P: Dictionary = m.cfg.pitch
-	ground = Ground.new(P, day, q, 2 if int(o.stadium.seed) % 7 == 0 else 1, Color(c0))
-	add_child(ground)
+	if city:
+		goals = city.goals
+	else:
+		await Jobs.done(plan)
+		tell.call(0.6)
+		day.lift(arena.roof_h)
+		add_child(day)
+		var atlas: Texture2D = await Fans.atlas(self, lib, sheets[0], sheets[1], o.weather == "snow")
+		tell.call(0.85)
+		add_child(arena)
+		await arena.build(atlas)
+		var P: Dictionary = m.cfg.pitch
+		ground = Ground.new(P, day, q, 2 if int(o.stadium.seed) % 7 == 0 else 1, Color(c0))
+		add_child(ground)
+		goals = ground.goals
 	ball = BallView.new(3 if day.snow > 0.0 else int(o.stadium.seed) % 3)
 	add_child(ball)
 	for i in n:
@@ -164,7 +183,7 @@ func build(tell: Callable) -> void:
 	for p in m.ps:
 		ids.append(int(p.def.id))
 	var s: float = m.W2
-	for e in EXTRA:
+	for e in extra:
 		var x := Extra.new()
 		x.x = [6.0, 20.0, -20.0, -10.0, 10.0][e]
 		x.z = [8.0, s + 0.8, -s - 0.8, s + 2.6, s + 2.6][e]
@@ -191,7 +210,10 @@ func _job(p: SimP, prt: Texture2D) -> Array:
 	var id: String = str(int(d.id))
 	var cold: bool = o.weather == "snow"
 	var long: bool = p.gk or (JS.hash_("l" + id) % 3 > 0 if cold else JS.hash_("l" + id) % 9 == 0)
-	return [Human.look_of(d), { "outfit": "keeper" if p.gk else "kit", "map": sheets[2 + p.team if p.gk else p.team], "print": prt, "boots": Kit.BOOTS[JS.hash_("b" + id) % Kit.BOOTS.size()], "band": Kit.band(k) if p.slot == _captain(p.team) else null, "sleeve": Color(k.c1) if long else null }]
+	var look: Dictionary = Human.look_of(d)
+	if o.get("looks") and o.looks.has(int(d.id)): # somebody from the world tour
+		look.merge(o.looks[int(d.id)], true)
+	return [look, { "outfit": "keeper" if p.gk else "kit", "map": sheets[2 + p.team if p.gk else p.team], "print": prt, "boots": o.boots[int(d.id)] if o.get("boots") and o.boots.has(int(d.id)) else Kit.BOOTS[JS.hash_("b" + id) % Kit.BOOTS.size()], "band": Kit.band(k) if p.slot == _captain(p.team) and not city else null, "sleeve": Color(k.c1) if long else null }]
 
 func _captain(team: int) -> int:
 	var b: int = 0
@@ -255,7 +277,7 @@ func capture() -> void:
 	for i in m.ps.size():
 		drv[i].capture(m.ps[i], m, thr)
 	_officials(1.0 / 60.0)
-	for i in EXTRA:
+	for i in _ex.size():
 		drv[m.ps.size() + i].capture_extra(_ex[i])
 	var b: SimBall = m.ball
 	_ba = _bb
@@ -291,7 +313,7 @@ func _go(e: Extra, x: float, z: float, vmax: float, face: float, dt: float) -> v
 
 func _officials(dt: float) -> void:
 	var b: SimBall = m.ball
-	for i in EXTRA:
+	for i in _ex.size():
 		var e: Extra = _ex[i]
 		var face: float = atan2(b.px - e.x, b.pz - e.z)
 		if i == 0:
@@ -340,6 +362,8 @@ func _referee(e: Extra, b: SimBall, face: float, dt: float) -> void:
 
 ## gestures from the officials (0-2) and the benches (3, 4)
 func gesture(who: int, clip: String, dur: float, upper: bool = true, to: SimP = null) -> void:
+	if who >= _ex.size():
+		return
 	var e: Extra = _ex[who]
 	e.gest = clip
 	e.t = 0.0
@@ -376,7 +400,10 @@ func _pose(k: float, dt: float) -> void:
 			hand = h.transform * c
 	ball.position = Vector3(hand.x, maxf(0.11, hand.y), hand.z) if hand.y > 0.0 else b
 	_focus = ball.position
-	for x in ground.goals:
+	if city:
+		city.update(dt, _focus, b, Vector3(_bb[3], _bb[4], _bb[5]))
+		return
+	for x in goals:
 		x.update(dt, b, Vector3(_bb[3], _bb[4], _bb[5]))
 
 ## alpha: how far between the last two simulation steps we are
@@ -412,6 +439,13 @@ func render(alpha: float, dt: float) -> void:
 	_camera(dt)
 	_lens()
 	_overlays()
+	if city:
+		if folk:
+			if m.phase == "goal" and _cheer != m.score[0] + m.score[1]:
+				folk.cheer()
+			_cheer = m.score[0] + m.score[1]
+			folk.update(dt, Vector3(0, 1.0, 0), PI, cam.position)
+		return
 	ground.follow(cam)
 	var att: int = 0
 	if m.owner:
@@ -540,10 +574,10 @@ func _camera(dt: float) -> void:
 			_snap = true
 		if first:
 			var a: float = lerpf(0.6, 1.9, t / 0.55)
-			_view(Vector3(cos(a) * L2, lerpf(30.0, 16.0, t), sin(a) * W2 * 1.25), Vector3.ZERO, 48.0, 30.0, 30.0, dt, PI)
+			_view(Vector3(cos(a) * L2, lerpf(9.0, 5.0, t) if city else lerpf(30.0, 16.0, t), sin(a) * W2 * 1.25), Vector3.ZERO, 48.0, 30.0, 30.0, dt, PI)
 		else:
-			var x: float = lerpf(-14.0, 10.0, (t - 0.55) / 0.45)
-			_view(Vector3(x, 1.7, 13.0), Vector3(x * 0.4, 1.5, -4.0), 40.0, 30.0, 30.0, dt, PI)
+			var x: float = lerpf(-14.0, 10.0, (t - 0.55) / 0.45) * k
+			_view(Vector3(x, 1.7, 13.0 * k), Vector3(x * 0.4, 1.5, -4.0), 40.0, 30.0, 30.0, dt, PI)
 		return
 	if rep:
 		var g: float = rep.goal_x
@@ -578,7 +612,7 @@ func _camera(dt: float) -> void:
 		_view(Vector3(g.x + sin(h) * D, 1.55, g.z + cos(h) * D), Vector3(g.x, 1.2, g.z), 32.0 * sqrt(wide), 2.6, 14.0, dt, PI)
 		_blur(g + Vector3.UP, 3.0)
 		return
-	if H >= 0 and rs and not rs.kicked and rs.team == H and rs.taker == m.ctrl and (rs.type == "penalty" or rs.type == "corner" or (rs.type == "freekick" and rs.get("direct"))):
+	if H >= 0 and rs and not rs.kicked and rs.team == H and rs.taker == m.ctrl and (rs.type == "penalty" or rs.type == "corner" or (rs.type == "freekick" and (rs.get("direct") or m.cfg.get("lockId") != null))):
 		var cr: bool = rs.type == "corner"
 		var hd: float = m.dir[H]
 		var D: float = 9.0 if cr else (7.5 if rs.type == "penalty" else 6.2)
@@ -609,8 +643,8 @@ func _camera(dt: float) -> void:
 	var lead: float = clampf(m.ball.vx * 0.45, -7.0, 7.0) if m.phase == "play" else 0.0
 	var X: float = clampf(f.x + lead + (m.dir[m.owner.team] * 2.5 if m.owner else 0.0), -L2 + 13.0 * k, L2 - 13.0 * k)
 	var tz: float = clampf(f.z * 0.62, -W2 * 0.6, W2 * 0.5) + 1.0
-	var pos := Vector3(X * 0.94, arena.cam_h * (1.45 if mode == "high" else 1.0), W2 + arena.cam_d)
-	var fov: float = rad_to_deg(atan(12.0 / Vector2(pos.z - tz, pos.y).length()) * 2.0) * (wide * 0.92 if wide > 1.0 else 1.0)
+	var pos := Vector3(X * 0.9, (15.0 * k + 3.0) * (1.45 if mode == "high" else 1.0), W2 + 14.0 * (k + 0.3)) if city else Vector3(X * 0.94, arena.cam_h * (1.45 if mode == "high" else 1.0), W2 + arena.cam_d)
+	var fov: float = rad_to_deg(atan((13.2 * k + 1.2 if city else 12.0) / Vector2(pos.z - tz, pos.y).length()) * 2.0) * (wide * 0.92 if wide > 1.0 else 1.0)
 	fov *= 1.0 + 0.1 * smoothstep(12.0, 30.0, Vector2(m.ball.vx, m.ball.vz).length())
 	_view(pos, Vector3(X, 0, tz), fov, 2.9, 3.6, dt, PI)
 
@@ -638,5 +672,8 @@ func _view(p: Vector3, t: Vector3, fov: float, sm: float, st: float, dt: float, 
 	cam.look_at_from_position(_cp + Vector3(sin(w) * s, sin(w * 1.3) * s, 0), _ct)
 	cam.fov = clampf(_cf, 5.0, 120.0)
 	cam.near = clampf(_cp.distance_to(_ct) * 0.02, 0.1, 1.0)
-	arena.room(27.0 if _cp.y > 9.0 and intro <= 0.0 else 3.0)
+	if city:
+		city.open_side(true, cam.position.z > city.cfg.W / 2.0 + 1.5 and cam.basis.z.z > 0.3)
+	if arena:
+		arena.room(27.0 if _cp.y > 9.0 and intro <= 0.0 else 3.0)
 	yaw = yaw_

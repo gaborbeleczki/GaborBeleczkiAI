@@ -13,6 +13,9 @@ var _clap_n: int = 0
 var _t: float = 0.0
 var _r := RandomNumberGenerator.new()
 var _noise := PackedFloat32Array()
+var _air: AudioStreamPlayer
+var _air_t: float = 4.0
+var _air_kind: String = ""
 
 ## may run in a thread: fills all samples
 func make() -> Dictionary:
@@ -39,6 +42,16 @@ func make() -> Dictionary:
 	s.whistle_long = _whistle(0.95)
 	s.whistle_end = _whistle(0.26, 3, 0.95)
 	s.ooh = _ooh()
+	s.wall = _mix(0.16, [_tone(95, 55, 0.5, 0.13), _burst(300, 0.8, 0.35, 0.08)])
+	s.glass = _mix(0.9, [_burst(5200, 0.7, 0.5, 0.35), _tone(3100, 3060, 0.12, 0.4), _shift(_tone(4300, 4260, 0.1, 0.35), 0.07), _shift(_tone(2600, 2570, 0.1, 0.45), 0.13), _shift(_burst(6400, 0.9, 0.3, 0.4), 0.1)])
+	s.good = _tune([[523, 0.0], [659, 0.09], [784, 0.18], [1046, 0.27]], 0.42, 0.2)
+	s.bad = _mix(0.6, [_tone(240, 150, 0.24, 0.3), _shift(_tone(180, 110, 0.24, 0.35), 0.18)])
+	s.pick = _mix(0.24, [_tone(780, 1240, 0.16, 0.1), _shift(_tone(1240, 1660, 0.14, 0.14), 0.07)])
+	s.coin = _tune([[1320, 0.0], [1760, 0.07]], 0.3, 0.13)
+	s.tram = _mix(1.3, [_tone(1180, 1174, 0.16, 0.6), _tone(2950, 2930, 0.07, 0.4), _shift(_tone(1180, 1174, 0.14, 0.7), 0.28), _shift(_tone(2950, 2930, 0.06, 0.4), 0.28)])
+	s.bird = _mix(0.7, [_tone(3400, 4300, 0.07, 0.09), _shift(_tone(4200, 3500, 0.07, 0.1), 0.14), _shift(_tone(3500, 4400, 0.07, 0.09), 0.3), _shift(_tone(4300, 3700, 0.05, 0.12), 0.44)])
+	s.air_city = _bed(170, 0.4)
+	s.air_sea = _bed(900, 0.35)
 	s.crowd0 = _bed(330, 0.5)
 	s.crowd1 = _bed(760, 0.7)
 	s.crowd2 = _bed(1500, 0.6)
@@ -50,7 +63,10 @@ func use(s: Dictionary) -> void:
 		a.stream = s[k]
 		a.max_polyphony = 5
 		add_child(a)
-		if k.begins_with("crowd"):
+		if k.begins_with("air_"):
+			a.volume_db = -80.0
+			_play[k] = a
+		elif k.begins_with("crowd"):
 			a.volume_db = -80.0
 			_crowd.append(a)
 		else:
@@ -88,6 +104,22 @@ static func _tone(f0: float, f1: float, g: float, dur: float) -> PackedFloat32Ar
 		ph += TAU * f0 * pow(f1 / f0, k) / SR
 		o[i] = sin(ph) * g * pow(0.001, k)
 	return o
+
+static func _shift(p: PackedFloat32Array, sec: float) -> PackedFloat32Array:
+	var o := PackedFloat32Array()
+	o.resize(int(sec * SR))
+	o.append_array(p)
+	return o
+
+## soft notes one after the other: [pitch, start]
+static func _tune(notes: Array, dur: float, g: float) -> AudioStreamWAV:
+	var parts: Array = []
+	for n in notes:
+		var p: PackedFloat32Array = _tone(n[0], n[0], g, dur)
+		for i in p.size():
+			p[i] += asin(clampf(p[i] / g, -1.0, 1.0)) * g * 0.12
+		parts.append(_shift(p, n[1]))
+	return _mix(notes[-1][1] + dur, parts)
 
 ## band-pass filtered noise
 func _band(f: float, q_: float, n: int, from: int = 0) -> PackedFloat32Array:
@@ -177,10 +209,33 @@ func kick(v: float) -> void:
 	hit("kick", k, 0.85 + 0.3 * k)
 
 func crowd_on(size: float) -> void:
-	_lvl = clampf(0.25 + log(maxf(100.0, size)) / log(10.0) * 0.15, 0.3, 1.0)
+	_lvl = clampf(0.25 + log(maxf(100.0, size)) / log(10.0) * 0.15, 0.3, 1.0) if size > 50.0 else 0.2 # a few people at the fence
 	_swell = 0.0
 	for a in _crowd:
 		a.play(_r.randf() * 2.0)
+
+## the town around the player: traffic or the sea, now and then a bird or a tram bell
+func air_on(kind: String) -> void:
+	air_off()
+	_air_kind = kind
+	_air = _play.get("air_" + kind, _play.get("air_city"))
+	_air.play(_r.randf() * 2.0)
+
+func air_off() -> void:
+	if _air:
+		_air.stop()
+	_air = null
+
+func air(dt: float) -> void:
+	if _air == null:
+		return
+	_t += dt
+	var sea: bool = _air_kind == "sea"
+	_air.volume_db = linear_to_db(0.10 + 0.07 * sin(_t * 0.55) * sin(_t * 0.17 + 1.0) if sea else 0.22 + 0.05 * sin(_t * 0.31))
+	_air_t -= dt
+	if _air_t < 0.0:
+		_air_t = 6.0 + _r.randf() * 12.0
+		hit("tram" if not sea and _r.randf() < 0.35 else "bird", 0.10 + _r.randf() * 0.14, _r.randf_range(0.9, 1.15))
 
 func crowd_off() -> void:
 	_lvl = 0.0

@@ -7,6 +7,7 @@ var cfg: Settings
 var snd := Sound.new()
 var menu: Menu
 var play: Play
+var tour: WorldTour
 var robot: Robot
 var _speed: Label
 var _ui := CanvasLayer.new()
@@ -41,15 +42,24 @@ func _exit_tree() -> void:
 	Jobs.finish()
 
 func _tell(k: float) -> void:
-	_bar.size.x = 760.0 * k
+	if _load:
+		_bar.size.x = 760.0 * k
 
+## o: a match, { city = id }, or nothing for the plain title
 func _loading(o) -> void:
+	if _load:
+		_load.queue_free()
 	_load = ColorRect.new()
 	_load.color = Color("14181b")
 	_load.theme = Ui.theme()
 	_load.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var kids: Array = []
-	if o:
+	if o and o.has("city") and o.city is String:
+		var c: Dictionary = City.info(o.city)
+		kids.append(Ui.label(City.ls(c.country), 30, "archivo-500", Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+		kids.append(Ui.label(City.ls(c.name), 150, "saira-800", Ui.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		kids.append(Ui.label(City.ls(c.intro), 30, "archivo-500", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
+	elif o:
 		var side := func(i: int) -> Control: return Ui.wide(Ui.col([Ui.Crest.new(o.clubs[i], 170), Ui.label(o.cfg.teams[i].name, 48, "saira-800", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)], 14), 420)
 		kids.append(Ui.row([side.call(0), Ui.label("–", 90, "saira-800", Ui.GOLD), side.call(1)], 30, BoxContainer.ALIGNMENT_CENTER))
 		kids.append(Ui.label("%s · %s" % [o.stadium.name, Txt.t(o.tod) + ", " + Txt.t(o.weather).to_lower()], 26, "archivo-500", Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER))
@@ -66,7 +76,7 @@ func _loading(o) -> void:
 	kids.append(rail)
 	if cfg.warm != Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version"):
 		kids.append(Ui.label(Txt.L("Első indítás: a játék a gépedhez készíti elő a grafikát.\nEz egyszer eltarthat egy percig, utána gyors.", "First start: the game is preparing the graphics for your computer.\nThis can take a minute, but only once."), 25, "archivo-700", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
-	kids.append(Ui.label(Txt.tip() if o else Txt.t("loading"), 25, "archivo-500", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
+	kids.append(Ui.label(Txt.tip() if o and o.has("cfg") else Txt.t("loading"), 25, "archivo-500", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
 	var c := CenterContainer.new()
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	c.add_child(Ui.col(kids, 34))
@@ -81,9 +91,41 @@ func _loaded() -> void:
 		tw.tween_property(l, "modulate:a", 0.0, 0.4)
 		tw.tween_callback(l.queue_free)
 
+## the world tour asks for the loading screen itself: a dictionary shows it, a number moves the bar, null hides it
+func _screen(x) -> void:
+	if x is Dictionary:
+		_loading(x)
+	elif x == null:
+		_loaded()
+		if tour and (tour.roam or tour.play):
+			_warm()
+	else:
+		_tell(x)
+
+func _world() -> void:
+	_loading({ "city": Hero.load_().get("city", "bud") })
+	if menu:
+		menu.queue_free()
+		menu = null
+	await get_tree().process_frame
+	tour = WorldTour.new(lib, db, snd, cfg)
+	tour.screen = _screen
+	tour.quiet = robot != null
+	tour.back.connect(func() -> void:
+		tour.queue_free()
+		tour = null
+		_menu())
+	add_child(tour)
+	tour.start()
+
+func _warm() -> void:
+	cfg.warm = Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version")
+	cfg.save()
+
 func _menu() -> void:
 	menu = Menu.new(db, lib, cfg, snd)
 	menu.start.connect(_match)
+	menu.tour.connect(_world)
 	add_child(menu)
 	_loaded()
 
@@ -96,6 +138,7 @@ func _match(o: Dictionary) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	play = Play.new(lib, snd, o, cfg)
+	play.quiet = robot != null
 	play.done.connect(func(r: Dictionary) -> void:
 		var old: Play = play
 		play = null
@@ -109,8 +152,7 @@ func _match(o: Dictionary) -> void:
 			_menu())
 	add_child(play)
 	await play.start(_tell)
-	cfg.warm = Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version")
-	cfg.save()
+	_warm()
 	_loaded()
 
 func _process(_dt: float) -> void:

@@ -2,6 +2,7 @@
 class_name Play
 extends Node3D
 
+var quiet: bool = false ## played by the automatic tester
 signal done(result: Dictionary)
 
 var m: SimMatch
@@ -43,10 +44,11 @@ func _init(lib_: HumanLib, snd_: Sound, o_: Dictionary, s: Settings) -> void:
 func start(tell: Callable) -> void:
 	add_child(v)
 	await v.build(tell)
+	v.cam.make_current()
 	_ui = CanvasLayer.new()
 	add_child(_ui)
 	hud = Hud.new(m, v, o.clubs)
-	hud.radar_on = o.radar
+	hud.radar_on = o.radar and not v.city
 	hud.live = m.cfg.human >= 0
 	hud.hints = set_.hints and m.cfg.human >= 0
 	hud.ctl = ctl
@@ -59,9 +61,22 @@ func start(tell: Callable) -> void:
 		hud.replay(false)
 		if _goal:
 			_goal.stage = 9)
+	if v.city: # no ceremony in the street
+		v.intro_len = 2.6
+		m.stopT = 0.0
+		for i in 120: # everybody to their places
+			m.step()
+			if m.phase == "restart":
+				break
+		m.events = []
+		if m.cfg.get("pensOnly") and m.cfg.human >= 0:
+			v.mode = "pro"
+		v.capture()
+		v.capture()
+	else:
+		_lineups()
 	v.intro = v.intro_len
 	v.cut()
-	_lineups()
 	tuner.probe()
 	snd.crowd_on(o.stadium.capacity * o.stadium.fill)
 	_ready_ = true
@@ -103,7 +118,8 @@ func tick(dt: float) -> void:
 			v.intro = 0.0
 		if v.intro <= 0.0:
 			_intro = false
-			_card.queue_free()
+			if _card:
+				_card.queue_free()
 			v.cut()
 			snd.hit("whistle")
 			_say(Txt.say("kickoff", { "t": m.cfg.teams[0].name, "u": m.cfg.teams[1].name }), 2)
@@ -229,10 +245,11 @@ func _events() -> void:
 				ctl.rumble(0.9, 0.5)
 				v.bump(1.0)
 				_goal = { "t": 0.0, "p": p, "own": true if e.get("own") else false, "stage": 0 }
-				v.arena.set_led([Txt.t("goal") + "!", T[e.team].name, Txt.t("goal") + "!", p.def.short if p else "", Txt.t("goal") + "!", "%d–%d" % [m.score[0], m.score[1]]])
-				get_tree().create_timer(9.0).timeout.connect(func() -> void:
-					if is_instance_valid(v):
-						v.arena.set_led(Arena.ADS.slice(0, 9)))
+				if v.arena:
+					v.arena.set_led([Txt.t("goal") + "!", T[e.team].name, Txt.t("goal") + "!", p.def.short if p else "", Txt.t("goal") + "!", "%d–%d" % [m.score[0], m.score[1]]])
+					get_tree().create_timer(9.0).timeout.connect(func() -> void:
+						if is_instance_valid(v):
+							v.arena.set_led(Arena.ADS.slice(0, 9)))
 				hud.goal(e.team, "%d  %s" % [int(p.def.num), p.def.short] if p else "", "%d′ %s· %s %d–%d %s" % [int(e.min), "· " + Txt.t("own_goal") + " " if e.get("own") else "", T[0].code, m.score[0], m.score[1], T[1].code])
 				v.gesture(3 if e.team == 0 else 4, "armsup", 3.0)
 			"shot":
@@ -254,7 +271,7 @@ func _events() -> void:
 				snd.ooh()
 				ctl.rumble(0.7, 0.2)
 				v.bump(0.5)
-				for g in v.ground.goals:
+				for g in v.goals:
 					if signf(g.s) == signf(e.get("x", 1.0)):
 						g.rattle(x if x >= 0.0 else 10.0)
 			"save":
@@ -268,7 +285,9 @@ func _events() -> void:
 				hud.toast(Txt.t(e.t), "%d %s · %s" % [int(p.def.num), p.def.short, T[e.team].code], Ui.GOLD if e.t == "yellow" else Color("ff6a4d"), 3.4)
 				v.gesture(0, "card", 1.7, false, p)
 				v.close_up(p.i, 1.5)
-			"corner": hud.toast(Txt.t("corner"), T[e.team].code)
+			"corner":
+				if not v.city:
+					hud.toast(Txt.t("corner"), T[e.team].code)
 			"offside":
 				hud.toast(Txt.t("offside"), T[1 - e.team].code + (" · " + p.def.short if p else ""))
 				v.gesture(1 if e.team == 0 else 2, "wave", 1.6)
@@ -325,6 +344,8 @@ func _stats() -> Control:
 	add.call("s_acc", 100.0 * s[0].passOk / maxf(1.0, s[0]["pass"]), 100.0 * s[1].passOk / maxf(1.0, s[1]["pass"]), "%")
 	for k in [["s_tack", "tackles"], ["s_corn", "corners"], ["s_foul", "fouls"], ["s_off", "offs"], ["s_save", "saves"]]:
 		add.call(k[0], s[0][k[1]], s[1][k[1]])
+	if v.city: # only what happened
+		R = R.filter(func(r: Array) -> bool: return r[1] > 0.0 or r[2] > 0.0)
 	return Ui.Versus.new(R, Ui.bars(v.kits))
 
 func _head(sub: String) -> Control:
@@ -334,8 +355,10 @@ func _head(sub: String) -> Control:
 			if g.team == i:
 				l.append(Ui.label("%s %d′%s" % [g.p.def.short, int(g.min), " (" + Txt.t("own_goal") + ")" if g.own else (" (" + Txt.t("pen_s") + ")" if g.pen else "")], 21, "archivo-500", Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER))
 		return Ui.wide(Ui.col(l, 4), 300)
-	var mid: Array = [Ui.label(sub, 24, "archivo-700", Ui.GOLD, HORIZONTAL_ALIGNMENT_CENTER), Ui.label("%d–%d" % [m.score[0], m.score[1]], 96, "saira-800", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)]
-	if m.pens[0].size():
+	var only: bool = m.cfg.get("pensOnly", false)
+	var sc: Array = [m.pens[0].count(true), m.pens[1].count(true)] if only else m.score
+	var mid: Array = [Ui.label(Txt.t("pens") if only else sub, 24, "archivo-700", Ui.GOLD, HORIZONTAL_ALIGNMENT_CENTER), Ui.label("%d–%d" % [sc[0], sc[1]], 96, "saira-800", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER)]
+	if m.pens[0].size() and not only:
 		mid.append(Ui.label("%s: %d–%d" % [Txt.t("pens"), m.pens[0].count(true), m.pens[1].count(true)], 22, "archivo-500", Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	return Ui.row([side.call(0), Ui.col(mid, 0), side.call(1)], 20)
 
@@ -394,7 +417,7 @@ func _half_time() -> void:
 		m.stopT = 0.0
 		m.hold = false
 		v.cut(), true)
-	var tac: Button = Ui.button(Txt.t("tactics"), func() -> void: _tactics(_half_time)) if m.cfg.human >= 0 else null
+	var tac: Button = Ui.button(Txt.t("tactics"), func() -> void: _tactics(_half_time)) if m.cfg.human >= 0 and not o.get("tour") else null
 	_panel([_head(Txt.t("ht") if m.half == 1 else Txt.t("et")), _stats(), _foot([tac, go])], go)
 
 func _full_time() -> void:
@@ -406,8 +429,11 @@ func _full_time() -> void:
 	tabs.changed.connect(func(i: int) -> void:
 		Ui.clear(body)
 		body.add_child(_ratings() if i else _stats()))
-	var again: Button = Ui.button(Txt.L("Visszavágó", "Rematch"), func() -> void: _finish({ "again": true }))
+	var again: Button = Ui.button(Txt.L("Visszavágó", "Rematch"), func() -> void: _finish({ "again": true })) if not o.get("tour") else null
 	var go: Button = Ui.button(Txt.t("next"), func() -> void: _finish(r), true)
+	if m.cfg.get("pensOnly"):
+		_panel([_head(""), _foot([go])], go)
+		return
 	_panel([_head(Txt.t("ft")), Ui.label("%s: %s (%s)" % [Txt.t("motm"), r.motm.short, Txt.dec(r.motm.mark)], 25, "archivo-700", Ui.GOLD, HORIZONTAL_ALIGNMENT_CENTER), tabs, body, _foot([again, go])], go)
 
 func pause() -> void:
@@ -416,7 +442,7 @@ func pause() -> void:
 	snd.hit("click")
 	var go: Button = Ui.button(Txt.t("resume"), _unpanel, true)
 	var side: Array = [go]
-	if m.cfg.human >= 0:
+	if m.cfg.human >= 0 and not o.get("tour"):
 		side.append(Ui.button(Txt.t("tactics"), func() -> void: _tactics(func() -> void:
 			paused = false
 			pause())))
@@ -439,10 +465,10 @@ func pause() -> void:
 	side.append(Ui.button(Txt.t("quit"), func() -> void: _finish({})))
 	_panel([Ui.label(Txt.t("paused"), 44, "saira-800"), Ui.row([Ui.wide(Ui.col(side, 14), 380), _stats()], 48)], go)
 
-static func help() -> Control:
-	var l: Array = [Ui.row([Ui.wide(Ui.gap(1), 460), Ui.wide(Ui.label(Txt.L("Billentyűzet", "Keyboard"), 21, "archivo-500", Ui.DIM), 280), Ui.wide(Ui.label("Gamepad", 21, "archivo-500", Ui.DIM), 90)], 12)]
-	for h in Controls.HELP:
-		l.append(Ui.row([Ui.wide(Ui.label(Txt.t(h[0]), 24), 460), Ui.wide(Ui.label(h[1], 24, "archivo-700", Ui.GOLD), 280), Ui.wide(Ui.label(h[2], 24, "archivo-700", Ui.GOLD), 90)], 12))
+static func help(more: Array = [], w: Array = [460, 280, 90]) -> Control:
+	var l: Array = [Ui.row([Ui.wide(Ui.gap(1), w[0]), Ui.wide(Ui.label(Txt.L("Billentyűzet", "Keyboard"), 21, "archivo-500", Ui.DIM), w[1]), Ui.wide(Ui.label("Gamepad", 21, "archivo-500", Ui.DIM), w[2])], 12)]
+	for h in more + Controls.HELP.map(func(x: Array) -> Array: return [Txt.t(x[0]), x[1], x[2]]):
+		l.append(Ui.row([Ui.wide(Ui.label(h[0], 24), w[0]), Ui.wide(Ui.label(h[1], 24, "archivo-700", Ui.GOLD), w[1]), Ui.wide(Ui.label(h[2], 24, "archivo-700", Ui.GOLD), w[2])], 12))
 	return Ui.col(l, 7)
 
 func _tactics(back: Callable) -> void:
@@ -498,7 +524,7 @@ func _finish(r: Dictionary) -> void:
 
 ## nobody loses a goal because another window came to the front
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and m and m.cfg.human >= 0 and _ready_ and not get_parent().robot:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and m and m.cfg.human >= 0 and _ready_ and not quiet:
 		pause()
 
 func _unhandled_input(e: InputEvent) -> void:

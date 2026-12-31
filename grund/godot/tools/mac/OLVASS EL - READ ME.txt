@@ -26,8 +26,24 @@ Szünet, taktika   Esc               Start
 Minél tovább tartod nyomva a passzt vagy a lövést, annál erősebb.
 Cmd+F: teljes képernyő ki/be.   fn+F3: sebesség kijelzése.
 
+VILÁGJÁRÁS
+
+A főmenüben a Kezdés mellett indul. Megalkotod a játékosodat, egy budapesti
+grundon kezdesz, és nyolc városban csavarogsz labdával a lábadon.
+
+Akinél sárga felkiáltójel van, annak feladata van a számodra.
+Beszéd, tovább    E vagy Enter      A
+Labda vissza      Q                 LB
+Körülnézés        egér              jobb kar
+Játékos, bolt, klub, album, utazás  Esc / Start
+
+A feladatokért pénz, hírnév és tapasztalat jár. Ebből lesz jobb játékos,
+új cipő, repülőjegy, aztán profi szerződés és válogatottság.
+A játék magától ment. A mentést kóddal át is viheted
+(Beállítások > Mentés átvitele), a böngészős játékból is.
+
 A grafikát a játék magától a géphez igazítja. Kézzel: Beállítások > Grafika.
-A nyelv a főmenüben váltható. A beállítások helye:
+A nyelv a főmenüben váltható. A beállítások és a mentés helye:
 ~/Library/Application Support/GRUND
 
 
@@ -56,9 +72,25 @@ Pause, tactics    Esc               Start
 Hold pass or shoot longer for more power.
 Cmd+F: full screen on/off.   fn+F3: show the speed.
 
+WORLD TOUR
+
+It starts from the main menu, next to Start. Create your footballer, begin on
+a vacant lot in Budapest and roam eight cities with a ball at your feet.
+
+A yellow exclamation mark means somebody has a job for you.
+Talk, next        E or Enter        A
+Ball back         Q                 LB
+Look around       mouse             right stick
+Player, shop, club, album, travel   Esc / Start
+
+Quests bring money, fame and experience. They pay for better skills, new boots
+and plane tickets, then come a professional contract and the national team.
+The game saves by itself. A code moves your progress to another computer
+(Settings > Move your save), also from the browser game.
+
 The game adjusts the graphics to your computer by itself. By hand:
 Settings > Graphics. The language button is in the main menu.
-Settings are kept in
+Settings and progress are kept in
 ~/Library/Application Support/GRUND
 
 

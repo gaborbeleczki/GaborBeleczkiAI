@@ -10,6 +10,7 @@ uniform bool has_print = false;
 uniform bool civil = false;
 uniform vec3 top = vec3(1.0);
 uniform float split = 9.0;
+uniform float leg = 1.0; // brightness of the trousers
 uniform float rough = 0.78;
 uniform vec3 boot = vec3(0.9);
 uniform vec3 boot2 = vec3(0.01);
@@ -46,7 +47,7 @@ void fragment() {
 	float tag = UV2.x;
 	vec2 au = UV * 1024.0, dx = dFdx(UV), dy = dFdy(UV);
 	if (civil) {
-		col *= (1.0 - UV.y > 0.58 || UV.x > split) ? top : vec3(1.0);
+		col *= (1.0 - UV.y > 0.58 || UV.x > split) ? top : vec3(leg);
 	} else if (tag > 2.5 && tag < 3.5) {
 		vec3 k = col;
 		col = boot * k.r + boot2 * k.g * (1.0 - k.r) + vec3(0.02) * k.b;

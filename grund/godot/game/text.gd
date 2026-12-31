@@ -70,6 +70,7 @@ static func comment(e: Dictionary, m: SimMatch) -> Array:
 		"save": return [] if n != null and n == 99 else [say("save", v), 2]
 		"miss": return [say("near", v), 2] if n != null and n < 1.4 else [say("wide", v), 1]
 		"post", "yellow": return [say(e.t, v), 2]
+		"full" when m.cfg.get("pensOnly"): return []
 		"red", "penalty", "full", "extra", "shootout": return [say(e.t, v), 3]
 		"block", "offside", "corner": return [say(e.t, v), 1]
 		"half": return [say("half", v), 2]

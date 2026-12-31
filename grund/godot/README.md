@@ -1,6 +1,6 @@
 # GRUND in Godot
 
-A native version of the 11 v 11 match, with 144 clubs, 36 national teams and the ratings of the 2025/26 season.
+A native version of the 11 v 11 match and the world tour, with 144 clubs, 36 national teams and the ratings of the 2025/26 season.
 
 **Magyarul lentebb.**
 
@@ -30,12 +30,15 @@ F11 switches full screen (Cmd+F on a Mac), F3 shows the speed. The buttons that 
 | Close control | U / Ctrl | LT |
 | Switch player | Q | LB |
 | Pause, tactics, substitutions | Esc | Start |
+| World tour: talk | E / Enter | A |
+| World tour: look around | mouse | right stick |
+| World tour: ball back | Q | LB |
 
 Graphics are automatic: the game makes the picture lighter when the computer cannot keep up, and richer for the next match when there is room.
 
 ## Test runs
 
-`GRUND.exe -- test` (on a Mac `GRUND.app/Contents/MacOS/GRUND -- test`) plays four different matches by itself with real key presses, takes pictures and writes speed, graphics card and results to `%APPDATA%\GRUND\test\report.json` (Mac: `~/Library/Application Support/GRUND/test`). Afterwards your own settings come back. `only=2`, `sec=60` or any setting (`quality=3 auto=0`) can be added. `-- test bench` measures how long one picture takes with each kind of graphics.
+`GRUND.exe -- test` (on a Mac `GRUND.app/Contents/MacOS/GRUND -- test`) plays four different matches by itself with real key presses, takes pictures and writes speed, graphics card and results to `%APPDATA%\GRUND\test\report.json` (Mac: `~/Library/Application Support/GRUND/test`). Afterwards your own settings come back. `only=2`, `sec=60` or any setting (`quality=3 auto=0`) can be added. `-- test world` creates a footballer, then walks and plays a street match in all eight cities (`ids=bud,rio`, `sec=8`); it uses a save of its own. `-- test bench` measures how long one picture takes with each kind of graphics.
 
 ## What is different from the browser version
 
@@ -45,7 +48,11 @@ Graphics are automatic: the game makes the picture lighter when the computer can
 - Gamepads rumble on tackles, shots, the woodwork and goals.
 - Shadows, reflections, depth of field and the crowd are drawn by Godot's Forward+ renderer.
 
-The manager career and the world tour are only in the browser version for now.
+## World tour
+
+Eight cities to roam with a ball: Budapest, London, Barcelona, Naples, Marrakech, Rio de Janeiro, Buenos Aires and Tokyo. Quests, street matches, stickers with true stories, boots and shirts, a professional contract and a World Cup. Progress is saved in `tour.json` next to the settings; the save code is the same as in the browser version.
+
+The manager career is only in the browser version for now.
 
 ## Files
 
@@ -55,6 +62,7 @@ The manager career and the world tour are only in the browser version for now.
 | `human/` | Bodies, faces, hair and movement of the players |
 | `kit/` | Shirts, names and numbers |
 | `stadium/` | Pitch, stands, crowd, light, weather, goals |
+| `world/` | The world tour: cities, people, quests, globe. `world/data` is baked from the browser version with `tools/pack_world.mjs` |
 | `game/` | Menu, match, cameras, overlay, sound, controls, settings |
 | `data/` | Clubs, players and all texts (`node --experimental-strip-types godot/tools/bake_text.mjs`) |
 | `tests/` | Scripts that play and measure matches |
@@ -64,5 +72,7 @@ Sources and licences of the motion recordings, body model, fonts and statistics 
 ## Magyarul
 
 Godot nem kell hozzá, telepíteni sem kell semmit. Apple chipes Macen (macOS 14-től) csomagold ki a `GRUND-Mac.zip` fájlt, és kattints duplán a GRUND-ra. Windowson csomagold ki a `GRUND-Windows.zip` fájlt, és kattints duplán a `GRUND.exe`-re. A legelső indítás nagyjából egy perc, utána gyors.
+
+A világjárás a főmenüből indul: nyolc város, küldetések, utcai meccsek, matricák, profi szerződés és világbajnokság. A menedzserkarrier egyelőre csak a böngészős változatban van meg.
 
 A nyelv a főmenüben egy gombbal váltható. A grafikát a játék magától a géphez igazítja. F11: teljes képernyő, F3: sebesség.

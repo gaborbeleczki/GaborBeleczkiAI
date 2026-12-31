@@ -2,18 +2,22 @@
 class_name Controls
 extends RefCounted
 
-const KEYS: Dictionary = { KEY_J: "pass", KEY_SPACE: "pass", KEY_K: "shoot", KEY_L: "lob", KEY_I: "through", KEY_SHIFT: "sprint", KEY_Q: "sw", KEY_O: "skill", KEY_U: "close", KEY_P: "press", KEY_Z: "pass", KEY_X: "shoot", KEY_C: "lob", KEY_V: "through", KEY_CTRL: "close" }
+const KEYS: Dictionary = { KEY_J: "pass", KEY_SPACE: "pass", KEY_K: "shoot", KEY_L: "lob", KEY_I: "through", KEY_SHIFT: "sprint", KEY_Q: "sw", KEY_O: "skill", KEY_U: "close", KEY_P: "press", KEY_Z: "pass", KEY_X: "shoot", KEY_C: "lob", KEY_V: "through", KEY_CTRL: "close", KEY_E: "act", KEY_ENTER: "act", KEY_KP_ENTER: "act" }
 const PAD: Dictionary = { JOY_BUTTON_A: "pass", JOY_BUTTON_B: "shoot", JOY_BUTTON_X: "lob", JOY_BUTTON_Y: "through", JOY_BUTTON_LEFT_SHOULDER: "sw", JOY_BUTTON_RIGHT_SHOULDER: "skill", JOY_BUTTON_LEFT_STICK: "press" }
 
 var down: Dictionary = {}
 var prev: Dictionary = {}
 var ix: float = 0.0
 var iy: float = 0.0
+var lx: float = 0.0 ## right stick: looking around
+var ly: float = 0.0
 var pad: bool = false ## the gamepad was used last
 
 func poll() -> void:
 	prev = down
 	down = {}
+	lx = 0.0
+	ly = 0.0
 	var x: float = 0.0
 	var y: float = 0.0
 	for k in KEYS:
@@ -41,6 +45,16 @@ func poll() -> void:
 			if Input.is_joy_button_pressed(d, b):
 				down[PAD[b]] = true
 				pad = true
+				if b == JOY_BUTTON_A:
+					down["act"] = true
+		var rx: float = Input.get_joy_axis(d, JOY_AXIS_RIGHT_X)
+		var ry: float = Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y)
+		var rl: float = sqrt(rx * rx + ry * ry)
+		if rl > 0.2:
+			var s: float = minf(1.0, (rl - 0.2) / 0.75) / rl
+			lx = rx * s
+			ly = ry * s
+			pad = true
 		if Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT) > 0.35:
 			down["sprint"] = true
 			pad = true

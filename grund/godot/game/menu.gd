@@ -3,6 +3,7 @@ class_name Menu
 extends Node3D
 
 signal start(o: Dictionary)
+signal tour()
 
 const HALVES: Array = [2, 3, 4, 5, 8, 10]
 const TOD: Array = ["day", "golden", "dusk", "night"]
@@ -80,7 +81,7 @@ func _league(i: int) -> Array:
 	return db.nations if i == db.leagues.size() else db.clubs_of(db.leagues[i].id)
 
 func _name(c: Dictionary) -> String:
-	return c.hu if Txt.hu and c.has("hu") else c.name
+	return title(c)
 
 func _lists() -> Array:
 	return db.leagues.map(func(l) -> String: return l.name) + [Txt.t("nations")]
@@ -124,8 +125,16 @@ func _show() -> void:
 	var go: Button = Ui.button(Txt.t("start"), _start, true)
 	go.add_theme_font_size_override("font_size", 34)
 	go.custom_minimum_size = Vector2(420, 76)
-	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var low: Control = Ui.panel(Ui.col([row1, go], 22), 26, Color(Ui.PANEL, 0.9))
+	var far: Button = Ui.button(Txt.L("Világjárás", "World tour"), func() -> void:
+		if not _go:
+			_go = true
+			set_.save()
+			snd.hit("click")
+			tour.emit())
+	far.add_theme_font_size_override("font_size", 34)
+	far.custom_minimum_size = Vector2(420, 76)
+	far.name = "Tour"
+	var low: Control = Ui.panel(Ui.col([row1, Ui.row([far, go], 18, BoxContainer.ALIGNMENT_CENTER)], 22), 26, Color(Ui.PANEL, 0.9))
 	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	low.offset_left = 56
@@ -133,10 +142,7 @@ func _show() -> void:
 	low.offset_bottom = -40
 	_root.add_child(low)
 	# left and right change a setting, so down and up walk along the row
-	var chain: Array = row1.get_children() + [go]
-	for i in chain.size() - 1:
-		chain[i].focus_neighbor_bottom = chain[i].get_path_to(chain[i + 1])
-		chain[i + 1].focus_neighbor_top = chain[i + 1].get_path_to(chain[i])
+	chain(row1.get_children() + [go])
 	go.grab_focus.call_deferred()
 	_dirty = 0.01
 
@@ -281,13 +287,14 @@ func _freeze(n: Node) -> void:
 	for c in n.get_children():
 		_freeze(c)
 
-func _settings() -> void:
+## all settings as two columns; "after" is told about every change
+static func options(set_: Settings, snd: Sound, after: Callable, w: float = 420.0) -> Array:
 	var onoff: Array = [Txt.t("off"), Txt.t("on")]
 	var mk := func(k: String, items: Array, i: int, f: Callable) -> Ui.Pick:
-		var p := Ui.Pick.new(k, items, i, 420)
+		var p := Ui.Pick.new(k, items, i, w)
 		p.changed.connect(func(n: int) -> void:
 			f.call(n)
-			set_.apply(self)
+			after.call()
 			snd.hit("move"))
 		return p
 	var cams: Array = ["tele", "high", "end", "pro"]
@@ -316,12 +323,19 @@ func _settings() -> void:
 		mk.call(Txt.t("radar"), onoff, int(set_.radar), func(n: int) -> void: set_.radar = n == 1),
 		mk.call(Txt.L("Gombok a képernyőn", "Buttons on screen"), onoff, int(set_.hints), func(n: int) -> void: set_.hints = n == 1),
 		mk.call(Txt.t("commentary"), onoff, int(set_.text), func(n: int) -> void: set_.text = n == 1)], 14)
-	_sheet(Txt.t("settings"), Ui.row([a, b], 40))
+	return [a, b]
+
+func _settings() -> void:
+	var c: Array = options(set_, snd, func() -> void: set_.apply(self))
+	_sheet(Txt.t("settings"), Ui.row(c, 40))
 	# down and up walk through the left column, then the right one
-	var chain: Array = a.get_children() + b.get_children()
-	for i in chain.size() - 1:
-		chain[i].focus_neighbor_bottom = chain[i].get_path_to(chain[i + 1])
-		chain[i + 1].focus_neighbor_top = chain[i + 1].get_path_to(chain[i])
+	chain(c[0].get_children() + c[1].get_children())
+
+## down and up walk along the list
+static func chain(l: Array) -> void:
+	for i in l.size() - 1:
+		l[i].focus_neighbor_bottom = l[i].get_path_to(l[i + 1])
+		l[i + 1].focus_neighbor_top = l[i + 1].get_path_to(l[i])
 
 func _start() -> void:
 	if _go:
@@ -333,16 +347,22 @@ func _start() -> void:
 	snd.hit("click")
 	var A: Dictionary = _club(0)
 	var B: Dictionary = _club(1)
-	var w: String = WEATHER[set_.weather]
-	var cfg = SimSetup.baseCfg(SimSetup.teamOf(db, A), SimSetup.teamOf(db, B), randi() % 100000, HALVES[set_.half] * 60.0)
-	cfg.teams[0].name = _name(A)
-	cfg.teams[1].name = _name(B)
-	cfg.human = -1 if set_.side == 2 else set_.side
-	cfg.difficulty = set_.level
+	var o: Dictionary = event(db, set_, A, B, TOD[set_.tod], WEATHER[set_.weather], randi() % 100000)
+	o.cfg.human = -1 if set_.side == 2 else set_.side
+	if set_.ko:
+		o.cfg.penalties = true
+		o.cfg.extraTime = set_.ko == 1
+	start.emit(o)
+
+static func title(c: Dictionary) -> String:
+	return c.hu if Txt.hu and c.has("hu") else c.name
+
+## everything a match in A's stadium needs to know
+static func event(db_: GameDb, s: Settings, A: Dictionary, B: Dictionary, tod: String, w: String, seed_: int) -> Dictionary:
+	var cfg = SimSetup.baseCfg(SimSetup.teamOf(db_, A), SimSetup.teamOf(db_, B), seed_, HALVES[s.half] * 60.0)
+	cfg.teams[0].name = title(A)
+	cfg.teams[1].name = title(B)
+	cfg.difficulty = s.level
 	cfg.surface = "wet" if w == "rain" else ("snow" if w == "snow" else "grass")
 	cfg.wind = JS.v3(randf_range(-2.5, 2.5), 0.0, randf_range(-2.5, 2.5))
-	if set_.ko:
-		cfg.penalties = true
-		cfg.extraTime = set_.ko == 1
-	var K: Array = Kit.match_kits(A.kit, B.kit)
-	start.emit({ "cfg": cfg, "clubs": [A, B], "kits": K, "sponsors": [A, B].map(func(c: Dictionary) -> String: return "" if c.has("iso") else Kit.sponsor_of(c.id)), "stadium": { "name": A.get("st", "Nemzeti Aréna"), "capacity": float(A.get("cap", 58000)), "seed": int(A.id), "c1": A.kit[1], "c2": A.kit[2], "L": 105.0, "W": 68.0, "fill": 0.93 }, "tod": TOD[set_.tod], "weather": w, "quality": set_.quality, "cam": set_.cam, "radar": set_.radar, "text": set_.text })
+	return { "cfg": cfg, "clubs": [A, B], "kits": Kit.match_kits(A.kit, B.kit), "sponsors": [A, B].map(func(c: Dictionary) -> String: return "" if c.has("iso") else Kit.sponsor_of(c.id)), "stadium": { "name": A.get("st", Txt.L("Nemzeti Aréna", "National Arena")), "capacity": float(A.get("cap", 58000)), "seed": int(A.id), "c1": A.kit[1], "c2": A.kit[2], "L": 105.0, "W": 68.0, "fill": 0.93 }, "tod": tod, "weather": w, "quality": s.quality, "cam": s.cam, "radar": s.radar, "text": s.text }

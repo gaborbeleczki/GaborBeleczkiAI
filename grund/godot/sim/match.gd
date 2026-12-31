@@ -1536,14 +1536,14 @@ func stop(type: String, team: int, x: float, z: float, delay: float) -> void:
 	if (((type == "corner" or type == "freekick") or type == "penalty") or type == "goalkick") or type == "throw":
 		ev(("goalkick" if type == "goalkick" else ("throw" if type == "throw" else ("whistle" if type == "corner" else type))), team, { "v": 0.5 })
 	if type == "throw":
-		var t: SimP = (JS.sort((teams[team].filter((func(p: SimP): return (not p.off) and (not p.gk)))), (func(a: SimP, b: SimP): return JS.dist2(a.x, a.z, x, z) - JS.dist2(b.x, b.z, x, z))))[0]
+		var t: SimP = JS.at((JS.sort((teams[team].filter((func(p: SimP): return (not p.off) and (not p.gk)))), (func(a: SimP, b: SimP): return JS.dist2(a.x, a.z, x, z) - JS.dist2(b.x, b.z, x, z)))), 0)
 		pending.taker = t
 		stopT = clampf(JS.dist2(t.x, t.z, x, z) / 7, 0.7, 2.4)
 
 func taker(type: String, team: int, x: float, z: float) -> SimP:
 	var on: Array = teams[team].filter((func(p: SimP): return not p.off))
 	var out: Array = (on.filter((func(p3: SimP): return not p3.gk)) if (on.filter((func(p2: SimP): return not p2.gk))).size() else on)
-	var by = func(f): return (JS.sort(out.duplicate(), (func(a: SimP, b: SimP): return f.call(b) - f.call(a))))[0]
+	var by = func(f): return JS.at((JS.sort(out.duplicate(), (func(a: SimP, b: SimP): return f.call(b) - f.call(a)))), 0)
 	if (((cfg.get("lockId") != null and (ctrl.team if ctrl != null else null) == team) and (not ctrl.off)) and ((type == "penalty" or type == "freekick") or type == "corner")) and ctrl.def.a.fin > 60:
 		return ctrl
 	if type == "goalkick":
@@ -1554,11 +1554,11 @@ func taker(type: String, team: int, x: float, z: float) -> SimP:
 	if type == "corner":
 		return by.call((func(p5: SimP): return (p5.def.a.lng + (p5.def.a.cur * 0.6)) - (p5.def.a.hea * 0.4)))
 	if type == "freekick":
-		return (by.call((func(p6: SimP): return (p6.def.a.cur + (p6.def.a["pow"] * 0.4)) + (p6.def.a.fin * 0.3))) if (pending.get("direct") if pending != null else null) else (JS.sort(out, (func(a2: SimP, b2: SimP): return JS.dist2(a2.x, a2.z, x, z) - JS.dist2(b2.x, b2.z, x, z))))[0])
+		return (by.call((func(p6: SimP): return (p6.def.a.cur + (p6.def.a["pow"] * 0.4)) + (p6.def.a.fin * 0.3))) if (pending.get("direct") if pending != null else null) else JS.at((JS.sort(out, (func(a2: SimP, b2: SimP): return JS.dist2(a2.x, a2.z, x, z) - JS.dist2(b2.x, b2.z, x, z)))), 0))
 	if type == "kickoff":
 		return out[int(out.size() - 1)]
 	var _t43 = (pending.get("taker") if pending != null else null)
-	return (_t43 if _t43 != null else (JS.sort(out, (func(a3: SimP, b3: SimP): return JS.dist2(a3.x, a3.z, x, z) - JS.dist2(b3.x, b3.z, x, z))))[0])
+	return (_t43 if _t43 != null else JS.at((JS.sort(out, (func(a3: SimP, b3: SimP): return JS.dist2(a3.x, a3.z, x, z) - JS.dist2(b3.x, b3.z, x, z)))), 0))
 
 func setup() -> void:
 	var r = pending
@@ -1612,7 +1612,7 @@ func setup() -> void:
 					var q: float = atan2(p4.z, (p4.x if p4.x else (-dir[p4.team])))
 					put.call(p4, ((cos(q) * 9.8) * k) * ((-1 if (cos(q) * dir[p4.team]) > 0 else 1)), (sin(q) * 9.8) * k)
 			put.call(tk, (-d) * 0.45, 0.1, atan2(d, 0))
-			var m: SimP = ((teams[r.team].filter((func(p5: SimP): return ((not p5.off) and p5 != tk) and (not p5.gk)))).slice(-1))[0]
+			var m: SimP = JS.at(((teams[r.team].filter((func(p5: SimP): return ((not p5.off) and p5 != tk) and (not p5.gk)))).slice(-1)), 0)
 			if m:
 				put.call(m, ((-d) * 7) * k, 5 * k)
 		if r.type == "corner":
@@ -1659,7 +1659,7 @@ func setup() -> void:
 	if cfg.human == r.team and cfg.get("lockId") == null:
 		ctrl = tk
 	elif cfg.human >= 0 and cfg.get("lockId") == null:
-		ctrl = (JS.sort((teams[cfg.human].filter((func(p8: SimP): return (not p8.off) and (not p8.gk)))), (func(a: SimP, b: SimP): return JS.dist2(a.x, a.z, r.x, r.z) - JS.dist2(b.x, b.z, r.x, r.z))))[0]
+		ctrl = JS.at((JS.sort((teams[cfg.human].filter((func(p8: SimP): return (not p8.off) and (not p8.gk)))), (func(a: SimP, b: SimP): return JS.dist2(a.x, a.z, r.x, r.z) - JS.dist2(b.x, b.z, r.x, r.z)))), 0)
 	hs.reset()
 	assess()
 	if r.type == "kickoff":

@@ -697,7 +697,7 @@ static func take(m: SimMatch, p: SimP) -> void:
 			if u > bu:
 				bu = u
 				to = q
-		var q3: SimP = (to if to != null else (m.teams[t].filter((func(q2: SimP): return q2 != p and (not q2.off))))[0])
+		var q3: SimP = (to if to != null else JS.at((m.teams[t].filter((func(q2: SimP): return q2 != p and (not q2.off)))), 0))
 		m.kick(p, spec("throw", q3.x, q3.z, { "to": q3 }))
 		return
 	if r.type == "penalty":
@@ -722,7 +722,7 @@ static func take(m: SimMatch, p: SimP) -> void:
 			var s2: float = (signf((b.z if b.z else 1)) if m.rng.chance(0.65) else -(signf((b.z if b.z else 1))))
 			approach(m, p, spec("shot", d * m.L2, s2 * (m.cfg.pitch.goalHalfW - 0.55), { "y": 1.95, "power": 0.6 + (D2 * 0.006), "side": (signf(s2) * d) * 0.9 }))
 		else:
-			approach(m, p, spec("cross", d * (m.L2 - 8), (-signf(b.z)) * 2, { "to": (JS.sort((m.teams[t].filter((func(q7: SimP): return ((not q7.off) and q7 != p) and (not q7.gk)))), (func(a2: SimP, c2: SimP): return c2.def.a.hea - a2.def.a.hea)))[0], "y": 1.9, "side": 0.6 }))
+			approach(m, p, spec("cross", d * (m.L2 - 8), (-signf(b.z)) * 2, { "to": JS.at((JS.sort((m.teams[t].filter((func(q7: SimP): return ((not q7.off) and q7 != p) and (not q7.gk)))), (func(a2: SimP, c2: SimP): return c2.def.a.hea - a2.def.a.hea))), 0), "y": 1.9, "side": 0.6 }))
 		return
 	if r.type == "kickoff":
 		var _t19 = JS.at((JS.sort((m.teams[t].filter((func(q8: SimP): return (q8 != p and (not q8.off)) and (not q8.gk)))), (func(a3: SimP, c3: SimP): return JS.dist2(a3.x, a3.z, 0, 0) - JS.dist2(c3.x, c3.z, 0, 0)))), int(m.rng.int_(2)))
@@ -736,7 +736,7 @@ static func take(m: SimMatch, p: SimP) -> void:
 	if (o2.get("spec") != null and (o2.get("spec").kind) != "shot") and (r.type != "goalkick" or m.rng.chance(0.65)):
 		approach(m, p, o2.get("spec"))
 	else:
-		var f: SimP = (JS.sort((m.teams[t].filter((func(q11: SimP): return ((not q11.off) and (not q11.gk)) and q11 != p))), (func(a4: SimP, c4: SimP): return m.adv(t, c4.x) - m.adv(t, a4.x))))[int(m.rng.int_(3))]
+		var f: SimP = JS.at((JS.sort((m.teams[t].filter((func(q11: SimP): return ((not q11.off) and (not q11.gk)) and q11 != p))), (func(a4: SimP, c4: SimP): return m.adv(t, c4.x) - m.adv(t, a4.x)))), int(m.rng.int_(3)))
 		if f:
 			approach(m, p, spec("lob", f.x, f.z, { "to": f, "y": 1.6 }))
 

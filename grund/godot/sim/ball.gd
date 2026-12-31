@@ -258,6 +258,9 @@ func _collide(b: Dictionary, h: float) -> void:
 			if _was:
 				_soft(h, py - (top - 0.12), 0.0, -1.0, 0.0)
 		_was = (_was or (dx < 0.45 and absf(pz) < hw and py < gh)) if dx > 0.05 and dx < depth + 0.6 and absf(pz) < hw + 0.4 and py < gh + 0.4 else false
+	var set_ = b.get("solids")
+	if set_ != null:
+		_obstacles(set_)
 	var walled: bool = b.get("walls") != null
 	var wl = b.walls if walled else b.get("boards")
 	if wl != null and py < wl.h:
@@ -270,6 +273,48 @@ func _collide(b: Dictionary, h: float) -> void:
 			var vn: float = bounceOff(-signf(px), 0.0, 0.0, absf(px) - (wl.x - R), e)
 			if vn > 1.0:
 				_note("wall", vn)
+
+func _obstacles(set_: SolidSet) -> void:
+	for q: SolidSet.Solid in set_.near(px, pz):
+		if q.off or py > q.y1 + R or py < q.y0 - R:
+			continue
+		var dx: float = px - q.x
+		var dz: float = pz - q.z
+		var n := Vector3.ZERO
+		var d: float
+		if q.r > 0.0:
+			var l: float = sqrt(dx * dx + dz * dz)
+			d = q.r + R - l
+			if d <= 0.0:
+				continue
+			n = Vector3(dx / l, 0, dz / l) if l > 1e-5 else Vector3.RIGHT
+		else:
+			var lx: float = dx * q.c - dz * q.n
+			var lz: float = dx * q.n + dz * q.c
+			var ex: float = q.hx + R - absf(lx)
+			var ez: float = q.hz + R - absf(lz)
+			if ex <= 0.0 or ez <= 0.0:
+				continue
+			if ex < ez:
+				var s: float = 1.0 if lx >= 0.0 else -1.0
+				n = Vector3(s * q.c, 0, -s * q.n)
+				d = ex
+			else:
+				var s: float = 1.0 if lz >= 0.0 else -1.0
+				n = Vector3(s * q.n, 0, s * q.c)
+				d = ez
+		var top: float = q.y1 + R - py
+		var bot: float = py - (q.y0 - R)
+		if top < d and top < 0.3 and vy <= 0.0: # it lands on top of it
+			n = Vector3.UP
+			d = top
+		elif bot < d and q.y0 > R * 2.0 and bot < 0.3 and vy > 0.0:
+			n = Vector3.DOWN
+			d = bot
+		var vn: float = bounceOff(n.x, n.y, n.z, d, q.e)
+		if vn > 0.6:
+			_note("wall", vn)
+			hit.solid = q
 
 func _in_goal(goals: Array) -> bool:
 	for g in goals:

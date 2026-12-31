@@ -1,6 +1,7 @@
 ## Plays whole matches by itself with real key presses and writes down how the computer coped.
 ## GRUND.exe -- test            four different matches, then a report in user://test
 ## GRUND.exe -- test sec=20 ... the same with other half lengths or settings
+## GRUND.exe -- test world      a walk and a street match in all eight cities; own progress is not touched
 class_name Robot
 extends Node
 
@@ -193,7 +194,7 @@ func play(opt: Dictionary) -> Dictionary:
 	return res
 
 ## a clumsy but busy human: run at the goal, pass, shoot, press
-func _think(m: SimMatch, r: RandomNumberGenerator) -> void:
+func _think(m: SimMatch, r: RandomNumberGenerator, yaw: float = INF) -> void:
 	var d: float = m.dir[int(m.cfg.human)]
 	var c: SimP = m.ctrl
 	var has: bool = m.owner == c
@@ -201,8 +202,10 @@ func _think(m: SimMatch, r: RandomNumberGenerator) -> void:
 	var tz: float = 0.0 if has else m.ball.pz
 	var dx: float = tx - c.x
 	var dz: float = tz - c.z
-	var fx: float = sin(main.play.v.yaw) # the keys follow the camera
-	var fz: float = cos(main.play.v.yaw)
+	if yaw == INF:
+		yaw = main.play.v.yaw
+	var fx: float = sin(yaw) # the keys follow the camera
+	var fz: float = cos(yaw)
 	var sx: float = -fz * dx + fx * dz
 	var sy: float = fx * dx + fz * dz
 	key(KEY_D, sx > 1.0)
@@ -215,6 +218,144 @@ func _think(m: SimMatch, r: RandomNumberGenerator) -> void:
 	key(KEY_J, not near and r.randf() < 0.35)
 	key(KEY_I, has and not near and r.randf() < 0.12)
 	key(KEY_L, has and r.randf() < 0.08)
+
+# ---------------------------------------------------------------- the world tour
+func _let_go() -> void:
+	for k in held.keys():
+		key(k, false)
+
+## how evenly do the pictures come while `each` presses the keys? `each` gets the number of the picture
+func _watch(sec: float, each: Callable) -> Dictionary:
+	var ms := PackedFloat32Array()
+	for i in 20:
+		await get_tree().process_frame
+	var was: int = Time.get_ticks_usec()
+	var end: int = was + int(sec * 1e6)
+	var n: int = 0
+	while (n < sec * 60.0) if fast else (was < end):
+		each.call(n)
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_usec()
+		ms.append((now - was) / 1000.0)
+		was = now
+		n += 1
+	_let_go()
+	ms.sort()
+	var sum: float = 0.0
+	for x in ms:
+		sum += x
+	return { "fps": snappedf(1000.0 * ms.size() / sum, 0.1), "low": snappedf(1000.0 / ms[int(ms.size() * 0.99)], 0.1), "longest_ms": snappedf(ms[-1], 0.1) }
+
+## until the loading screen is gone, or half a minute at most twice
+func _ready_when(ok: Callable) -> bool:
+	var t0: int = Time.get_ticks_msec()
+	while main._load != null or not ok.call():
+		await get_tree().process_frame
+		if Time.get_ticks_msec() - t0 > 150000:
+			return false
+	return true
+
+func world(more: Dictionary, dir: String) -> Array:
+	var out: Array = []
+	var sec: float = float(more.get("sec", "8"))
+	var cfg: Settings = main.cfg
+	for k in ["lang", "cam", "auto", "level_", "cap", "quality", "scale", "full"]:
+		if more.has(k):
+			cfg.set(k, more[k] if k in ["lang", "cam"] else (more[k] == "1" if cfg.get(k) is bool else int(more[k])))
+	cfg.apply(main)
+	var mine: String = Hero.FILE
+	Hero.FILE = dir + "tour.json"
+	if FileAccess.file_exists(Hero.FILE):
+		DirAccess.remove_absolute(Hero.FILE)
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	while main.menu == null or main.menu._busy or main.menu._men[0] == null:
+		await get_tree().process_frame
+	pre = "" if more.get("pics") == "0" else dir + "w_"
+	_playing = fast
+	draw(not fast)
+	var t0: int = Time.get_ticks_msec()
+	main.menu.tour.emit()
+	var ok: bool = await _ready_when(func() -> bool: return main.tour != null and main.tour._kind == "create")
+	var first: Dictionary = { "first_ms": Time.get_ticks_msec() - t0, "opened": ok }
+	await get_tree().create_timer(0.6).timeout
+	await shot("create")
+	await tap(KEY_ENTER) # the first button leads to the lot
+	await get_tree().create_timer(1.5).timeout
+	first.pali = main.tour.roam.talking.size() > 0
+	await shot("pali")
+	out.append(first)
+	print("TEST ", JSON.stringify(first))
+	for id: String in more.get("ids", "bud,lon,bcn,nap,mar,rio,bue,tyo").split(","):
+		var res: Dictionary = { "city": id }
+		out.append(res)
+		if main.tour.roam.city.id != id:
+			t0 = Time.get_ticks_msec()
+			main.tour.enter(id)
+			await _ready_when(func() -> bool: return main.tour.roam != null and main.tour.roam.city.id == id and main.tour.roam.live)
+			res.load_ms = Time.get_ticks_msec() - t0
+		var R: Roam = main.tour.roam
+		await get_tree().create_timer(1.0).timeout
+		for i in 30:
+			if R.talking.is_empty():
+				break
+			await tap(KEY_E)
+			await get_tree().create_timer(0.15).timeout
+		res.free = R.talking.is_empty() and not R.busy
+		await shot(id + "_0")
+		var from := Vector2(R.hero.x, R.hero.z)
+		var far: Array = [0.0]
+		res.walk = await _watch(sec, func(n: int) -> void:
+			key(KEY_W, true)
+			key(KEY_SHIFT, n % 400 > 120)
+			key(KEY_K, n % 300 in range(200, 224))
+			key(KEY_Q, n % 300 in range(280, 284))
+			if n % 180 < 60:
+				R.look(0.022, 0.0)
+			far[0] = maxf(far[0], from.distance_to(Vector2(R.hero.x, R.hero.z))))
+		res.went = snappedf(far[0], 0.1)
+		await shot(id + "_1")
+		for q in City.file(id).story.quests:
+			if q.task.k == "match":
+				t0 = Time.get_ticks_msec()
+				R.busy = true
+				R.begin(q)
+				await _ready_when(func() -> bool: return R.play != null and R.play._ready_)
+				res.match_ms = Time.get_ticks_msec() - t0
+				var p: Play = R.play
+				p.v.intro = 0.0
+				res["match"] = await _watch(sec * 1.3, func(n: int) -> void:
+					if p.paused and n % 20 == 0:
+						tap(KEY_ENTER)
+					elif n % 12 == 0 and p.m.ctrl:
+						_think(p.m, r, p.v.yaw))
+				res.score = p.m.score.duplicate()
+				await shot(id + "_2")
+				p._finish({})
+				await _ready_when(func() -> bool: return R.play == null)
+				R.busy = false
+				break
+		await get_tree().create_timer(0.3).timeout
+		print("TEST ", JSON.stringify(res))
+	var W: WorldTour = main.tour
+	var last: Dictionary = {}
+	W.menu("hero")
+	last.sheet = await _watch(2.0, func(_n: int) -> void: pass)
+	await shot("hero")
+	W._shut()
+	W.travel()
+	last.globe = await _watch(4.0, func(n: int) -> void: key(KEY_RIGHT, n % 80 < 4))
+	await shot("globe")
+	W._home()
+	await get_tree().create_timer(0.3).timeout
+	W.quit(true)
+	last.back = await _ready_when(func() -> bool: return main.menu != null and main.tour == null)
+	out.append(last)
+	print("TEST ", JSON.stringify(last))
+	Hero.FILE = mine
+	_playing = false
+	draw(true)
+	return out
 
 ## how long does one picture take with each kind of graphics? The same match, no waiting for the screen
 ## -- test bench [q=123] [sec=2.5]
@@ -293,6 +434,12 @@ func tour(args: PackedStringArray) -> void:
 	if "bench" in args:
 		out.append_array(await bench(more, dir))
 		only = "-"
+	if "world" in args:
+		out.append_array(await world(more, dir))
+		only = "-"
+		var w: FileAccess = FileAccess.open(dir + "world.json", FileAccess.WRITE)
+		w.store_string(JSON.stringify(out, "  "))
+		w.close()
 	for i in TOUR.size():
 		if only != "" and not str(i) in only:
 			continue

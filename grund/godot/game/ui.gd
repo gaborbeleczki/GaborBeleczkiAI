@@ -47,6 +47,17 @@ static func theme() -> Theme:
 		for k in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 			t.set_color(k, c, INK)
 		t.set_font("font", c, Kit.font("archivo-700"))
+	t.set_color("font_disabled_color", "Button", Color(DIM, 0.6))
+	t.set_stylebox("normal", "LineEdit", box(Color("343b40"), 12))
+	t.set_stylebox("focus", "LineEdit", f)
+	t.set_font("font", "LineEdit", Kit.font("archivo-700"))
+	t.set_color("font_color", "LineEdit", INK)
+	t.set_color("caret_color", "LineEdit", GOLD)
+	for k in ["scroll", "scroll_focus"]:
+		t.set_stylebox(k, "VScrollBar", box(Color(1, 1, 1, 0.06), 4))
+	for k in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		t.set_stylebox(k, "VScrollBar", box(Color(1, 1, 1, 0.3), 4))
+	t.set_stylebox("focus", "ScrollContainer", StyleBoxEmpty.new())
 	_theme = t
 	return t
 
@@ -100,6 +111,28 @@ static func panel(kid: Control, pad: float = 32.0, c: Color = Color(PANEL, 0.96)
 	p.add_theme_stylebox_override("panel", box(c, pad, 6))
 	p.add_child(kid)
 	return p
+
+## a short message that goes away by itself
+static func toast(to: Control, a: String, b: String = "", c: Color = INK, sec: float = 2.6) -> void:
+	var l: Array = [label(a, 34, "saira-800", c, HORIZONTAL_ALIGNMENT_CENTER)]
+	if b != "":
+		l.append(label(b, 22 if b.length() < 60 else 25, "archivo-500", INK, HORIZONTAL_ALIGNMENT_CENTER))
+		if b.length() > 60:
+			l[1].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l[1].custom_minimum_size.x = 820
+	var p: PanelContainer = panel(col(l, 0), 12, Color(DARK, 0.86))
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.custom_minimum_size.x = 300
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	to.add_child(p)
+	if to.get_child_count() > 3:
+		to.get_child(0).free()
+	var tw: Tween = p.create_tween()
+	p.modulate.a = 0.0
+	tw.tween_property(p, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(sec)
+	tw.tween_property(p, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(p.queue_free)
 
 static func wide(c: Control, w: float = 0.0) -> Control:
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -194,6 +227,75 @@ class Pick:
 		if w > size.x - 90.0:
 			fs = int(fs * (size.x - 90.0) / w)
 		draw_string(f, Vector2(42, m + fs * 0.35), s, HORIZONTAL_ALIGNMENT_CENTER, size.x - 84.0, fs, Ui.INK)
+
+## a value to slide: left and right, or drag with the mouse
+class Slide:
+	extends Control
+	signal changed(v: float)
+	var title: Callable ## makes the text above from the value
+	var lo: float
+	var hi: float
+	var step: float
+	var v: float
+	var tint: Array ## colours along the rail
+	func _init(title_: Callable, v_: float, lo_: float, hi_: float, step_: float, tint_: Array = []) -> void:
+		title = title_
+		v = v_
+		lo = lo_
+		hi = hi_
+		step = step_
+		tint = tint_
+		focus_mode = Control.FOCUS_ALL
+		custom_minimum_size = Vector2(0, 84)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
+	func put(x: float) -> void:
+		x = clampf(snappedf(x, step), lo, hi)
+		if x != v:
+			v = x
+			queue_redraw()
+			changed.emit(v)
+	func _gui_input(e: InputEvent) -> void:
+		if e.is_action_pressed("ui_left", true):
+			put(v - step)
+			accept_event()
+		elif e.is_action_pressed("ui_right", true):
+			put(v + step)
+			accept_event()
+		elif (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			grab_focus()
+			put(lerpf(lo, hi, (e.position.x - 22.0) / (size.x - 44.0)))
+			accept_event()
+	func _draw() -> void:
+		draw_string(Kit.font("archivo-500"), Vector2(2, 19), title.call(v), HORIZONTAL_ALIGNMENT_LEFT, size.x, 20, Ui.DIM)
+		draw_style_box(Ui.box(Color("343b40"), 0, 4, Ui.GOLD if has_focus() else Color("343b40"), 4), Rect2(0, 26, size.x, 58))
+		var w: float = size.x - 44.0
+		var x: float = 22.0 + w * (v - lo) / (hi - lo)
+		if tint:
+			for i in tint.size() - 1:
+				var a: float = 22.0 + w * i / (tint.size() - 1.0)
+				var b: float = 22.0 + w * (i + 1) / (tint.size() - 1.0)
+				draw_polygon(PackedVector2Array([Vector2(a, 45), Vector2(b, 45), Vector2(b, 65), Vector2(a, 65)]), PackedColorArray([Color(tint[i]), Color(tint[i + 1]), Color(tint[i + 1]), Color(tint[i])]))
+		else:
+			draw_rect(Rect2(22, 51, w, 8), Color(1, 1, 1, 0.15))
+			draw_rect(Rect2(22, 51, x - 22.0, 8), Ui.GOLD)
+		draw_circle(Vector2(x, 55), 15, Color("191c1e"))
+		draw_circle(Vector2(x, 55), 12, Ui.INK)
+
+## a filled bar, 0 to 1
+class Meter:
+	extends Control
+	var v: float
+	func _init(v_: float) -> void:
+		v = v_
+		custom_minimum_size.y = 10
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.13))
+		draw_rect(Rect2(0, 0, size.x * v, size.y), Ui.GOLD)
 
 ## an invented crest in the club's colours (real badges are trademarks)
 class Crest:
