@@ -24,6 +24,8 @@ export const LU = {
   uBlk: { value: no2d as THREE.Texture }, uBlkA: v4(100, 100, 40, 40),
   /** tangent of the sun's radius, taps, widest penumbra in metres, number of cascades */
   uSoft: v4(0.012, 5, 0.6, 1),
+  /** floodlights stand in for the sun at night: middle of the lit place, full to here, gone from there (0 = everywhere) */
+  uPool: v4(0, 0, 0, 0),
   /** horizon colours away from, beside and towards the sun */
   uFogA: v3(0.6, 0.7, 0.8), uFogB: v3(0.6, 0.7, 0.8), uFogC: v3(0.6, 0.7, 0.8),
   /** density per metre, height falloff, ground level, clear distance */
@@ -33,9 +35,13 @@ export const LU = {
   /** the room the reflections were photographed in: corners and the spot of the camera (w = in use) */
   uBoxA: v4(), uBoxB: v4(), uBoxP: v4(),
 };
-const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
+const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft', 'uPool'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
 export const pick = (...k: (keyof typeof LU)[]) => Object.fromEntries(k.map((n) => [n, LU[n]])) as Record<string, THREE.IUniform>;
 export const fogUniforms = () => pick(...fgNames);
+/** gives a hand written material (with fog: true) the haze of the scene */
+export function hazed<T extends THREE.ShaderMaterial>(m: T): T { m.defines = { ...m.defines, GLHAZE: '' }; Object.assign(m.uniforms, fogUniforms()); return m; }
+/** plain light for pictures made ahead of time; the result puts everything back */
+export function neutral(): () => void { const A = LU.uGiA.value.w, B = LU.uBoxP.value.w, M = LU.uMirP.value.x, P = LU.uPool.value.clone(), F = LU.uFogP.value.x, S = LU.uSoft.value.clone(); LU.uGiA.value.w = 0; LU.uBoxP.value.w = 0; LU.uMirP.value.x = 0; LU.uPool.value.set(0, 0, 0, 0); LU.uFogP.value.x = 0; LU.uSoft.value.set(0.01, 5, 0.6, 1); return () => { LU.uGiA.value.w = A; LU.uBoxP.value.w = B; LU.uMirP.value.x = M; LU.uPool.value.copy(P); LU.uFogP.value.x = F; LU.uSoft.value.copy(S); }; }
 
 /** haze along a view ray; also used by the sky dome, water and particles so that everything meets at the horizon */
 export const FOG_GLSL = `uniform vec3 uFogA,uFogB,uFogC; uniform vec4 uFogP,uFogS;
@@ -59,7 +65,7 @@ uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirP;
 /* the scene in a level mirror: rough surfaces smear it into streaks that run towards the eye */
 vec4 glMirror(vec3 wp,vec3 n,float rough){ if(uMirP.x<.5) return vec4(0.); vec3 v=normalize(wp-cameraPosition),r=reflect(v,n); r.y=max(r.y,.015); float al=rough*rough,px=al*uMirP.w; vec3 s=vec3(0.); float w=0.,lod=log2(1.+px*.55); int N=px<3.?0:2; wp.y=uMirP.y; for(int i=-N;i<=N;i++){ float o=float(i)/2.; vec3 q=r; q.y=max(.004,q.y+o*al*1.7); vec4 c=uMirM*vec4(wp+q*uMirP.z,1.); float g=exp(-o*o*2.); s+=min(textureLod(uMir,c.xy/c.w,lod).rgb,vec3(40.))*g; w+=g; } return vec4(s/w,1.); }
 #endif`;
-const SHADOW_GLSL = `uniform sampler2D uBlk; uniform vec4 uBlkA,uSoft;
+const SHADOW_GLSL = `uniform sampler2D uBlk; uniform vec4 uBlkA,uSoft,uPool;
 float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.;
  if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 u=clamp(c.xy+vogelDiskSample(i,9,phi)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5) return 1.; pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
  float s=0.; int N=int(uSoft.y); for(int i=0;i<32;i++){ if(i>=N) break; s+=texture(m,vec3(c.xy+vogelDiskSample(i,N,phi)*pen,c.z)); } return s/float(N); }
@@ -93,6 +99,9 @@ function patchChunks() {
 				#endif
 				if ( glIn > 0. ) glS = mix( glS, glCascade( directionalShadowMap[ 0 ], vDirectionalShadowCoord[ 0 ], directionalLightShadow.shadowBias, 0, glPhi ), glIn );
 				directLight.color *= mix( 1., glS, directionalLightShadow.shadowIntensity );
+				#ifdef STANDARD
+				if ( uPool.w > 0. ) directLight.color *= mix( 1., .08, smoothstep( uPool.z, uPool.w, distance( glWorld( geometryPosition ).xz, uPool.xy ) ) );
+				#endif
 			#endif
 		}
 		#elif defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
@@ -148,6 +157,9 @@ diffuseColor.a = 1.0;
 ${C.fog_fragment}
 #endif
 `;
+  // ---- the same haze for materials of our own that ask for it with hazed()
+  C.fog_pars_vertex = '#ifdef GLHAZE\nvarying vec3 vHz;\n#endif\n' + C.fog_pars_vertex; C.fog_vertex += '\n#ifdef GLHAZE\n\tvHz = ( ( vec4( mvPosition.xyz, 1. ) - viewMatrix[3] ) * viewMatrix ).xyz;\n#endif\n';
+  C.fog_pars_fragment = `#ifdef GLHAZE\nvarying vec3 vHz;\n${FOG_GLSL}\n#endif\n` + C.fog_pars_fragment; C.fog_fragment = `#ifdef GLHAZE\n\t{ vec3 d = vHz - cameraPosition; float l = length( d ); d /= max( l, 1e-4 ); gl_FragColor.rgb = mix( glHaze( d ), gl_FragColor.rgb, glClear( d, l, cameraPosition.y ) ); }\n#else\n${C.fog_fragment}\n#endif\n`;
 }
 
 const hook = function (this: any, s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) {
@@ -162,6 +174,8 @@ export function installLight() {
   P.customProgramCacheKey = function () { return 'glx' + (this.userData.plainLight ? 'p' : '') + (this.__own ? this.__own.toString() : ''); };
 }
 installLight();
+/** adds another change to a material that already has one (reading onBeforeCompile gives the shared hook, so chaining by hand would call itself) */
+export function also(m: THREE.Material, key: string, f: (s: THREE.WebGLProgramParametersWithUniforms) => void) { const own = (m as any).__own, k = m.customProgramCacheKey(); m.onBeforeCompile = function (this: any, s, r) { own?.call(this, s, r); f(s); }; m.customProgramCacheKey = () => k + key; }
 
 export interface Haze { away: THREE.Color; side: THREE.Color; sun: THREE.Color; density: number; falloff: number; clear?: number }
 export function setHaze(h: Haze, sun: THREE.Vector3) { LU.uFogA.value.set(h.away.r, h.away.g, h.away.b); LU.uFogB.value.set(h.side.r, h.side.g, h.side.b); LU.uFogC.value.set(h.sun.r, h.sun.g, h.sun.b); LU.uFogP.value.set(h.density, h.falloff, 0, h.clear ?? 0); const l = Math.hypot(sun.x, sun.z) || 1; LU.uFogS.value.set(sun.x / l, sun.z / l, 0, 0); }
