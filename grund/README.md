@@ -1,6 +1,6 @@
 # GRUND
 
-**HU** – Háromdimenziós focijáték böngészőben. Meccs valódi labdafizikával, menedzser karrier a 2025/26-os szezonban, és világjárás nyolc városban, utcai focis küldetésekkel.
+**HU** – Háromdimenziós focijáték böngészőben. Meccs valódi labdafizikával, menedzserkarrier a 2025/26-os szezonban, és világjárás nyolc városban, utcai focis küldetésekkel.
 **EN** – A 3D football game in the browser: matches with real ball physics, a manager career in the 2025/26 season, and a world tour of eight cities with street football quests.
 
 ## Indítás / Run

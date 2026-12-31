@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box, cyl } from '../sim/solids.ts';
-import type { City, CityDef } from './city.ts';
+import type { CityDef } from './city.ts';
 import type { FacadeStyle } from './facade.ts';
 import { G, Geo, K } from './mesh.ts';
 import { sceneryMaterial } from './surfaces.ts';

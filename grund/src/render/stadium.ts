@@ -6,7 +6,7 @@ import { crowdMaterial, type CrowdAtlas } from './crowd.ts';
 import type { LightSet } from './sky.ts';
 import { also, hazed } from './light.ts';
 import { MAT_GLSL, type MatUse, MU } from './mats.ts';
-import { bowl, BOWL_GLSL, inBowl } from './bowl.ts';
+import { bowl, inBowl } from './bowl.ts';
 import { Trees } from '../world/trees.ts';
 import type { Engine } from './engine.ts';
 
