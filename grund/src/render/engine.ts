@@ -3,6 +3,7 @@ import { askQuads, blank2d, LU } from './light.ts';
 import { LOOKS, makeLut, type Look } from './grade.ts';
 import { FsPass, fsMat, Post, type Air, type Lamp } from './post.ts';
 import type { Mirror } from './mirror.ts';
+import { Pace } from './pace.ts';
 import type { SunRig } from './sun.ts';
 export { FsPass, fsMat };
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
@@ -14,7 +15,7 @@ export const QUALITY: Record<Quality, QSet> = {
 /** what a scene tells the engine right before it is drawn; kept in scene.userData.mood */
 export interface Mood { rig?: SunRig | null; air?: Air | null; lamps?: () => Lamp[]; look?: Look; /** ambient occlusion reach in metres and strength */ ao?: [number, number]; /** wet street or sea that shows the scene */ mirror?: Mirror | null; bind?: (e: Engine) => void }
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const STEPS = [0.55, 0.65, 0.77, 0.88, 1], v3 = new THREE.Vector3(), HF = { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, depthBuffer: false } as const;
+const v3 = new THREE.Vector3(), HF = { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, depthBuffer: false } as const;
 
 /** Scene in HDR -> ambient occlusion -> light in the air -> lens blur -> glow -> film. Everything after the scene is screen space. */
 export class Engine {
@@ -25,7 +26,7 @@ export class Engine {
     const sm = r.shadowMap as any, draw = sm.render.bind(sm); sm.render = (l: any, s: any, c: any) => { draw(l, s, c); if (r.shadowMap.autoUpdate && this.mood.rig && l.includes(this.mood.rig.near)) this.mood.rig.after(this); }; this.eye = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.setLook(LOOKS.plain); this.setQuality('high'); askQuads(r, (m, t) => this.fs.draw(r, m, t));
   }
   setLook(k: Look) { const s = JSON.stringify(k); if (s === this.look) return; this.look = s; this.lut?.dispose(); this.lut = makeLut(k); }
-  setQuality(q: Quality) { this.q = q; this.set = { ...QUALITY[q] }; this.dynamic = 1; this.lean = 0; this.resize(true); }
+  setQuality(q: Quality) { this.q = q; this.set = { ...QUALITY[q] }; this.dynamic = 1; this.lean = 0; this.pc.rest(true); this.resize(true); }
   private free() { for (const t of [this.main, this.hdr, this.hdr2, this.ldr, ...this.mips, ...this.aoT, ...this.volT, ...this.dofT]) if (t) { t.depthTexture?.dispose(); t.dispose(); } this.hdr2 = this.ldr = null; this.mips = []; this.aoT = []; this.volT = []; this.dofT = []; }
   resize(force = false) {
     const c = this.r.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight, S = this.set, dpr = Math.min(devicePixelRatio || 1, S.out); const F = this.fixed, OW = F ? F[0] : Math.max(2, Math.round(w * dpr)), OH = F ? F[1] : Math.max(2, Math.round(h * dpr)), k = F ? 1 : Math.min(1, Math.sqrt((S.px * 1e6) / (OW * OH))) * this.dynamic, W = Math.max(2, Math.round(OW * k)), H = Math.max(2, Math.round(OH * k)); if (!force && W === this.w && H === this.h && OW === this.ow && OH === this.oh) return;
@@ -33,13 +34,9 @@ export class Engine {
     if (S.ao) for (let i = 0; i < 2; i++) this.aoT.push(new THREE.WebGLRenderTarget((W + 1) >> 1, (H + 1) >> 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); if (S.vol) for (let i = 0; i < 2; i++) this.volT.push(new THREE.WebGLRenderTarget(Math.ceil(W / 3), Math.ceil(H / 3), { ...HF, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); if (OW !== W || OH !== H) this.ldr = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
     if (S.bloom) for (let i = 0, a = W >> 1, b = H >> 1; i < 7 && a > 7 && b > 7; i++, a >>= 1, b >>= 1) this.mips.push(new THREE.WebGLRenderTarget(a, b, HF)); this.eyeNew = true;
   }
-  private avg = 16.7; private since = 0; private wait = 9000; private trial = false;
-  /** fewer pixels when the machine cannot keep up; a careful try for more after a calm stretch, rarer each time it fails */
-  pace(ms: number) {
-    if (!this.auto || ms > 120) return; this.avg += (ms - this.avg) * 0.05; this.since += ms; const i = STEPS.findIndex((s) => s >= this.dynamic - 0.01), go = (n: number) => { this.dynamic = STEPS[n]; this.avg = 17.5; this.since = 0; this.resize(); };
-    if (this.avg > 20.5 && this.since > 1600) { if (this.trial && this.since < 6000) this.wait = Math.min(180000, this.wait * 2); this.trial = false; if (i > 0) go(i - 1); else if (this.lean < 2 && this.avg > 24) { this.lean++; this.avg = 17.5; this.since = 0; } }
-    else if (this.avg < 17.6 && this.since > this.wait) { this.trial = true; if (this.lean) { this.lean--; this.since = 0; } else if (i < STEPS.length - 1) go(i + 1); else this.since = 0; }
-  }
+  private pc = new Pace(); /** the app picks a simpler level when nothing else helps */ tired: (() => boolean) | null = null;
+  simpler() { return this.tired?.() ?? false; }
+  pace(ms: number) { if (this.auto && ms <= 120) this.pc.tick(ms, this); }
   /** metres to whatever stands at a point of the last picture, 0..1 from the bottom left */
   depthAt(u: number, v: number): number { const m = this.post.pick, b = new Uint8Array(4), t = (this.dot ??= new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); m.uniforms.q.value.set(clamp01(u), clamp01(v)); this.fs.draw(this.r, m, t); this.r.readRenderTargetPixels(t, 0, 0, 1, 1, b); this.r.setRenderTarget(null); return 2 ** (((b[0] + b[1] / 255) / 255) * 12) - 1; }
   private dot: THREE.WebGLRenderTarget | null = null;

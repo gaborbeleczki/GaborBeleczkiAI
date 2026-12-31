@@ -91,6 +91,9 @@ input[type=range]{width:100%;accent-color:var(--tram);height:28px}select{backgro
 /* ---- phones held upright: the commentary goes under the scoreboard */
 @media (max-aspect-ratio:1/1){.play.touch .cline{left:12px;right:12px;top:112px;bottom:auto;transform:none;max-width:none;width:fit-content}.play.touch .toasts{top:160px}.play.touch .radar{bottom:262px;left:12px;right:auto;transform:none;width:120px;height:78px}}
 @media (max-width:480px){.bd-pitch{aspect-ratio:100/136}}
+/* ---- one line from the game itself, for example about the graphics */
+.notice{position:absolute;left:50%;bottom:max(84px,calc(env(safe-area-inset-bottom) + 76px));transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100% - 32px));background:rgba(20,24,27,.92);color:var(--chalk);border-radius:8px;padding:11px 18px;font-size:15px;line-height:1.4;text-align:center;text-wrap:balance;pointer-events:none;z-index:40;animation:ntc .4s cubic-bezier(.2,.7,.2,1) both;transition:opacity .5s}@keyframes ntc{from{opacity:0;transform:translate(-50%,14px)}}.notice.out{opacity:0}@media (prefers-reduced-motion:reduce){.notice{animation:none}}
+
 /* ---- title picture: taken inside the game, on the Budapest square */
 .home{background:none;overflow:hidden auto}.home:before,.home:after{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none}.home:before{z-index:-2;background:#23282c url('./title.webp') 72% 50%/cover no-repeat;animation:settle 16s cubic-bezier(.16,.7,.3,1) both;transform-origin:84% 40%}.home:after{background:linear-gradient(90deg,rgba(20,24,27,.93) 0,rgba(20,24,27,.8) 32%,rgba(20,24,27,.22) 58%,transparent 74%)}@keyframes settle{from{transform:scale(1.07)}to{transform:none}}
 @media (max-aspect-ratio:1/1){.home:before{background-position:100% 0;background-size:auto 47vh;background-color:#181d20;transform-origin:70% 20%}.home:after{background:linear-gradient(0deg,#181d20 53%,rgba(24,29,32,.6) 58%,rgba(24,29,32,0) 66%)}}
