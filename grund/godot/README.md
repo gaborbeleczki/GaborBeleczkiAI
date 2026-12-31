@@ -11,7 +11,7 @@ No Godot, nothing to install:
 - **Mac** with an Apple chip, macOS 14 or later: unpack `GRUND-Mac.zip` and double-click GRUND.
 - **Windows** (64-bit): unpack `GRUND-Windows.zip` and double-click `GRUND.exe`.
 
-The very first start prepares the graphics and takes about a minute, later ones a few seconds.
+The very first start prepares the graphics and takes about a minute, and so does the first world tour. Later ones take a few seconds. The preparation heats up a laptop, so it can run slower for some minutes afterwards.
 Both files are made by `tools/build_mac.sh` and `tools/build_windows.sh` (Godot 4.8 and its export templates) and land in `build/`. Build the Mac version on a Mac: only there Godot can prepare the shaders.
 
 To work on the game: open Godot 4.4 or newer, choose **Import**, pick `project.godot`, press **F5**.

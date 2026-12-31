@@ -55,8 +55,10 @@ func probe() -> void:
 func _cost() -> float:
 	return float(Settings.AUTO[set_.level_ + 1][2]) / Settings.AUTO[set_.level_][2]
 
+## A laptop without a fan can keep up full load for three minutes, then it slows down a lot (measured on a
+## MacBook Air M3 at 85 %), so Apple chips get more of a break
 func _room() -> bool:
-	return needs > 0.0 and set_.level_ < mini(set_.cap, Settings.AUTO.size() - 1) and needs * _cost() < 1000.0 / goal * 0.8
+	return needs > 0.0 and set_.level_ < mini(set_.cap, Settings.AUTO.size() - 1) and needs * _cost() < 1000.0 / goal * (0.55 if Settings.plain else 0.8)
 
 ## call once per picture while the ball is moving; true when the graphics have just been made lighter
 func tick() -> bool:

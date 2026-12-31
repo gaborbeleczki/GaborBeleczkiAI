@@ -42,6 +42,9 @@ A feladatokért pénz, hírnév és tapasztalat jár. Ebből lesz jobb játékos
 A játék magától ment. A mentést kóddal át is viheted
 (Beállítások > Mentés átvitele), a böngészős játékból is.
 
+Az első indítás és az első világjárás egy-két percig készíti elő a grafikát.
+Ettől a gép felmelegszik, és pár percig lassabb lehet. Ez csak egyszer van így.
+
 A grafikát a játék magától a géphez igazítja. Kézzel: Beállítások > Grafika.
 A nyelv a főmenüben váltható. A beállítások és a mentés helye:
 ~/Library/Application Support/GRUND
@@ -87,6 +90,9 @@ Quests bring money, fame and experience. They pay for better skills, new boots
 and plane tickets, then come a professional contract and the national team.
 The game saves by itself. A code moves your progress to another computer
 (Settings > Move your save), also from the browser game.
+
+The first start and the first world tour prepare the graphics for a minute or two.
+This heats up the computer, so it can be slower for some minutes. It happens only once.
 
 The game adjusts the graphics to your computer by itself. By hand:
 Settings > Graphics. The language button is in the main menu.

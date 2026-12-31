@@ -60,7 +60,6 @@ static func open() -> Settings:
 	if c.load(FILE) == OK:
 		for k in KEYS:
 			s.set(k, c.get_value("game", k, s.get(k)))
-		s.cap = mini(s.cap + 1, AUTO.size() - 1) # one more try with every start; only used when there is room
 	s.pick()
 	s._first = [s.level_, s.cap]
 	return s
