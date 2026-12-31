@@ -1,28 +1,42 @@
-import * as THREE from 'three'; import { FsPass, fsMat } from './engine.ts'; import { noiseTex } from './noise.ts';
+import * as THREE from 'three';
+import { FOG_GLSL, fogUniforms, setHaze, type Haze } from './light.ts';
+import { noiseTex } from './noise.ts';
+import { SKIES } from './skies.ts';
 export type Tod = 'day' | 'golden' | 'night' | 'dusk'; export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow' | 'fog';
-export interface LightSet { sun: THREE.Vector3; sunColor: THREE.Color; sunI: number; amb: number; exposure: number; fog: THREE.Color; fogD: number; crowd: THREE.Color; flood: number; bloom: number; warm: number }
+/** all light is on one scale: a white sheet on open ground in daylight shines with 1 */
+export interface LightSet { sun: THREE.Vector3; sunColor: THREE.Color; sunI: number; /** light of the sky alone on open ground */ amb: THREE.Color; exposure: number; fog: THREE.Color; fogD: number; crowd: THREE.Color; flood: number; bloom: number; sky: string; level: number; haze: Haze; disc: number }
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
-export function lightSet(t: Tod, w: Weather, az = 0.9): LightSet {
-  const el = t === 'day' ? 0.86 : t === 'golden' ? 0.36 : t === 'dusk' ? 0.12 : 0.95, sun = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)), wet = w !== 'clear'; const o: LightSet = t === 'day' ? { sun, sunColor: C(1, 0.955, 0.88), sunI: 4.6, amb: 1.25, exposure: 1.08, fog: C(0.62, 0.74, 0.88), fogD: 0.0011, crowd: C(0.95, 0.95, 0.98), flood: 0, bloom: 0.35, warm: 0.1 }
-    : t === 'golden' ? { sun, sunColor: C(1, 0.72, 0.44), sunI: 5.4, amb: 1.35, exposure: 1.22, fog: C(0.86, 0.62, 0.44), fogD: 0.0016, crowd: C(0.85, 0.66, 0.52), flood: 0.2, bloom: 0.6, warm: 0.6 } : t === 'dusk' ? { sun, sunColor: C(1, 0.94, 0.86), sunI: 2.7, amb: 0.65, exposure: 1.12, fog: C(0.2, 0.2, 0.34), fogD: 0.0014, crowd: C(0.42, 0.42, 0.55), flood: 0.8, bloom: 0.8, warm: 0 }
-    : { sun, sunColor: C(0.97, 0.985, 1), sunI: 3.3, amb: 0.62, exposure: 1.12, fog: C(0.02, 0.028, 0.05), fogD: 0.0012, crowd: C(0.42, 0.44, 0.5), flood: 1, bloom: 0.85, warm: -0.15 };
-  if (wet && t !== 'night' && t !== 'dusk') { const k = w === 'cloudy' ? 0.34 : 0.14; o.sunI *= k; o.amb *= 1.12; o.sunColor.lerp(C(1, 1, 1), 0.7); o.fog.lerp(C(0.62, 0.66, 0.7), 0.8); o.crowd.multiplyScalar(0.82); o.warm = -0.1; o.exposure *= 1.12; } if (w === 'rain') o.fogD *= 3; if (w === 'fog') o.fogD *= 9; if (w === 'snow') { o.fogD *= 3.6; o.exposure *= 0.94; } return o;
+/** which photo stands over which hour and weather, and how bright it is */
+const PICK: Record<Tod, [clear: string, grey: string, level: number, exposure: number]> = { day: ['day', 'overcast', 1, 0.62], golden: ['golden', 'overcast', 0.8, 0.8], dusk: ['dusk', 'overcast', 0.16, 2.2], night: ['night', 'night', 0.012, 1] };
+
+export function lightSet(t: Tod, w: Weather, az = 0.9, name?: string): LightSet {
+  const [a, b, level, ex] = PICK[t], grey = w === 'rain' || w === 'fog' || w === 'snow' || w === 'cloudy', sky = name ?? (grey ? b : a), M = SKIES[sky] ?? SKIES.day, k = level * (grey && t !== 'night' ? 0.55 : 1); let el = (M.el * Math.PI) / 180; const amb = C(...(M.sky as [number, number, number])).multiplyScalar(k / Math.PI);
+  let s = C(...(M.sun as [number, number, number])).multiplyScalar(k); const weak = Math.max(s.r, s.g, s.b) < 0.25 * k; if (weak) { /* sun behind cloud: the brightest part of the sky still gives a direction */ s = C(...(M.hz[2] as [number, number, number])); s.multiplyScalar((k * (t === 'dusk' ? 1.5 : 0.7)) / Math.max(s.r, s.g, s.b)); el = Math.max(el, t === 'dusk' ? 0.32 : 0.7); } if (t === 'night') { el = 0.9; s = C(0.7, 0.8, 1).multiplyScalar(0.03); }
+  const I = Math.max(s.r, s.g, s.b), sun = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)), hz = M.hz.map((q) => C(...(q as [number, number, number])).multiplyScalar(k)); const all = amb.clone().add(s.clone().multiplyScalar(Math.max(0.35, sun.y) / Math.PI)), d = { clear: 0.0007, cloudy: 0.0011, rain: 0.0034, snow: 0.0042, fog: 0.016 }[w] * (t === 'golden' ? 1.6 : 1);
+  return { sun, sunColor: s.clone().multiplyScalar(1 / I), sunI: I, amb, exposure: ex * (grey ? 1.5 : 1), fog: hz[1].clone(), fogD: d, crowd: all.clone().multiplyScalar(0.8), flood: t === 'night' ? 1 : t === 'dusk' ? 0.8 : t === 'golden' ? 0.2 : 0, bloom: t === 'night' ? 1.3 : t === 'dusk' ? 1.1 : t === 'golden' ? 1 : 0.8, sky, level: k, haze: { away: hz[0], side: hz[1], sun: hz[2].clone().multiplyScalar(0.8), density: d, falloff: w === 'fog' ? 0.05 : 0.012 }, disc: weak || t === 'night' ? 0 : 1 };
 }
-const skyFs = `varying vec2 vUv; uniform sampler2D nz; uniform vec3 sun; uniform float tod,cloud,seed; const float PI=3.14159265;
-float fbm(vec2 p){ return texture2D(nz,p).r*.55+texture2D(nz,p*2.7+.31).r*.3+texture2D(nz,p*7.1+.7).g*.15; }
-void main(){ float ph=(vUv.x-.5)*2.*PI, th=(vUv.y-.5)*PI; vec3 d=vec3(cos(th)*cos(ph),sin(th),cos(th)*sin(ph)); float h=max(d.y,0.), mu=max(dot(d,sun),0.); vec3 c;
- vec3 dz=vec3(.13,.33,.80),dh=vec3(.70,.88,1.10), gz=vec3(.13,.22,.46),gh=vec3(1.,.56,.27), nzc=vec3(.0035,.006,.017),nh=vec3(.022,.026,.05), uz=vec3(.03,.045,.13),uh=vec3(.52,.24,.2);
- vec3 z=tod<.5?dz:tod<1.5?gz:tod<2.5?uz:nzc, hz=tod<.5?dh:tod<1.5?gh:tod<2.5?uh:nh; float k=pow(1.-h,tod<.5?3.2:tod<1.5?3.8:4.6); c=mix(z,hz,k);
- if(tod<2.5&&tod>.5) c+=vec3(1.,.42,.16)*pow(mu,5.)*.55*pow(1.-h,2.); if(tod<1.5){ c+=vec3(1.,.9,.72)*(pow(mu,900.)*26.+pow(mu,60.)*.35+pow(mu,8.)*.1)*(1.-cloud*.9); }
- if(tod>2.5){ float s=texture2D(nz,vec2(ph,th)*3.1).a; c+=step(.993,s)*vec3(.55,.6,.75)*h*(1.-cloud)*texture2D(nz,vec2(ph,th)*1.3).a; vec3 mn=normalize(vec3(-.5,.5,-.6)); float m=dot(d,mn); c+=vec3(.9,.92,1.)*smoothstep(.99965,.9998,m)*1.4*(1.-cloud)+vec3(.12,.14,.2)*pow(max(m,0.),300.)*(1.-cloud); }
- if(d.y>.01){ vec2 q=d.xz/(d.y+.16)*.085+seed; float n=fbm(q+.03*fbm(q*3.)), cv=mix(.60,.18,cloud), a=smoothstep(cv,cv+.26,n)*smoothstep(.01,.14,d.y); float sh=fbm(q+sun.xz*.018); vec3 lit=tod<.5?vec3(1.05):tod<1.5?vec3(1.25,.78,.5):tod<2.5?vec3(.36,.24,.27):vec3(.035,.04,.055); vec3 dk=tod<.5?vec3(.52,.58,.68):tod<1.5?vec3(.4,.32,.38):tod<2.5?vec3(.09,.09,.15):vec3(.012,.015,.025); vec3 cc=mix(lit,dk,clamp((n-cv)*1.7+(sh-n)*1.8+cloud*.35,0.,1.)); if(tod<1.5) cc+=lit*pow(mu,6.)*.5*(1.-cloud); c=mix(c,cc,a*mix(.88,1.,cloud)); }
- if(d.y<0.){ vec3 g=hz*mix(.55,.22,min(1.,-d.y*3.)); c=mix(g,vec3(.1,.098,.08)*(tod<1.5?1.:.12),smoothstep(0.,-.15,d.y)); } gl_FragColor=vec4(c,1.); }`;
+const VS = 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*viewMatrix*vec4(cameraPosition+position*200.,1.); gl_Position=vec4(p.xy,p.w*.9999995,p.w); }';
+const FS = `varying vec3 vD; uniform sampler2D tB,tG,nz; uniform float uRot,uK,uEnv,uT; uniform vec3 uSun,uDisc,uGround; ${FOG_GLSL}
+void main(){ vec3 d=normalize(vD); float el=degrees(asin(clamp(d.y,-1.,1.))); vec2 u=vec2(.5+(atan(d.z,d.x)-uRot)*.15915494,1.-(90.-el)/95.625); vec2 q=d.xz/(abs(d.y)+.25); u+=(texture2D(nz,q*.9+uT*.0006).rg-.5)*vec2(.0007,.0014)*step(uEnv,.5);
+ vec3 c=pow(textureLod(tB,u,0.).rgb,vec3(2.2))*exp2(textureLod(tG,u,0.).r*6.)*uK; float mu=dot(d,uSun);
+ if(uEnv<.5){ float r=degrees(acos(clamp(mu,-1.,1.))); c+=uDisc*(smoothstep(.55,.42,r)*90.+exp(-r*2.2)*3.+exp(-r*.35)*.12); c=mix(glHaze(d),c,glClear(vec3(d.x,max(d.y,.0005),d.z),30000.,cameraPosition.y)); }
+ else c=mix(c,uGround,smoothstep(.01,-.02,d.y));
+ gl_FragColor=vec4(c,1.); }`;
+type Pair = { b: THREE.Texture; g: THREE.Texture }; const CACHE = new Map<string, Promise<Pair>>();
+const load = (n: string) => { let p = CACHE.get(n); if (!p) { const one = async (f: string) => { const t = await new THREE.TextureLoader().loadAsync(`sky/${f}.webp`); t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.userData.shared = true; return t; }; p = Promise.all([one(n), one(n + '_g')]).then(([b, g]) => ({ b, g })); CACHE.set(n, p); while (CACHE.size > 3) { const k = CACHE.keys().next().value!; CACHE.get(k)!.then((q) => { q.b.dispose(); q.g.dispose(); }); CACHE.delete(k); } } return p; };
+
+/** The photo of a sky: a dome for the eye, light and reflections for everything under it. */
 export class Sky {
-  rt = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }); private pm: THREE.PMREMGenerator; env: THREE.WebGLRenderTarget | null = null; private fs = new FsPass(); private mat = fsMat(skyFs, { nz: { value: noiseTex() }, sun: { value: new THREE.Vector3() }, tod: { value: 0 }, cloud: { value: 0 }, seed: { value: 0 } });
-  private r: THREE.WebGLRenderer;
-  constructor(r: THREE.WebGLRenderer) { this.r = r; this.pm = new THREE.PMREMGenerator(r); this.rt.texture.mapping = THREE.EquirectangularReflectionMapping; this.rt.texture.userData.shared = true; }
-  apply(scene: THREE.Scene, t: Tod, w: Weather, L: LightSet, seed = 0) {
-    const u = this.mat.uniforms; u.sun.value.copy(L.sun); u.tod.value = { day: 0, golden: 1, dusk: 2, night: 3 }[t]; u.cloud.value = w === 'clear' ? 0.12 : w === 'cloudy' ? 0.75 : 1; u.seed.value = seed; if (t === 'dusk') u.sun.value.set(0.7, 0.05, 0.7).normalize(); const prev = this.r.getRenderTarget(); this.fs.draw(this.r, this.mat, this.rt); this.r.setRenderTarget(prev);
-    this.env?.dispose(); this.env = this.pm.fromEquirectangular(this.rt.texture); scene.background = this.rt.texture; scene.environment = this.env.texture; scene.environmentIntensity = L.amb * (t === 'night' ? 9 : t === 'dusk' ? 2.2 : 1); scene.fog = new THREE.FogExp2(L.fog.getHex(), L.fogD); (scene.fog as THREE.FogExp2).color.copy(L.fog);
+  dome: THREE.Mesh; env: THREE.WebGLCubeRenderTarget | null = null; private r: THREE.WebGLRenderer; u: Record<string, THREE.IUniform>;
+  constructor(r: THREE.WebGLRenderer) {
+    this.r = r; this.u = { tB: { value: null }, tG: { value: null }, nz: { value: noiseTex() }, uRot: { value: 0 }, uK: { value: 1 }, uEnv: { value: 0 }, uT: { value: 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uDisc: { value: new THREE.Color(0) }, uGround: { value: new THREE.Color(0.2, 0.19, 0.17) }, ...fogUniforms() };
+    this.dome = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false })); this.dome.frustumCulled = false; this.dome.renderOrder = 900;
   }
+  /** ground: what the land reflects upwards, as a colour */
+  async apply(scene: THREE.Scene, L: LightSet, ground = new THREE.Color(0.3, 0.28, 0.25)) {
+    const { u, r } = this; let t: Pair | null = null; try { t = await load(L.sky); } catch { console.warn('sky photo missing', L.sky); } if (t) { u.tB.value = t.b; u.tG.value = t.g; } u.uRot.value = Math.atan2(L.sun.z, L.sun.x); u.uK.value = t ? L.level : 0; u.uSun.value.copy(L.sun); u.uDisc.value.copy(L.sunColor).multiplyScalar(L.disc * Math.min(1, L.sunI / 3)); const e = L.sunColor.clone().multiplyScalar((L.sunI * Math.max(0, L.sun.y)) / Math.PI).add(L.amb); u.uGround.value.copy(ground).multiply(e);
+    setHaze(L.haze, L.sun); const s = new THREE.Scene(); u.uEnv.value = 1; s.add(this.dome); const pm = new THREE.PMREMGenerator(r); this.env?.dispose(); this.env = pm.fromScene(s, 0, 0.05, 1000) as THREE.WebGLCubeRenderTarget; pm.dispose(); u.uEnv.value = 0;
+    scene.add(this.dome); scene.background = null; scene.environment = this.env.texture; scene.environmentIntensity = 1; scene.fog = new THREE.FogExp2(0, L.fogD * 1.6); (scene.fog as THREE.FogExp2).color.copy(L.fog);
+  }
+  dispose() { this.env?.dispose(); this.env = null; this.dome.removeFromParent(); this.dome.geometry.dispose(); (this.dome.material as THREE.Material).dispose(); }
 }

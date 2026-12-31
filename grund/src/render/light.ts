@@ -1,0 +1,130 @@
+import * as THREE from 'three';
+
+/**
+ * One lighting layer for every lit surface in the game. The pieces of the three.js standard shader that deal with
+ * sun shadows, sky light, reflections and fog are replaced once, here, and every MeshStandardMaterial picks them up:
+ *  - sun shadows in two cascades whose edge gets softer with the distance to whatever casts them
+ *  - bounce light from a path traced irradiance volume (tools/bake), falling back to the sky's own light
+ *  - reflections that go dark where the volume says little light arrives
+ *  - haze that takes its colour from the horizon of the sky photo
+ *  - the share of direct light per pixel, kept in alpha, so that ambient occlusion never dims the sun
+ */
+const v4 = (x = 0, y = 0, z = 0, w = 0) => ({ value: new THREE.Vector4(x, y, z, w) });
+const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
+const no3d = new THREE.Data3DTexture(new Uint16Array(4 * 9), 1, 1, 9); no3d.type = THREE.HalfFloatType; no3d.format = THREE.RGBAFormat; no3d.needsUpdate = true;
+const no2d = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); no2d.needsUpdate = true;
+export const blank2d = no2d;
+
+export const LU = {
+  /** irradiance volume: min corner + on/off, size + slices, (normal offset, reflection damping, edge fade, gain) */
+  uGi: { value: no3d as THREE.Data3DTexture }, uGiA: v4(), uGiB: v4(1, 1, 1, 1), uGiC: v4(0.9, 1, 6, 1),
+  /** closest caster per block: near cascade left, far cascade right */
+  uBlk: { value: no2d as THREE.Texture }, uBlkA: v4(100, 100, 40, 40),
+  /** tangent of the sun's radius, taps, widest penumbra in metres, number of cascades */
+  uSoft: v4(0.012, 5, 0.6, 1),
+  /** horizon colours away from, beside and towards the sun */
+  uFogA: v3(0.6, 0.7, 0.8), uFogB: v3(0.6, 0.7, 0.8), uFogC: v3(0.6, 0.7, 0.8),
+  /** density per metre, height falloff, ground level, clear distance */
+  uFogP: v4(0.001, 0.02, 0, 0), uFogS: v4(1, 0, 0, 0),
+};
+const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const;
+export const pick = (...k: (keyof typeof LU)[]) => Object.fromEntries(k.map((n) => [n, LU[n]])) as Record<string, THREE.IUniform>;
+export const fogUniforms = () => pick(...fgNames);
+
+/** haze along a view ray; also used by the sky dome, water and particles so that everything meets at the horizon */
+export const FOG_GLSL = `uniform vec3 uFogA,uFogB,uFogC; uniform vec4 uFogP,uFogS;
+vec3 glHaze(vec3 d){ float c=dot(d.xz,uFogS.xy)/max(length(d.xz),1e-4); vec3 a=mix(uFogA,uFogB,smoothstep(-1.,.3,c)); return mix(a,uFogC,pow(max(c,0.),5.)*exp(-max(d.y,0.)*4.)); }
+float glClear(vec3 d,float l,float y){ float b=uFogP.y,k=uFogP.x*exp(-max(y-uFogP.z,-4.)*b),t=d.y*b,m=max(l-uFogP.w,0.); float o=k*(abs(t*m)>1e-3?(1.-exp(-clamp(m*t,-30.,30.)))/t:m); return exp(-min(o,40.)); }`;
+
+const GI_GLSL = `uniform highp sampler3D uGi; uniform vec4 uGiA,uGiB,uGiC;
+vec3 glWorld(vec3 p){ return ((vec4(p,1.)-viewMatrix[3])*viewMatrix).xyz; }
+/* first order spherical harmonics, one channel per texel, reconstructed without negative lobes */
+vec3 giEval(vec4 r,vec4 g,vec4 b,vec3 n){ vec3 R0=max(vec3(r.w,g.w,b.w),1e-5),L=max(vec3(length(r.xyz),length(g.xyz),length(b.xyz)),1e-6); vec3 q=clamp(.5+.5*vec3(dot(r.xyz,n),dot(g.xyz,n),dot(b.xyz,n))/L,0.,1.); vec3 k=min(L/R0,.97),p=1.+2.*k,a=(1.-k)/(1.+k); return PI*R0*(a+(1.-a)*(p+1.)*pow(q,p)); }
+float giFetch(vec3 wp,vec3 wn,out vec4 r,out vec4 g,out vec4 b){ vec3 s=uGiB.xyz,q=(wp+wn*uGiC.x-uGiA.xyz)/s; vec3 e=min(q,1.-q)*s; float w=uGiA.w*smoothstep(0.,uGiC.z,min(e.x,e.z)+.01)*step(-1.2,e.y)*(1.-smoothstep(0.,8.,-min(1.-q.y,0.)*s.y)); if(w<=0.) return 0.; float nz=uGiB.w,D=3.*(nz+2.); q=clamp(q,0.,1.); float z=clamp(q.z*nz,.5,nz-.5)+1.; r=textureLod(uGi,vec3(q.xy,z/D),0.); g=textureLod(uGi,vec3(q.xy,(z+nz+2.)/D),0.); b=textureLod(uGi,vec3(q.xy,(z+2.*nz+4.)/D),0.); return w; }`;
+
+const SHADOW_GLSL = `uniform sampler2D uBlk; uniform vec4 uBlkA,uSoft;
+float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.;
+ if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 u=clamp(c.xy+vogelDiskSample(i,9,phi)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5) return 1.; pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
+ float s=0.; int N=int(uSoft.y); for(int i=0;i<32;i++){ if(i>=N) break; s+=texture(m,vec3(c.xy+vogelDiskSample(i,N,phi)*pen,c.z)); } return s/float(N); }
+float glInside(vec4 sc){ vec2 e=abs(sc.xy/sc.w-.5)*2.; return 1.-smoothstep(.86,.98,max(e.x,e.y)); }`;
+
+const C = THREE.ShaderChunk as Record<string, string>; let done = false;
+const swap = (k: string, a: string | RegExp, b: string) => { const s = C[k], t = s.replace(a as any, () => b); if (s === t) console.warn('light: chunk changed', k); C[k] = t; };
+
+function patchChunks() {
+  if (done || (C as any).__glx) return; done = true; (C as any).__glx = '1';
+  // ---- sun shadows
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/#endif\s*$/, `
+	#if defined( GLX ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
+	${SHADOW_GLSL}
+	#define SUNX
+	#endif
+#endif
+`);
+  swap('lights_fragment_begin', /#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS \)[\s\S]*?#endif\s*\n\s*RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/, `#if defined( SUNX ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		directionalLightShadow = directionalLightShadows[ i ];
+		if ( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0. ) {
+			#if UNROLLED_LOOP_INDEX == 0
+				float glPhi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] ), glS = 1.;
+				#if NUM_DIR_LIGHT_SHADOWS > 1
+				if ( glIn < 1. && uSoft.w > 1.5 ) { float o = glInside( vDirectionalShadowCoord[ 1 ] ); if ( o > 0. ) glS = mix( 1., glCascade( directionalShadowMap[ 1 ], vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias, 1, glPhi ), o ); }
+				#endif
+				if ( glIn > 0. ) glS = mix( glS, glCascade( directionalShadowMap[ 0 ], vDirectionalShadowCoord[ 0 ], directionalLightShadow.shadowBias, 0, glPhi ), glIn );
+				directLight.color *= mix( 1., glS, directionalLightShadow.shadowIntensity );
+			#endif
+		}
+		#elif defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		directionalLightShadow = directionalLightShadows[ i ];
+		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+		#endif
+
+		#if defined( SUNX ) && UNROLLED_LOOP_INDEX == 1
+		if ( uSoft.w < 1.5 ) /* the second light only carries the wide cascade */
+		#endif
+		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );`);
+  // ---- light from everywhere else
+  C.envmap_physical_pars_fragment += `\n#ifdef GLX\n${GI_GLSL}\nfloat glLift=1.; vec3 glBounce=vec3(-1.); float glWet=0.;\n#endif\n`;
+  swap('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', `#if defined( GLX ) && defined( STANDARD )
+				vec3 glWp = glWorld( geometryPosition ), glN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ); vec4 glr, glg, glb; float glK = giFetch( glWp, glN, glr, glg, glb );
+				vec3 glE = getIBLIrradiance( geometryNormal ); if ( glK > 0. ) { vec3 e = giEval( glr, glg, glb, glN ) * uGiC.w; if ( glBounce.x >= 0. ) e = glBounce * clamp( e / max( giEval( glr, glg, glb, vec3( 0., 1., 0. ) ), vec3( 1e-4 ) ), .25, 1.6 ); glE = mix( glE, e, glK ); } irradiance += glE * glLift;
+			#else
+				irradiance += getIBLIrradiance( geometryNormal );
+			#endif`);
+  swap('lights_fragment_maps', 'radiance += iblRadiance;', `#if defined( GLX ) && defined( STANDARD ) && defined( ENVMAP_TYPE_PMREM )
+		if ( glK > 0. ) { vec3 r = transformDirectionByInverseViewMatrix( reflect( - geometryViewDir, geometryNormal ), viewMatrix ); float a = dot( giEval( glr, glg, glb, r ), vec3( .333 ) ) * uGiC.w, b = dot( getIBLIrradiance( reflect( - geometryViewDir, geometryNormal ) ), vec3( .333 ) ); iblRadiance *= mix( 1., clamp( a / max( b, 1e-4 ), .04, 1.6 ), glK * uGiC.y * mix( .6, 1., material.roughness ) ); }
+	#endif
+	radiance += iblRadiance;`);
+  // ---- how much of a pixel is direct light (alpha); see-through things add to it by themselves
+  swap('opaque_fragment', 'diffuseColor.a = 1.0;', `#if defined( GLX ) && defined( STANDARD )
+{ float a = dot( reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular * .5, vec3( .3333 ) ), b = dot( outgoingLight, vec3( .3333 ) ); diffuseColor.a = 1. - clamp( a / max( b, 1e-4 ), 0., 1. ); }
+#else
+diffuseColor.a = 1.0;
+#endif`);
+  // ---- haze
+  C.fog_pars_fragment = `#if defined( USE_FOG ) && defined( GLX )\n${FOG_GLSL}\n#endif\n` + C.fog_pars_fragment;
+  C.fog_fragment = `#if defined( USE_FOG ) && defined( GLX ) && defined( STANDARD )
+	{ vec3 d = glWorld( - vViewPosition ) - cameraPosition; float l = length( d ); d /= max( l, 1e-4 ); gl_FragColor.rgb = mix( glHaze( d ), gl_FragColor.rgb, glClear( d, l, cameraPosition.y ) ); }
+#else
+${C.fog_fragment}
+#endif
+`;
+}
+
+const hook = function (this: any, s: THREE.WebGLProgramParametersWithUniforms, r: THREE.WebGLRenderer) {
+  this.__own?.call(this, s, r); if (this.userData.plainLight) return;
+  for (const k of [...giNames, ...shNames, ...fgNames]) s.uniforms[k] = LU[k]; s.fragmentShader = '#define GLX\n' + s.fragmentShader;
+};
+let installed = false;
+/** must run before the first material is compiled */
+export function installLight() {
+  if (installed) return; installed = true; patchChunks(); const P = THREE.MeshStandardMaterial.prototype as any;
+  Object.defineProperty(P, 'onBeforeCompile', { configurable: true, get() { return hook; }, set(f) { this.__own = f; } });
+  P.customProgramCacheKey = function () { return 'glx' + (this.userData.plainLight ? 'p' : '') + (this.__own ? this.__own.toString() : ''); };
+}
+installLight();
+
+export interface Haze { away: THREE.Color; side: THREE.Color; sun: THREE.Color; density: number; falloff: number; clear?: number }
+export function setHaze(h: Haze, sun: THREE.Vector3) { LU.uFogA.value.set(h.away.r, h.away.g, h.away.b); LU.uFogB.value.set(h.side.r, h.side.g, h.side.b); LU.uFogC.value.set(h.sun.r, h.sun.g, h.sun.b); LU.uFogP.value.set(h.density, h.falloff, 0, h.clear ?? 0); const l = Math.hypot(sun.x, sun.z) || 1; LU.uFogS.value.set(sun.x / l, sun.z / l, 0, 0); }
+
+/** size of the sun in the sky: a haze-softened disc is wider, so shadows blur sooner */
+export function setSoftness(tan: number, taps: number, widest: number, cascades: number) { LU.uSoft.value.set(tan, taps, widest, cascades); }
