@@ -84,11 +84,13 @@ function paintPrint(cv: HTMLCanvasElement, k: KitSpec, p: KitPrint) {
 }
 const tex = (cv: HTMLCanvasElement, aniso: number) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
 const canvas = (n: number) => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
+/** the smaller versions of a sheet average its colours the way the eye does, so stripes keep their colour from the stands */
+const shrink = (t: THREE.Texture, cv: HTMLCanvasElement) => { const L = [cv]; for (let c = cv; c.width > 1;) { const n = canvas(c.width >> 1); n.getContext('2d')!.drawImage(c, 0, 0, n.width, n.width); L.push(n); c = n; } t.mipmaps = L as any; t.generateMipmaps = false; return t; };
 /** one shirt sheet is shared by the whole team; each player adds his own small print */
 export interface KitTex { map: THREE.Texture; print: THREE.Texture | null; boots: string; band: string | null; dispose(): void }
 const shared = new Map<string, { t: THREE.Texture; n: number }>();
 export function kitTexture(k: KitSpec, p: KitPrint, size = 1024, aniso = 4): KitTex {
-  const key = [k.pattern, k.c1, k.c2, k.shorts, k.socks, p.sponsor, p.code, size, aniso].join('|'); let s = shared.get(key); if (!s) { const cv = canvas(size); paintKit(cv, k, p); s = { t: tex(cv, aniso), n: 0 }; shared.set(key, s); } s.n++; const own = s;
+  const key = [k.pattern, k.c1, k.c2, k.shorts, k.socks, p.sponsor, p.code, size, aniso].join('|'); let s = shared.get(key); if (!s) { const cv = canvas(size); paintKit(cv, k, p); s = { t: shrink(tex(cv, aniso), cv), n: 0 }; shared.set(key, s); } s.n++; const own = s;
   let print: THREE.Texture | null = null; if (p.number !== undefined || p.name) { const cv = canvas(512); paintPrint(cv, k, p); print = tex(cv, aniso); print.premultiplyAlpha = true; }
   const band = p.captain ? (['ffd21f', 'f4f4f4', '16181c'].sort((a, b) => colorDist(b, k.pattern === 'v' ? k.c2 : k.c1) - colorDist(a, k.pattern === 'v' ? k.c2 : k.c1))[0]) : null; let dead = false;
   return { map: s.t, print, boots: p.boots ?? BOOTS[0], band, dispose: () => { if (dead) return; dead = true; print?.dispose(); if (--own.n <= 0) { own.t.dispose(); if (shared.get(key) === own) shared.delete(key); } } };
