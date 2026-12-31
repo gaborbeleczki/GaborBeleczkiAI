@@ -34,7 +34,7 @@ export class HumanLib {
   async load(root = 'human/', onProgress?: (n: number) => void) {
     this.root = root; const [h, a, mv] = await Promise.all([binary(root + 'human.bin'), binary(root + 'anim.bin'), binary(root + 'moves.bin')]); onProgress?.(0.5);
     const { head, base, buf } = parsePack(h); this.head = head; this.base = base; this.buf = buf; this.faces = head.faces;
-    const J = new Float32Array(63); head.joints.forEach((j: number[], i: number) => J.set(j, i * 3)); this.rig = { bones: head.bones, parents: head.parents, joints: J };
+    const J = new Float32Array(63); head.joints.forEach((j: number[], i: number) => J.set(j, i * 3)); this.rig = { bones: head.bones, parents: head.parents, joints: J, drop: head.drop };
     for (const p of head.parts) this.parts.set(p.name + p.lod, p); setSeams(head.seams); this.clips = parseClips(a, MIRROR); this.moves = buildMoves(mv, this.clips, this.rig.joints, this.rig.parents, MIRROR);
     await Promise.all(['skin_light.jpg', 'skin_light2.jpg', 'skin_dark.jpg', 'skin_dark2.jpg', 'skin_asian.jpg', 'skin_d.jpg', 'cloth.jpg', 'mask.png', 'brow.png', 'hair.png'].map((f) => this.texture(f))); onProgress?.(1);
   }
@@ -59,6 +59,13 @@ export class HumanLib {
       const ci = new Uint8Array(B, b + p.ci, p.n * 4), cw = new Uint8Array(B, b + p.cw!, p.n * 4); for (let i = 0; i < p.n; i++) for (let q = 0; q < 4; q++) { const o = ci[i * 4 + q] * 3, f = cw[i * 4 + q] / 255; pos[i * 3] += cage[o] * f; pos[i * 3 + 1] += cage[o + 1] * f; pos[i * 3 + 2] += cage[o + 2] * f; }
     }
     const idx = new Uint16Array(B, b + p.idx, p.t * 3), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    if (p.mor.down) { // the shape shoulders and sleeves take when the arms hang
+      const m = p.mor.down, dn = new Int16Array(p.n * 4), n = m.length === 1 ? p.n : m[2], d = new Int16Array(B, b + m[0], n * 3), ix = m.length === 1 ? null : new Uint16Array(B, b + m[1], n); for (let i = 0; i < n; i++) dn.set(d.subarray(i * 3, i * 3 + 3), (ix ? ix[i] : i) * 4); g.setAttribute('aDown', new THREE.BufferAttribute(dn, 4));
+    }
+    if (p.mor.fist) { // how every point of the hand moves when the fingers close or spread, and which points belong to the first finger
+      const fist = new Int16Array(p.n * 4), open = new Int16Array(p.n * 4), get = (k: string, f: (i: number, x: number, y: number, z: number) => void) => { const m = p.mor[k], n = m.length === 1 ? p.n : m[2], d = new Int16Array(B, b + m[0], n * 3), ix = m.length === 1 ? null : new Uint16Array(B, b + m[1], n); for (let i = 0; i < n; i++) f(ix ? ix[i] : i, d[i * 3], d[i * 3 + 1], d[i * 3 + 2]); };
+      get('fist', (i, x, y, z) => { fist[i * 4] = x; fist[i * 4 + 1] = y; fist[i * 4 + 2] = z; }); get('index', (i, x) => { fist[i * 4 + 3] = x; }); get('open', (i, x, y, z) => { open[i * 4] = x; open[i * 4 + 1] = y; open[i * 4 + 2] = z; }); g.setAttribute('aFist', new THREE.BufferAttribute(fist, 4)); g.setAttribute('aOpen', new THREE.BufferAttribute(open, 4));
+    }
     if (p.nor !== undefined) { g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(B.slice(b + p.nor, b + p.nor + n3)), 3, true)); g.setAttribute('aTan', new THREE.BufferAttribute(new Int8Array(B.slice(b + p.tan!, b + p.tan! + n3)), 3, true)); }
     else {
       const wid = new Uint16Array(B, b + p.wid!, p.n), acc = new Float32Array(n3), nor = new Float32Array(n3);
@@ -73,9 +80,16 @@ export class HumanLib {
     g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(B.slice(b + p.si, b + p.si + p.n * 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B.slice(b + p.sw, b + p.sw + p.n * 4)), 4, true)); g.setIndex(new THREE.BufferAttribute(idx.slice(), 1)); return g;
   }
   static remap(g: THREE.BufferGeometry, r: readonly number[], size = 1024) { const u = g.getAttribute('uv') as THREE.BufferAttribute; for (let i = 0; i < u.count; i++) u.setXY(i, (r[0] + clamp(u.getX(i), 0.004, 0.996) * r[2]) / size, 1 - (r[1] + (1 - clamp(u.getY(i), 0.004, 0.996)) * r[3]) / size); return g; }
+  /** the same data for parts without fingers, so that they can share one mesh with the hands */
+  static armless(g: THREE.BufferGeometry) { if (!g.getAttribute('aDown')) g.setAttribute('aDown', new THREE.BufferAttribute(new Int16Array(g.getAttribute('position').count * 4), 4)); return g; }
+  static handless(g: THREE.BufferGeometry) { if (!g.getAttribute('aFist')) for (const k of ['aFist', 'aOpen']) g.setAttribute(k, new THREE.BufferAttribute(new Int16Array(g.getAttribute('position').count * 4), 4)); return g; }
   static tag(g: THREE.BufferGeometry, v: number) { const n = g.getAttribute('position').count, a = new Float32Array(n).fill(v); g.setAttribute('tag', new THREE.BufferAttribute(a, 1)); return g; }
 }
 
+/** hanging arms: uDown says how far the left and the right arm hang */
+const ARM_DEF = 'attribute vec4 aDown; uniform vec2 uDown;', ARM = 'transformed+=aDown.xyz*(position.x>0.?uDown.x:uDown.y)*.00005;';
+/** fingers: uHand holds left and right hand (1 loosely closed, 0 hanging relaxed, -1 spread) and how far each first finger points */
+const HAND_DEF = 'attribute vec4 aFist,aOpen; uniform vec4 uHand;', HAND = `{ bool lf=position.x>0.; float h=lf?uHand.x:uHand.y; h=mix(h,-.6,(lf?uHand.z:uHand.w)*aFist.w*.001); transformed+=(aFist.xyz*max(h,0.)+aOpen.xyz*max(-h,0.))*.00005; }`;
 const noColor = new THREE.Color(0);
 let sharedTime = { value: 0 }; export const humanTime = sharedTime;
 /** average forehead colour of each painted skin, and the tones players should end up with, from fair to very dark */
@@ -94,11 +108,12 @@ const DETAIL = `vec3 dt=texture2D(normalMap,vNormalMapUv).rgb; vec3 mapN=vec3(dt
 function skinMaterial(lib: HumanLib, l: Look, sleeve: THREE.Color | null, cloth = false) {
   const s = l.skin, alt = l.seed % 5 < 2, key = s < 0 ? 'skin_asian' : s > 0.55 ? (alt ? 'skin_dark2' : 'skin_dark') : alt && !l.female ? 'skin_light2' : 'skin_light', m = new THREE.MeshStandardMaterial({ map: lib.tex[key], normalMap: lib.tex.skin_d, roughness: 0.54, metalness: 0 }); m.normalScale.setScalar(l.female ? 0.6 : 0.9);
   const t = skinTone(s), b = new THREE.Color(SKIN_BASE[key]), v = (hash('t' + l.seed) % 100) / 100 - 0.5; m.color.setRGB((t.r / b.r) * (1 + v * 0.10), (t.g / b.g) * (1 + v * 0.04), (t.b / b.b) * (1 - v * 0.02)); const hc = new THREE.Color(HAIR_COL[l.hairColor] ?? HAIR_COL.black), st = HAIR[hairStyle(l)], bw = (l.seed * 31) % 10 / 10;
-  const u = { uMask: { value: lib.tex.mask }, uBrow: { value: lib.tex.brow }, uGrain: { value: grain() }, uHair: { value: hc }, uAmt: { value: new THREE.Vector4(st[1], l.female ? 0 : l.beard === 0 ? 0.1 : l.beard === 1 ? 0.55 : 1, l.female ? 0.62 : 0.8 + bw * 0.3, st[2]) }, uBr: { value: bw > 0.5 ? 1 : 0 }, uSleeve: { value: sleeve ?? noColor }, uSl: { value: sleeve ? 1 : 0 }, uWet: { value: 0 }, uSh: { value: 1 }, uCov: { value: cloth ? 1 : 0 }, uTor: { value: l.female ? 0.016 : 0.010 }, /* shoulder and elbow; heights of neck, head, hip and knee of this very body */ uJa: { value: new THREE.Vector4() }, uJb: { value: new THREE.Vector4() } };
+  const u = { uMask: { value: lib.tex.mask }, uBrow: { value: lib.tex.brow }, uGrain: { value: grain() }, uHair: { value: hc }, uAmt: { value: new THREE.Vector4(st[1], l.female ? 0 : l.beard === 0 ? 0.1 : l.beard === 1 ? 0.55 : 1, l.female ? 0.62 : 0.8 + bw * 0.3, st[2]) }, uBr: { value: bw > 0.5 ? 1 : 0 }, uSleeve: { value: sleeve ?? noColor }, uSl: { value: sleeve ? 1 : 0 }, uWet: { value: 0 }, uSh: { value: 1 }, uCov: { value: cloth ? 1 : 0 }, uTor: { value: l.female ? 0.016 : 0.010 }, uHand: { value: new THREE.Vector4() }, uDown: { value: new THREE.Vector2() }, /* shoulder and elbow; heights of neck, head, hip and knee of this very body */ uJa: { value: new THREE.Vector4() }, uJb: { value: new THREE.Vector4() } };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vArm; varying vec3 vRest,vRN; varying float vHy; uniform float uSl,uCov,uTor; uniform vec4 uJa,uJb;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + HAND_DEF + ARM_DEF + '\nvarying float vArm; varying vec3 vRest,vRN; varying float vHy; uniform float uSl,uCov,uTor; uniform vec4 uJa,uJb;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      ${HAND} ${ARM}
       vRest=position; vRN=normal; vArm=0.; for(int i=0;i<4;i++){ float b=skinIndex[i]; if((b>5.5&&b<7.5)||(b>13.5&&b<15.5)) vArm+=skinWeight[i]; } transformed+=normal*uSl*.0045*smoothstep(.4,.6,vArm);
       { float ax=abs(position.x), t=dot(vec2(ax,position.y)-uJa.xy,uJa.zw), leg=(position.y-uJb.w)/(uJb.z-uJb.w); vHy=position.y-uJb.y;
         if(ax>uJa.x-.016) transformed-=normal*uCov*.014*smoothstep(.80,.68,t); else if(leg>1.02) transformed-=normal*uTor*smoothstep(uJb.x-.04,uJb.x-.12,position.y); else transformed-=normal*uCov*(.020*smoothstep(.235,.315,leg)+.010*smoothstep(.40,.47,leg)+.009*smoothstep(-.055,-.10,leg)); }`);
@@ -116,19 +131,20 @@ function skinMaterial(lib: HumanLib, l: Look, sleeve: THREE.Color | null, cloth 
       { float nl=dot(nonPerturbedNormal,directionalLights[0].direction); float k=smoothstep(-.32,.06,nl)*(1.-smoothstep(.06,.42,nl)); reflectedLight.directDiffuse+=diffuseColor.rgb*directionalLights[0].color*vec3(.075,.018,.008)*k*(1.-slv)*(1.-eye)*ao; }
       #endif
       reflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;`);
-  }; m.customProgramCacheKey = () => 'skin11'; return m;
+  }; m.customProgramCacheKey = () => 'skin13'; return m;
 }
 const rectV = (r: readonly number[]) => `vec4(${r.map((v) => v.toFixed(1)).join(',')})`;
 const PRINTS = Object.values(PRINT).map((r) => `{ vec2 p=(au-${rectV(r.slice(0, 4))}.xy)/${rectV(r.slice(0, 4))}.zw; if(p.x>0.&&p.y>0.&&p.x<1.&&p.y<1.){ vec4 r=${rectV(r.slice(4))}/512.; vec2 q=r.xy+p*r.zw; q.y=1.-q.y; vec2 k=r.zw/${rectV(r.slice(0, 4))}.zw*1024.; vec4 d=textureGrad(uPrint,q,dFdx(vMapUv)*k,dFdy(vMapUv)*k); diffuseColor.rgb=diffuseColor.rgb*(1.-d.a)+d.rgb; } }`).join('\n');
-export function clothMaterial(map: THREE.Texture, rough = 0.78, flutter = 1, tint?: { top: THREE.Color; leg: number; split: number }, kit?: KitTex | null, folds?: THREE.Texture) {
+export function clothMaterial(map: THREE.Texture, rough = 0.78, flutter = 1, tint?: { top: THREE.Color; leg: number; split: number }, kit?: KitTex | null, folds?: THREE.Texture, hand?: { value: THREE.Vector4 }, down?: { value: THREE.Vector2 }) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: 0, side: THREE.DoubleSide, normalMap: folds ?? null }), bc = new THREE.Color('#' + (kit?.boots ?? 'f5f5f5')), light = bc.r * 0.3 + bc.g * 0.6 + bc.b * 0.1 > 0.3; m.normalScale.setScalar(1.25);
-  const u = { uT: sharedTime, uFl: { value: 0 }, uDy: { value: 0 }, uWet: { value: 0 }, uSh: { value: 1 }, uTint: { value: tint?.top ?? new THREE.Color(1, 1, 1) }, uLeg: { value: new THREE.Vector2(tint?.leg ?? 1, tint?.split ?? 9) }, uPrint: { value: kit?.print ?? null }, uBoot: { value: bc }, uBoot2: { value: new THREE.Color(light ? '#141414' : '#f2f2f2') }, uBand: { value: kit?.band ? new THREE.Vector4(...new THREE.Color('#' + kit.band).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) } }; m.userData.u = u; const pr = !!kit?.print;
+  const u = { uT: sharedTime, uFl: { value: 0 }, uDy: { value: 0 }, uWet: { value: 0 }, uSh: { value: 1 }, uTint: { value: tint?.top ?? new THREE.Color(1, 1, 1) }, uLeg: { value: new THREE.Vector2(tint?.leg ?? 1, tint?.split ?? 9) }, uPrint: { value: kit?.print ?? null }, uBoot: { value: bc }, uBoot2: { value: new THREE.Color(light ? '#141414' : '#f2f2f2') }, uBand: { value: kit?.band ? new THREE.Vector4(...new THREE.Color('#' + kit.band).toArray(), 1) : new THREE.Vector4(0, 0, 0, 0) } }; if (hand) (u as any).uHand = hand; (u as any).uDown = down ?? { value: new THREE.Vector2() }; m.userData.u = u; const pr = !!kit?.print;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tag; attribute vec2 aHem; uniform float uT,uFl,uDy; varying float vTag; varying vec3 vRest;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + (hand ? HAND_DEF : '') + ARM_DEF + '\nattribute float tag; attribute vec2 aHem; uniform float uT,uFl,uDy; varying float vTag; varying vec3 vRest;').replace('#include <skinning_vertex>', `#include <skinning_vertex>
 #ifdef USE_SKINNING
       { /* the hem of the shirt hangs freely, but a thigh or the seat that comes out from under it carries it along */ float s=aHem.x+aHem.y; if(s>0.){ vec3 n=normalize(objectNormal),b=((getBoneMatrix(0.)*(1.-s)+getBoneMatrix(9.)*aHem.x+getBoneMatrix(17.)*aHem.y)*vec4(position,1.)).xyz+n*.003; transformed=mix(transformed,b,smoothstep(-.006,.014,dot(b-transformed,n))*smoothstep(1.05,.97,position.y-uDy)); } }
 #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      ${hand ? HAND : ''} ${ARM}
       vTag=tag; vRest=position; if(tag<1.5){ float py=position.y-uDy, hang=tag<.5?smoothstep(1.32,.92,py):smoothstep(.95,.6,py); float w=sin(position.y*31.+uT*19.+position.x*9.)*.55+sin(position.x*27.-uT*23.+position.z*17.)*.45; transformed+=normal*w*uFl*hang*.010*${flutter.toFixed(1)}; if(tag>.5) transformed-=normal*.015*smoothstep(.85,.92,py); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTag; varying vec3 vRest; uniform float uWet,uSh; uniform vec3 uTint,uBoot,uBoot2; uniform vec2 uLeg; uniform vec4 uBand; uniform sampler2D uPrint;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vTag>2.5&&vTag<3.5?.36:roughness; roughnessFactor-=uWet*.25; ')
@@ -140,7 +156,7 @@ export function clothMaterial(map: THREE.Texture, rough = 0.78, flutter = 1, tin
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float ao=gl_FrontFacing?dt.b:.35; reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=ao; reflectedLight.directDiffuse*=mix(1.,ao,.55); reflectedLight.directSpecular*=ao; } reflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;`)
       .replace('#include <opaque_fragment>', `{ float ndv=saturate(dot(normal,normalize(vViewPosition))); if(vTag<2.5) outgoingLight+=(diffuseColor.rgb*.8+.03)*pow(1.-ndv,3.)*.22*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse); }\n#include <opaque_fragment>`);
-  }; m.customProgramCacheKey = () => 'cloth6' + flutter + (tint ? 't' : '') + (kit ? 'k' : '') + (pr ? 'p' : ''); return m;
+  }; m.customProgramCacheKey = () => 'cloth8' + flutter + (hand ? 'h' : '') + (tint ? 't' : '') + (kit ? 'k' : '') + (pr ? 'p' : ''); return m;
 }
 /** strands: soft-edged cards lit along their length, with the two highlights real hair has */
 function hairMaterial(lib: HumanLib, l: Look) {
@@ -163,8 +179,9 @@ function hairMaterial(lib: HumanLib, l: Look) {
 
 /** duck-typed skeleton: the animator writes the bone matrices, three.js only uploads them once per frame */
 class PoseSkeleton { boneMatrices: Float32Array; boneTexture: THREE.DataTexture; bones: any[] = []; frame = -1; uuid = THREE.MathUtils.generateUUID(); isSkeleton = true; previousBoneMatrices = null; previousBoneTexture = null;
+  /** called once per drawn frame */ onDraw: (() => void) | null = null;
   constructor(m: Float32Array) { this.boneMatrices = new Float32Array(12 * 12 * 4); this.boneTexture = new THREE.DataTexture(this.boneMatrices, 12, 12, THREE.RGBAFormat, THREE.FloatType); this.src = m; }
-  private src: Float32Array; init() {} calculateInverses() {} pose() {} computeBoneTexture() { return this; } update() { this.boneMatrices.set(this.src); this.boneTexture.needsUpdate = true; } dispose() { this.boneTexture.dispose(); } }
+  private src: Float32Array; init() {} calculateInverses() {} pose() {} computeBoneTexture() { return this; } update() { this.onDraw?.(); this.boneMatrices.set(this.src); this.boneTexture.needsUpdate = true; } dispose() { this.boneTexture.dispose(); } }
 
 /** drops triangles whose corners are all hidden (skin under trousers, a top under a looser one) */
 function cutaway(g: THREE.BufferGeometry, hidden: (x: number, y: number) => boolean) { const p = g.getAttribute('position'), ix = g.getIndex(), n = ix ? ix.count : p.count, out: number[] = []; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k)); if (!t.every((v) => hidden(Math.abs(p.getX(v)), p.getY(v)))) out.push(...t); } g.setIndex(out); return g; }
@@ -185,20 +202,20 @@ export class Human {
   group = new THREE.Group(); anim: Animator; skel: PoseSkeleton; private lod0: THREE.Object3D[] = []; private lod1: THREE.Object3D[] = []; mats: THREE.Material[] = []; look: Look; kit?: KitTex; clothU: any; skinU: any; hairU: any = null;
   constructor(lib: HumanLib, o: HumanOpts) {
     const l = o.look, w = lib.weights(l); this.look = l; this.kit = o.kitTex; this.anim = new Animator(lib.rig, lib.clips, lib.joints(w)); this.anim.moves = lib.moves; this.anim.scale = l.height / (l.female ? 1.72 : 1.82); this.skel = new PoseSkeleton(this.anim.mats); const kit = o.outfit === 'kit' || o.outfit === 'keeper';
-    const skin = skinMaterial(lib, l, o.sleeve ?? null, !!o.kitTex); this.skinU = skin.userData.u; this.mats.push(skin);
+    const skin = skinMaterial(lib, l, o.sleeve ?? null, !!o.kitTex); this.skinU = skin.userData.u; this.mats.push(skin); const hv = this.skinU.uHand.value as THREE.Vector4; const dn = this.skinU.uDown as { value: THREE.Vector2 }; this.skel.onDraw = () => { hv.fromArray(this.anim.grip); dn.value.set(this.anim.down[0], this.anim.down[1]); };
     const blue = l.skin >= 0 && l.skin < 0.3 && l.hairColor !== 'black' && l.seed % 3 !== 0, light = l.skin >= 0 && l.skin < 0.45 && l.seed % 7 < 3, cell = [blue ? 138.2 : light ? 266.2 : 10.2, 892.9, 117.8, 117.8];
-    const cloth = kit ? clothMaterial(o.kitTex!.map, 0.78, 1, undefined, o.kitTex, lib.tex.cloth) : null; if (cloth) { this.clothU = cloth.userData.u; this.mats.push(cloth); }
-    const kitGeo = (lod: number) => { const sheet: [string, number][] = [['shirt', 0], ['shorts', 1]], n: [string, readonly number[], number][] = [['socks', ATLAS.socks, 2], ['boots', ATLAS.boots, 3]]; if (o.outfit === 'keeper') n.push(['gloves', ATLAS.gloves, 4]); const all = [...sheet.map(([k, t]) => HumanLib.tag(l.female && k === 'shirt' ? ease(lib.part(k, lod, w), 0.007) : lib.part(k, lod, w), t)), ...n.map(([k, r, t]) => HumanLib.tag(HumanLib.remap(lib.part(k, lod, w), r), t))]; all.forEach((g, i) => g.setAttribute('aHem', new THREE.BufferAttribute(i ? new Float32Array(g.getAttribute('position').count * 2) : hemOf(lib, lod, w), 2))); return mergeGeometries(all)!; };
+    const cloth = kit ? clothMaterial(o.kitTex!.map, 0.78, 1, undefined, o.kitTex, lib.tex.cloth, o.outfit === 'keeper' ? this.skinU.uHand : undefined, dn) : null; if (cloth) { this.clothU = cloth.userData.u; this.mats.push(cloth); }
+    const kitGeo = (lod: number) => { const sheet: [string, number][] = [['shirt', 0], ['shorts', 1]], n: [string, readonly number[], number][] = [['socks', ATLAS.socks, 2], ['boots', ATLAS.boots, 3]]; if (o.outfit === 'keeper') n.push(['gloves', ATLAS.gloves, 4]); const all = [...sheet.map(([k, t]) => HumanLib.tag(l.female && k === 'shirt' ? ease(lib.part(k, lod, w), 0.007) : lib.part(k, lod, w), t)), ...n.map(([k, r, t]) => HumanLib.tag(HumanLib.remap(lib.part(k, lod, w), r), t))]; all.forEach((g, i) => g.setAttribute('aHem', new THREE.BufferAttribute(i ? new Float32Array(g.getAttribute('position').count * 2) : hemOf(lib, lod, w), 2))); all.forEach(HumanLib.armless); if (o.outfit === 'keeper') all.forEach(HumanLib.handless); return mergeGeometries(all)!; };
     // under the shirt there is no need for skin: up to just inside the cuffs and below the collar
     const J = lib.joints(w), ax = J[18], ay = J[19], ux = J[21] - ax, uy = J[22] - ay, uu = ux * ux + uy * uy, low = J[10] - 0.13, under = (x: number, y: number) => (y > low - 0.24 && x > ax - 0.066 && ((x - ax) * ux + (y - ay) * uy) / uu < 0.65) || (x < ax - 0.046 && y > low - 0.24 && y < low);
     this.skinU.uJa.value.set(ax, ay, ux / uu, uy / uu); this.skinU.uJb.value.set(J[10], J[13], J[28], J[31]); if (this.clothU) this.clothU.uDy.value = J[28] - 0.99;
-    const skinGeo = (lod: number) => { const s = lib.part('skin', lod, w); cutaway(s, kit ? under : (x, y) => y < 0.88 && x < 0.4); return mergeGeometries([s, HumanLib.remap(lib.part('eyes', lod, w), cell)])!; };
+    const skinGeo = (lod: number) => { const s = lib.part('skin', lod, w); cutaway(s, kit ? under : (x, y) => y < 0.88 && x < 0.4); const e = HumanLib.remap(lib.part('eyes', lod, w), cell); HumanLib.armless(e); return mergeGeometries(lod ? [s, e] : [HumanLib.handless(s), HumanLib.handless(e)])!; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Object3D[], shadow = true) => { const s = new THREE.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(this.skel as any, new THREE.Matrix4()); s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7); s.castShadow = shadow; s.receiveShadow = true; this.group.add(s); list.push(s); return s; };
     add(skinGeo(0), skin, this.lod0, !kit);
     if (kit) { add(kitGeo(0), cloth!, this.lod0, false); if (o.lods !== false) { add(skinGeo(1), skin, this.lod1, false); const k1 = kitGeo(1); add(k1, cloth!, this.lod1, false);
       // one light proxy casts the shadow for the whole body
-      const sg = mergeGeometries([lib.part('skin', 1, w), lib.part('shirt', 1, w), lib.part('shorts', 1, w), lib.part('boots', 1, w)])!; const sm = add(sg, shadowOnly, [], true); sm.receiveShadow = false; } else { add(skinGeo(1), shadowOnly, [], true); add(kitGeo(1), shadowOnly, [], true); } }
-    else { const c = HumanLib.tag(lib.part(o.outfit, 0, w), 5); if (o.outfit === 'c_fem2') { cutaway(c, (_x, y) => y > 0.97); const tm = clothMaterial(plainCloth(), 0.85, 1, { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: 1, split: -1 }, null, lib.tex.cloth); this.mats.push(tm); add(HumanLib.tag(ease(lib.part('shirt', 0, w), 0.008), 0), tm, this.lod0); } const cm = clothMaterial(lib.tex[o.outfit], 0.85, 1, TOPS[o.outfit] ? { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: o.leg ?? 1, split: TOPS[o.outfit] } : undefined); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(l.female ? cutaway(lib.part('c_shoes', 0, w), (_x, y) => y > 0.1) : lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
+      const sg = mergeGeometries([lib.part('skin', 1, w), lib.part('shirt', 1, w), lib.part('shorts', 1, w), lib.part('boots', 1, w)].map(HumanLib.armless))!; const sm = add(sg, shadowOnly, [], true); sm.receiveShadow = false; } else { add(skinGeo(1), shadowOnly, [], true); add(kitGeo(1), shadowOnly, [], true); } }
+    else { const c = HumanLib.tag(lib.part(o.outfit, 0, w), 5); if (o.outfit === 'c_fem2') { cutaway(c, (_x, y) => y > 0.97); const tm = clothMaterial(plainCloth(), 0.85, 1, { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: 1, split: -1 }, null, lib.tex.cloth, undefined, dn); this.mats.push(tm); add(HumanLib.tag(ease(lib.part('shirt', 0, w), 0.008), 0), tm, this.lod0); } const cm = clothMaterial(lib.tex[o.outfit], 0.85, 1, TOPS[o.outfit] ? { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: o.leg ?? 1, split: TOPS[o.outfit] } : undefined, undefined, undefined, undefined, dn); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(l.female ? cutaway(lib.part('c_shoes', 0, w), (_x, y) => y > 0.1) : lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
     const st = HAIR[hairStyle(l)][0], hm = hairMaterial(lib, l); this.hairU = hm.userData.u; this.mats.push(hm); const crowd = o.lods === false, cards = (lod: number) => { const g: THREE.BufferGeometry[] = []; if (st) g.push(HumanLib.tag(lib.part(st, lod, w), 0)); if (!crowd && !lod) g.push(HumanLib.tag(lib.part('h_lash', 0, w), 1)); return g.length ? mergeGeometries(g)! : null; };
     const h0 = cards(crowd ? 1 : 0); if (h0) add(h0, hm, this.lod0, false); if (this.lod1.length) { const h1 = cards(1); if (h1) add(h1, hm, this.lod1, false); }
     this.setLod(0);

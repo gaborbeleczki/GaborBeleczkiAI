@@ -3,7 +3,7 @@ import type { Clip, ClipSet } from './clips.ts';
 import { costOf, FEATURES, FPS, IDLE, joints, KEEPER, predict, search, WAIT, type Moves } from './moves.ts';
 import { qaxis, qbetween, qblend, qmul, qnorm, rotv, type F } from './quat.ts';
 
-export interface RigDef { bones: string[]; parents: number[]; joints: Float32Array }
+export interface RigDef { bones: string[]; parents: number[]; joints: Float32Array; /** how far hanging arms let the collarbones sink, radians */ drop?: number }
 export interface MoveState { speed: number; dir: number; turn: number; accF: number; accS: number; idle?: string; /** place in the world, for feet that stay where they are put */ at?: { x: number; z: number; h: number }; /** velocity now, velocity wanted, distance left, facing wanted: feeds motion matching */ plan?: { vx: number; vz: number; ux: number; uz: number; rem: number; want: number; low: boolean } }
 export interface ActionState { clip: string; t: number; mirror?: boolean; upper?: boolean; rate?: number; out?: number; rootXZ?: boolean }
 
@@ -24,6 +24,8 @@ function stepsOf(c: Clip, J: Float32Array, par: number[]): Uint8Array {
 /** rotation vector that takes b to a: log(a * inverse(b)) */
 function logDiff(o: F, oi: number, a: F, ai: number, b: F, bi: number) { const ax = a[ai], ay = a[ai + 1], az = a[ai + 2], aw = a[ai + 3], bx = -b[bi], by = -b[bi + 1], bz = -b[bi + 2], bw = b[bi + 3]; let x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz; if (w < 0) { x = -x; y = -y; z = -z; w = -w; } const s = Math.hypot(x, y, z), k = s < 1e-5 ? 2 : (2 * Math.atan2(s, w)) / s; o[oi] = x * k; o[oi + 1] = y * k; o[oi + 2] = z * k; }
 
+/** figures that were set by eye next to photographs */
+export const BODY = { /** share of the collarbone drop the body was built with */ drop: 1 };
 /** Turns the simulation's velocity, facing and actions into a full skeleton pose. */
 const AHEAD = { x: 0, y: 1.6, z: 9 };
 export class Animator {
@@ -38,6 +40,7 @@ export class Animator {
   private ox = new Float32Array(NB * 3 + 3); private ov = new Float32Array(NB * 3 + 3); private hl = 0; private out1 = new Float32Array(NB * 4 + 3); private out2 = new Float32Array(NB * 4 + 3); private age = 0;
   // planted feet (left, right): world spot, leftover offset, step progress
   private foot = [0, 1].map(() => ({ on: false, wait: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oy: 0, vx: 0, vz: 0, step: 0, fx: 0, fz: 0, dur: 0.2, rest: 0 })); private drop = 0; private lastAt = { x: 0, z: 0, h: 0 }; private hv = 0; private hw = 0;
+  /** left and right hand: 1 loosely closed, 0 hanging relaxed, -1 spread; then how far each first finger points */ grip = new Float32Array(4); /** how far the left and right arm hang, for the shape of the shoulder */ down = [0, 0];
   look: { x: number; y: number; z: number } | null = null; /** foot (or hand) goal in model space for the strike */
   strike: { bone: 'L' | 'R'; x: number; y: number; z: number; w: number } | null = null;
   hands: { x: number; y: number; z: number; w: number } | null = null;
@@ -191,7 +194,7 @@ export class Animator {
   /** hanging arms let the collarbones drop, raised arms lift them; the arms themselves keep pointing where they did */
   private shoulders() {
     const P = this.P; rotv(tv, 0, this.G, CHEST * 4, 0, 1, 0); const ux = tv[0], uy = tv[1], uz = tv[2]; rotv(tv, 0, this.G, CHEST * 4, 0, 0, 1); const fx = tv[0], fy = tv[1], fz = tv[2];
-    for (const b of [L, Rr]) { const a = b.arm * 3, e = b.fore * 3, dx = P[e] - P[a], dy = P[e + 1] - P[a + 1], dz = P[e + 2] - P[a + 2], down = -(dx * ux + dy * uy + dz * uz) / (Math.hypot(dx, dy, dz) || 1), r = 0.23 * smooth(0.35, 0.95, down) * (b === L ? -1 : 1); if (Math.abs(r) < 0.004) continue; qaxis(tq, 0, fx, fy, fz, r); this.preRotate(b.clav, tq, 0); this.fk(b.clav); qaxis(tq, 0, fx, fy, fz, -r); this.preRotate(b.arm, tq, 0); this.fk(b.arm); }
+    for (const b of [L, Rr]) { const a = b.arm * 3, e = b.fore * 3, dx = P[e] - P[a], dy = P[e + 1] - P[a + 1], dz = P[e + 2] - P[a + 2], down = -(dx * ux + dy * uy + dz * uz) / (Math.hypot(dx, dy, dz) || 1), k = smooth(0.35, 0.95, down), r = BODY.drop * (this.rig.drop ?? 0.1) * k * (b === L ? -1 : 1); this.down[b === L ? 0 : 1] = k; if (Math.abs(r) < 0.004) continue; qaxis(tq, 0, fx, fy, fz, r); this.preRotate(b.clav, tq, 0); this.fk(b.clav); qaxis(tq, 0, fx, fy, fz, -r); this.preRotate(b.arm, tq, 0); this.fk(b.arm); }
   }
   /** apply a model-space rotation to bone b (children follow) */
   private preRotate(b: number, r: F, ri: number) {

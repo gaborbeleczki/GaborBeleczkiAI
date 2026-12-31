@@ -130,7 +130,7 @@ load = Image.open
 for n, p in CT.items(): load(p).convert('RGB').resize((1024, 1024) if n != 'c_shoes' else (512, 512), Image.LANCZOS).save(OUT / f'{n}.jpg', quality=82)
 
 # ---- pack
-head, blob = dict(bones=BONES, parents=[-1 if PAR[b] is None else BI[PAR[b]] for b in BONES], height=float(H), joints=JB.round(5).tolist(), jmorph={k: (JM[k] - JB).round(5).tolist() for k in JM}, faces=len(FACE), parts=[], seams=SEAM), bytearray()
+head, blob = dict(bones=BONES, parents=[-1 if PAR[b] is None else BI[PAR[b]] for b in BONES], height=float(H), drop=DROP, joints=JB.round(5).tolist(), jmorph={k: (JM[k] - JB).round(5).tolist() for k in JM}, faces=len(FACE), parts=[], seams=SEAM), bytearray()
 def put(a):
     a = np.ascontiguousarray(a); 
     while len(blob) % 4: blob.append(0)

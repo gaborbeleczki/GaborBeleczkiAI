@@ -1,5 +1,5 @@
 """BVH parsing and retargeting onto the game rig (rest pose = identity rotations, metres, +y up, facing +z)."""
-import numpy as np, re, json, gzip
+import numpy as np, re, json, gzip; from pathlib import Path
 def qmul(a, b):
     w1, x1, y1, z1 = np.moveaxis(a, -1, 0); w2, x2, y2, z2 = np.moveaxis(b, -1, 0)
     return np.stack([w1*w2-x1*x2-y1*y2-z1*z2, w1*x2+x1*w2+y1*z2-z1*y2, w1*y2-x1*z2+y1*w2+z1*x2, w1*z2+x1*y2-y1*x2+z1*w2], -1)
@@ -9,6 +9,12 @@ def qaxis(ax, a): ax = np.asarray(ax, float); ax = ax / np.linalg.norm(ax); a = 
 def qbetween(a, b):
     a, b = a / np.linalg.norm(a), b / np.linalg.norm(b); c = np.cross(a, b); w = 1 + a @ b
     q = np.array([w, *c]) if w > 1e-6 else np.array([0, 1, 0, 0.]); return q / np.linalg.norm(q)
+def quat(M):
+    """rotation matrix to quaternion"""
+    t = np.trace(M)
+    if t > 0: s = np.sqrt(t + 1) * 2; q = [s / 4, (M[2, 1] - M[1, 2]) / s, (M[0, 2] - M[2, 0]) / s, (M[1, 0] - M[0, 1]) / s]
+    else: i = int(np.argmax(np.diag(M))); j, k = (i + 1) % 3, (i + 2) % 3; s = np.sqrt(max(1e-9, M[i, i] - M[j, j] - M[k, k] + 1)) * 2; q = [0] * 4; q[0] = (M[k, j] - M[j, k]) / s; q[i + 1] = s / 4; q[j + 1] = (M[j, i] + M[i, j]) / s; q[k + 1] = (M[k, i] + M[i, k]) / s
+    q = np.array(q); return q / np.linalg.norm(q)
 def qnorm(q): return q / np.linalg.norm(q, axis=-1, keepdims=True)
 def qcont(q):  # sign continuity along axis 0
     q = q.copy()
@@ -35,6 +41,11 @@ def load(path):
     return dict(names=names, G=G, P=P, fps=1 / ft)
 MAP = {'hips':'Hips','spine':'LowerBack','chest':'Spine1','neck':'Neck','head':'Head'}
 for s, n in (('L', 'Left'), ('R', 'Right')): MAP.update({f'clav{s}':f'{n}Shoulder',f'arm{s}':f'{n}Arm',f'fore{s}':f'{n}ForeArm',f'hand{s}':f'{n}Hand',f'thigh{s}':f'{n}UpLeg',f'shin{s}':f'{n}Leg',f'foot{s}':f'{n}Foot',f'toe{s}':f'{n}ToeBase'})
+PERF = json.load(open(Path(__file__).with_name('performers.json')))
+def frames(ax, fw, ax0, fw0):
+    """rotations taking the rest frame (ax0 along the bone, fw0 to the front) to the frames (ax, fw), one per row"""
+    def fr(a, f): a = a / np.linalg.norm(a, axis=-1, keepdims=True); f = f - a * (f * a).sum(-1, keepdims=True); f = f / np.linalg.norm(f, axis=-1, keepdims=True); return np.stack([a, f, np.cross(a, f)], -1)
+    M = fr(ax, fw) @ fr(np.asarray(ax0, float), np.asarray(fw0, float)).T; return np.stack([quat(x) for x in M])
 class Rig:
     def __init__(self, path):
         d = gzip.decompress(open(path, 'rb').read()); n = int.from_bytes(d[:4], 'little'); h = json.loads(d[4:4+n]); self.bones = h['bones']; self.par = h['parents']; self.J = np.array(h['joints']); self.ix = {b: i for i, b in enumerate(self.bones)}
@@ -49,19 +60,39 @@ class Rig:
         for i, p in enumerate(self.par):
             if p >= 0: L[:, i] = qmul(qinv(G[:, p]), G[:, i])
         return qnorm(L)
-    def retarget(self, m, fps=30):
+    # the recordings' T pose: elbows bend about an axis turned 30 degrees away from the vertical, palms face the floor (thumbs forward).
+    # the player's rest pose: elbows bent 46 degrees, thumbs in the direction of the bend
+    HINGE = {'L': np.array([-.12, -.86, .5]), 'R': np.array([-.12, .86, -.5])}; THUMB = {'L': np.array([-.474, .538, .697]), 'R': np.array([.474, .538, .697])}
+    def aligned(self, ix, P0):
+        """rotation that brings every limb bone from the player's rest pose into the recording's T pose, joints bending the right way"""
+        J, I, out = self.J, self.ix, {}
+        def frame(ax, side): ax = ax / np.linalg.norm(ax); side = side - ax * (side @ ax); side = side / np.linalg.norm(side); return np.stack([ax, side, np.cross(ax, side)], 1)
+        for s in 'LR':
+            up, fo = J[I['fore' + s]] - J[I['arm' + s]], J[I['hand' + s]] - J[I['fore' + s]]; h = np.cross(up, fo); p = lambda b: P0[ix[MAP[b + s]]]; ut, ft = p('fore') - p('arm'), p('hand') - p('fore')
+            for b, r0, t0 in (('arm', frame(up, h), frame(ut, self.HINGE[s])), ('fore', frame(fo, h), frame(ft, self.HINGE[s])), ('hand', frame(fo, self.THUMB[s]), frame(ft, np.array([0, 0, 1.])))): out[b + s] = quat(t0 @ r0.T)
+            for b, c in (('thigh', 'shin'), ('shin', 'foot')): out[b + s] = qbetween(J[I[c + s]] - J[I[b + s]], p(c) - p(b))
+        return out
+    def retarget(self, m, fps=30, cal=None):
+        """cal: how this performer's recordings describe an upright stance (see performers.json): the pitch of each bone in degrees and how far
+        the hip joints were guessed too far forward (dz) and too low (dy); all of it is taken out again"""
         ix = {n: i for i, n in enumerate(m['names'])}; step = m['fps'] / fps; T = len(m['G']) - 1; fr = np.arange(0, T - 1, step); a = fr.astype(int) + 1; b = np.minimum(a + 1, T); f = (fr - fr.astype(int))[:, None, None]
-        Gs = slerp(m['G'][a], m['G'][b], f); Ps = m['P'][a] * (1 - f) + m['P'][b] * f; R0, P0 = m['G'][0], m['P'][0]; J = self.J; G = np.zeros((len(fr), len(self.bones), 4))
-        ch = {'arm':'fore', 'fore':'hand', 'thigh':'shin', 'shin':'foot'}
-        for i, n in enumerate(self.bones):
-            s = ix[MAP[n]]; dq = qmul(Gs[:, s], qinv(R0[s])[None]); A = np.array([1, 0, 0, 0.])
-            if n[:-1] in ch: c = ch[n[:-1]] + n[-1]; A = qbetween(J[self.ix[c]] - J[i], P0[ix[MAP[c]]] - P0[s])
-            elif n[:-1] == 'hand': A = qbetween(J[i] - J[self.ix['fore' + n[-1]]], P0[s] - P0[ix[MAP['fore' + n[-1]]]])
-            G[:, i] = qmul(dq, A[None])
-        leg = lambda P, h, k, a_: np.linalg.norm(P[h] - P[k]) + np.linalg.norm(P[k] - P[a_])
-        sc = leg(J, self.ix['thighL'], self.ix['shinL'], self.ix['footL']) / leg(P0, ix['LeftUpLeg'], ix['LeftLeg'], ix['LeftFoot'])
-        L = self.local(G); hipc = (Ps[:, ix['LeftUpLeg']] + Ps[:, ix['RightUpLeg']]) / 2 * sc; hj = (J[self.ix['thighL']] + J[self.ix['thighR']]) / 2 - J[0]; root = hipc - qrot(G[:, 0], hj[None])
-        L = np.stack([qcont(L[:, i][:, None])[:, 0] for i in range(L.shape[1])], 1); G, P = self.fk(L, root); root[:, 1] -= np.percentile(np.minimum(P[:, self.ix['toeL'], 1] - J[self.ix['toeL'], 1], P[:, self.ix['toeR'], 1] - J[self.ix['toeR'], 1]), 4)
+        Gs = slerp(m['G'][a], m['G'][b], f); Ps = m['P'][a] * (1 - f) + m['P'][b] * f; R0, P0 = m['G'][0], m['P'][0]; J = self.J; I = self.ix; G = np.zeros((len(fr), len(self.bones), 4)); A = self.aligned(ix, P0); c = dict(PERF['*'], **(cal or {})); X = np.array([1., 0, 0])
+        turn = lambda n, k=0: (lambda q: qmul(q, qaxis(X, np.radians(-k))[None]) if k else q)(qmul(Gs[:, ix[n]], qinv(R0[ix[n]])[None]))
+        hips, low, chest, head = turn('Hips', c['hips']), turn('LowerBack', c['spine']), turn('Spine1', c['chest']), turn('Head', c['head'])
+        G[:, I['hips']] = hips; G[:, I['spine']] = slerp(low, chest, np.array(.4)); G[:, I['chest']] = chest; G[:, I['neck']] = slerp(chest, head, np.array(.5)); G[:, I['head']] = head
+        for s in 'LR':
+            for b_ in ('clav', 'arm', 'fore', 'hand', 'foot', 'toe'): n = b_ + s; q = turn(MAP[n], c['foot'] if b_ in ('foot', 'toe') else 0); G[:, I[n]] = qmul(q, A[n][None]) if n in A else q
+            ax = J[I['hand' + s]] - J[I['fore' + s]]; ax = ax / np.linalg.norm(ax); q = qmul(qinv(G[:, I['fore' + s]]), G[:, I['hand' + s]]); q = np.where(q[:, :1] < 0, -q, q); tw = 2 * np.arctan2(q[:, 1:] @ ax, q[:, 0]); G[:, I['fore' + s]] = qmul(G[:, I['fore' + s]], qaxis(ax, tw * .45))  # the forearm turns along its length: it carries part of what the wrist does
+        ln = lambda P, h, k: np.linalg.norm(P[h] - P[k]); sc = (ln(J, I['thighL'], I['shinL']) + ln(J, I['shinL'], I['footL'])) / (ln(P0, ix['LeftUpLeg'], ix['LeftLeg']) + ln(P0, ix['LeftLeg'], ix['LeftFoot'])); Ps = Ps * sc
+        hipc = (Ps[:, ix['LeftUpLeg']] + Ps[:, ix['RightUpLeg']]) / 2 + qrot(hips, np.array([0, c['dy'], c['dz']])[None]); hj = (J[I['thighL']] + J[I['thighR']]) / 2 - J[0]; root = hipc - qrot(hips, hj[None]); fl = []
+        for s, S in (('L', 'Left'), ('R', 'Right')):  # soles on the ground: height of the ankle while the foot carries
+            t = Ps[:, ix[S + 'ToeBase']]; an = Ps[:, ix[S + 'Foot'], 1]; v = np.linalg.norm(np.gradient(t, axis=0), axis=1) * fps; k = v <= max(.25, np.percentile(v, 25)); k &= an < np.percentile(an[k], 60) + .02; fl.append(J[I['foot' + s], 1] - np.percentile(an[k], 30))
+        up = np.array([0, np.mean(fl), 0]); root = root + up; z = np.array([0, 0, 1.])
+        for s, S in (('L', 'Left'), ('R', 'Right')):  # legs reach from the corrected hips to the recorded ankles, knees bending the way they did
+            th, sh, ft = J[I['thigh' + s]], J[I['shin' + s]], J[I['foot' + s]]; H = root + qrot(hips, (th - J[0])[None]); W = Ps[:, ix[S + 'Foot']] + up; d = W - H; D_ = np.linalg.norm(d, axis=1, keepdims=True); l1, l2 = np.linalg.norm(sh - th), np.linalg.norm(ft - sh); D1 = np.clip(D_, abs(l1 - l2) + .02, (l1 + l2) * .9985); e = d / D_
+            fw = qrot(qmul(turn(MAP['thigh' + s]), A['thigh' + s][None]), z[None]); fw = fw - e * (fw * e).sum(1, keepdims=True); fw /= np.linalg.norm(fw, axis=1, keepdims=True); ca = (l1 * l1 + D1 * D1 - l2 * l2) / (2 * l1 * D1); K = H + e * l1 * ca + fw * l1 * np.sqrt(np.maximum(0, 1 - ca * ca)); N = H + e * D1
+            for n, u, w, r in (('thigh', K - H, fw, sh - th), ('shin', N - K, fw, ft - sh)): G[:, I[n + s]] = frames(u, w, r, z)
+        L = self.local(G); L = np.stack([qcont(L[:, i][:, None])[:, 0] for i in range(L.shape[1])], 1); G, P = self.fk(L, root); root[:, 1] -= np.percentile(np.minimum(P[:, I['toeL'], 1] - J[I['toeL'], 1], P[:, I['toeR'], 1] - J[I['toeR'], 1]), 4)
         return L, root
     def mirror(self, L, root):
         L = L.copy(); M = L.copy()

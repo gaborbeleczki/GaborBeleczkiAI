@@ -54,7 +54,7 @@ def main():
     out, bake = {}, []; vn = lambda p, g: nrm(sum(np.stack([np.bincount(g[:, k], (np.cross(p[g[:, 1]] - p[g[:, 0]], p[g[:, 2]] - p[g[:, 0]]))[:, a], len(p)) for a in range(3)], 1) for k in range(3))); q2t = lambda f: np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
     for name in ('shirt', 'shorts'):
         ci = K[f'{name}_ci']; X = dict(v=K[f'{name}_v0'].astype(float), pose=K[f'{name}_hpose'][ci].astype(float), pos=K[f'{name}_hrest'][ci].astype(float), w=K[f'{name}_w'].astype(float)); T = q2t(K[f'{name}_f'].astype(int))
-        arm = lambda v: np.abs(v[:, 0]) - (.215 - (v[:, 1] - 1.32) * .143); zc = lambda v: v[:, 2] - (hy['thighL'][2] + (hy['shinL'][2] - hy['thighL'][2]) * np.clip((hy['thighL'][1] - v[:, 1]) / (hy['thighL'][1] - hy['shinL'][1]), 0, 1))
+        arm = lambda v: np.abs(v[:, 0]) - (hy['armL'][0] - .002 - (v[:, 1] - 1.32) * .143); zc = lambda v: v[:, 2] - (hy['thighL'][2] + (hy['shinL'][2] - hy['thighL'][2]) * np.clip((hy['thighL'][1] - v[:, 1]) / (hy['thighL'][1] - hy['shinL'][1]), 0, 1))
         cuts = [arm, lambda v: np.where(arm(v) < .0031, v[:, 2] - .034, 1)] if name == 'shirt' else [zc, lambda v: v[:, 0]]
         for cut in cuts: T, X = split(T, X, cut(X['v']))
         T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 2] != T[:, 0])]; v = X['v']

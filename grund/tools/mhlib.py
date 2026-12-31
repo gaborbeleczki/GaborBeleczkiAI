@@ -35,7 +35,7 @@ class MH:
     @staticmethod
     def fit(p, v): return (v[p['ref']] * p['w'][:, :, None]).sum(1) + p['off']
 
-def athlete(eth=(1, 0, 0), muscle=.72, weight=.48, height=.55, ideal=.8, sex='male'):
+def athlete(eth=(1, 0, 0), muscle=.74, weight=.46, height=.55, ideal=.12, sex='male'):
     """MakeHuman macro mix for a young athlete. eth = caucasian, african, asian"""
     mix = {}
     for e, w in zip(('caucasian', 'african', 'asian'), eth): mix[f'macrodetails/{e}-{sex}-young'] = w
