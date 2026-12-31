@@ -26,6 +26,8 @@ export const LU = {
   uSoft: v4(0.012, 5, 0.6, 1),
   /** floodlights stand in for the sun at night: middle of the lit place, full to here, gone from there (0 = everywhere) */
   uPool: v4(0, 0, 0, 0),
+  /** shadows of everything that never moves, to the horizon: drawn once. On, depth bias, reach of a tap, push along the normal */
+  uWide: { value: null as THREE.Texture | null }, uWideM: { value: new THREE.Matrix4() }, uWideP: v4(0, 0, 0, 0),
   /** horizon colours away from, beside and towards the sun */
   uFogA: v3(0.6, 0.7, 0.8), uFogB: v3(0.6, 0.7, 0.8), uFogC: v3(0.6, 0.7, 0.8),
   /** density per metre, height falloff, ground level, clear distance */
@@ -35,7 +37,7 @@ export const LU = {
   /** the room the reflections were photographed in: corners and the spot of the camera (w = in use) */
   uBoxA: v4(), uBoxB: v4(), uBoxP: v4(),
 };
-const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft', 'uPool'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
+const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft', 'uPool', 'uWide', 'uWideM', 'uWideP'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
 export const pick = (...k: (keyof typeof LU)[]) => Object.fromEntries(k.map((n) => [n, LU[n]])) as Record<string, THREE.IUniform>;
 export const fogUniforms = () => pick(...fgNames);
 /** gives a hand written material (with fog: true) the haze of the scene */
@@ -66,6 +68,10 @@ uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirP;
 vec4 glMirror(vec3 wp,vec3 n,float rough){ if(uMirP.x<.5) return vec4(0.); vec3 v=normalize(wp-cameraPosition),r=reflect(v,n); r.y=max(r.y,.015); float al=rough*rough,px=al*uMirP.w; vec3 s=vec3(0.); float w=0.,lod=log2(1.+px*.55); int N=px<3.?0:2; wp.y=uMirP.y; for(int i=-N;i<=N;i++){ float o=float(i)/2.; vec3 q=r; q.y=max(.004,q.y+o*al*1.7); vec4 c=uMirM*vec4(wp+q*uMirP.z,1.); float g=exp(-o*o*2.); s+=min(textureLod(uMir,c.xy/c.w,lod).rgb,vec3(40.))*g; w+=g; } return vec4(s/w,1.); }
 #endif`;
 const SHADOW_GLSL = `uniform sampler2D uBlk; uniform vec4 uBlkA,uSoft,uPool;
+#ifdef STANDARD
+uniform highp sampler2DShadow uWide; uniform mat4 uWideM; uniform vec4 uWideP;
+float glWide(vec3 p,vec3 n,float phi){ if(uWideP.x<.5) return 1.; vec3 c=(uWideM*vec4(p+n*uWideP.w,1.)).xyz; c.z-=uWideP.y; vec2 e=abs(c.xy-.5)*2.; float o=1.-smoothstep(.93,.99,max(e.x,e.y)); if(o<=0.||c.z>=1.) return 1.; float s=0.; for(int i=0;i<4;i++) s+=texture(uWide,vec3(c.xy+vogelDiskSample(i,4,phi)*uWideP.z,c.z)); return mix(1.,s*.25,o); }
+#endif
 float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.;
  if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 u=clamp(c.xy+vogelDiskSample(i,9,phi)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5) return 1.; pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
  float s=0.; int N=int(uSoft.y); for(int i=0;i<32;i++){ if(i>=N) break; s+=texture(m,vec3(c.xy+vogelDiskSample(i,N,phi)*pen,c.z)); } return s/float(N); }
@@ -95,7 +101,11 @@ function patchChunks() {
 			#if UNROLLED_LOOP_INDEX == 0
 				float glPhi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] ), glS = 1.;
 				#if NUM_DIR_LIGHT_SHADOWS > 1
-				if ( glIn < 1. && uSoft.w > 1.5 ) { float o = glInside( vDirectionalShadowCoord[ 1 ] ); if ( o > 0. ) glS = mix( 1., glCascade( directionalShadowMap[ 1 ], vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias, 1, glPhi ), o ); }
+				if ( glIn < 1. && uSoft.w > 1.5 ) { float o = glInside( vDirectionalShadowCoord[ 1 ] );
+					#ifdef STANDARD
+					if ( o < 1. ) glS = glWide( glWorld( geometryPosition ), transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), glPhi );
+					#endif
+					if ( o > 0. ) glS = mix( glS, glCascade( directionalShadowMap[ 1 ], vDirectionalShadowCoord[ 1 ], directionalLightShadows[ 1 ].shadowBias, 1, glPhi ), o ); }
 				#endif
 				if ( glIn > 0. ) glS = mix( glS, glCascade( directionalShadowMap[ 0 ], vDirectionalShadowCoord[ 0 ], directionalLightShadow.shadowBias, 0, glPhi ), glIn );
 				directLight.color *= mix( 1., glS, directionalLightShadow.shadowIntensity );

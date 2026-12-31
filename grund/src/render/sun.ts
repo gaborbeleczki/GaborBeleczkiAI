@@ -17,7 +17,14 @@ export class SunRig {
   /** the wide map is redrawn after the focus has moved on, and now and then for things that move */
   update(focus: THREE.Vector3) { const o = this.o; this.place(this.near, o.near, focus, 0); if (!this.two) return; this.age++; if (this.dirty || this.c.distanceToSquared(focus) > (o.far * 0.09) ** 2 || (this.every && this.age > this.every)) { if (this.c.distanceToSquared(focus) > 1) { this.c.copy(focus); this.place(this.far, o.far, focus, 0); } this.far.shadow.needsUpdate = true; this.dirty = true; this.age = 0; } }
   refresh() { this.dirty = true; this.c.x = 1e9; }
-  bind(eng: Engine) { const o = this.o, D = o.depth ?? 260; if (this.pool) LU.uPool.value.copy(this.pool); else LU.uPool.value.set(0, 0, 0, 0); LU.uBlk.value = this.atlas.texture; LU.uBlkA.value.set(D - 1, D - 1, o.near * 2, o.far * 2); setSoftness(o.tan, eng.lean ? 5 : this.taps, o.widest ?? 1.1, this.two ? 2 : 1); }
+  private wm: THREE.WebGLRenderTarget | null = null; private wM = new THREE.Matrix4(); private wP = new THREE.Vector4();
+  /** one more map from here to the horizon, drawn a single time by way of the wide light: houses out there never move */
+  wide(eng: Engine, scene: THREE.Scene, half: number, px: number) {
+    if (!this.two || !px) return; const l = this.far, s = l.shadow, c = s.camera, o = this.o, keep = { px: s.mapSize.x, h: o.far, D: o.depth }; s.map?.dispose(); s.map = null; s.mapSize.set(px, px); const D = half * 3.4 + 200; o.depth = D; c.left = c.bottom = -half; c.right = c.top = half; c.far = D; c.updateProjectionMatrix(); this.place(l, half, new THREE.Vector3(), 0); s.needsUpdate = true;
+    const cast: THREE.Object3D[] = []; scene.traverse((q) => { if (q.userData.wide && !q.castShadow) { q.castShadow = true; cast.push(q); } }); const cam = new THREE.PerspectiveCamera(1, 1, 0.1, 0.2), t = new THREE.WebGLRenderTarget(4, 4), r = eng.r, prev = r.getRenderTarget(); cam.position.set(0, -900, 0); cam.lookAt(0, -2000, 0); cam.updateMatrixWorld(); r.setRenderTarget(t); r.render(scene, cam); r.setRenderTarget(prev); t.dispose(); for (const q of cast) q.castShadow = false;
+    this.wm = s.map as THREE.WebGLRenderTarget | null; this.wM.copy(s.matrix); this.wP.set(1, 0.35 / D, (0.75 * half * 2) / px / (half * 2), ((half * 2) / px) * 1.5); s.map = null; s.mapSize.set(keep.px, keep.px); o.depth = keep.D; const d = keep.D ?? 260; c.left = c.bottom = -keep.h; c.right = c.top = keep.h; c.far = d; c.updateProjectionMatrix(); this.refresh();
+  }
+  bind(eng: Engine) { const o = this.o, D = o.depth ?? 260; if (this.pool) LU.uPool.value.copy(this.pool); else LU.uPool.value.set(0, 0, 0, 0); LU.uBlk.value = this.atlas.texture; LU.uWide.value = (this.wm as any)?.depthTexture ?? null; LU.uWideM.value.copy(this.wM); LU.uWideP.value.copy(this.wP); LU.uBlkA.value.set(D - 1, D - 1, o.near * 2, o.far * 2); setSoftness(o.tan, eng.lean ? 5 : this.taps, o.widest ?? 1.1, this.two ? 2 : 1); }
   /** right after the shadow maps are drawn: closest caster per block, for the width of the penumbra */
   after(eng: Engine) {
     if (this.taps < 7) return; const { r, post } = eng, gl = r.getContext() as WebGL2RenderingContext, prev = r.getRenderTarget(), face = r.getActiveCubeFace(), level = r.getActiveMipmapLevel(), ac = r.autoClear; r.autoClear = false;
@@ -26,5 +33,5 @@ export class SunRig {
       this.atlas.viewport.set(k * 256, 0, 256, 256); post.blk2.uniforms.t.value = this.tmp.texture; post.fs.draw(r, post.blk2, this.atlas); }
     this.dirty = false; this.atlas.viewport.set(0, 0, 512, 256); r.autoClear = ac; r.setRenderTarget(prev, face, level); // the side of a cube matters: windows show a photo of the square
   }
-  dispose() { for (const l of [this.near, this.far]) { l.removeFromParent(); l.target.removeFromParent(); l.dispose(); } this.tmp.dispose(); this.atlas.dispose(); }
+  dispose() { for (const l of [this.near, this.far]) { l.removeFromParent(); l.target.removeFromParent(); l.dispose(); } this.tmp.dispose(); this.atlas.dispose(); this.wm?.dispose(); LU.uWide.value = null; LU.uWideP.value.x = 0; }
 }
