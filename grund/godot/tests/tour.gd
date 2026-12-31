@@ -60,6 +60,7 @@ func _run() -> void:
 	cfg.half = 0
 	cfg.lang = a[0]
 	cfg.full = false
+	cfg.warmed("w")
 	W = WorldTour.new(lib, GameDb.open(), snd, cfg)
 	W.quiet = true
 	W.screen = func(x) -> void: busy_ = x is Dictionary or (busy_ and x != null)

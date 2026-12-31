@@ -13,6 +13,7 @@ var _speed: Label
 var _ui := CanvasLayer.new()
 var _load: Control
 var _bar: ColorRect
+var _kind: String = "s"
 
 func _ready() -> void:
 	get_window().title = "GRUND"
@@ -74,8 +75,12 @@ func _loading(o) -> void:
 	_bar.size = Vector2(0, 8)
 	rail.add_child(_bar)
 	kids.append(rail)
-	if cfg.warm != Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version"):
-		kids.append(Ui.label(Txt.L("Első indítás: a játék a gépedhez készíti elő a grafikát.\nEz egyszer eltarthat egy percig, utána gyors.", "First start: the game is preparing the graphics for your computer.\nThis can take a minute, but only once."), 25, "archivo-700", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
+	_kind = "s" if not o else ("m" if not o.has("city") else ("w" if o.city is String else "k"))
+	if cfg.cold(_kind):
+		var why: String = Txt.L("Első indítás: a játék a gépedhez készíti elő a grafikát.\nEz egyszer eltarthat egy percig, utána gyors.", "First start: the game is preparing the graphics for your computer.\nThis can take a minute, but only once.")
+		if _kind == "w":
+			why = Txt.L("Első világjárás: a játék a gépedhez készíti elő a városokat.\nEz egyszer eltarthat egy-két percig, utána pár másodperc.", "First world tour: the game is preparing the cities for your computer.\nThis can take a minute or two, but only once.")
+		kids.append(Ui.label(why, 25, "archivo-700", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
 	kids.append(Ui.label(Txt.tip() if o and o.has("cfg") else Txt.t("loading"), 25, "archivo-500", Ui.INK, HORIZONTAL_ALIGNMENT_CENTER))
 	var c := CenterContainer.new()
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -98,7 +103,7 @@ func _screen(x) -> void:
 	elif x == null:
 		_loaded()
 		if tour and (tour.roam or tour.play):
-			_warm()
+			cfg.warmed(_kind)
 	else:
 		_tell(x)
 
@@ -118,16 +123,13 @@ func _world() -> void:
 	add_child(tour)
 	tour.start()
 
-func _warm() -> void:
-	cfg.warm = Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version")
-	cfg.save()
-
 func _menu() -> void:
 	menu = Menu.new(db, lib, cfg, snd)
 	menu.start.connect(_match)
 	menu.tour.connect(_world)
 	add_child(menu)
 	_loaded()
+	cfg.warmed("s")
 
 func _match(o: Dictionary) -> void:
 	_loading(o)
@@ -152,7 +154,7 @@ func _match(o: Dictionary) -> void:
 			_menu())
 	add_child(play)
 	await play.start(_tell)
-	_warm()
+	cfg.warmed("m")
 	_loaded()
 
 func _process(_dt: float) -> void:

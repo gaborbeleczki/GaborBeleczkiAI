@@ -63,7 +63,7 @@ func tick() -> bool:
 	var now: int = Time.get_ticks_usec()
 	var dt: float = (now - _last) / 1e6
 	_last = now
-	if not set_.auto:
+	if not set_.auto or Time.get_ticks_msec() < set_.settle:
 		return false
 	if _wait > 0.0:
 		_wait -= minf(dt, 0.1)

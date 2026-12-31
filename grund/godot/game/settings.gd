@@ -25,13 +25,28 @@ var ko: int = 0
 ## Apple chips smooth edges almost for free. Measured on an M3: 1440 lines with 4x MSAA look better
 ## and take less time than 1080 lines with MetalFX, which costs 8 ms for a screen that sharp
 static var plain: bool = OS.get_name() == "macOS"
-var warm: String = "" ## version whose graphics this computer has already prepared
+var warm: String = "" ## version whose graphics this computer has already prepared, and for what: s start, m match, w world tour, k street match
+var settle: int = 0 ## until then the computer may still be busy with preparing, which says nothing about its speed
 const FILE: String = "user://grund.cfg"
 const KEYS: Array = ["lang", "vol", "auto", "level_", "cap", "quality", "scale", "full", "cam", "radar", "text", "hints", "home", "away", "side", "level", "half", "tod", "weather", "ko", "warm"]
 ## quality and height of the 3D picture in pixels, from light to heavy. What is missing up to the
 ## size of the screen is added by upscaling: a sharp laptop screen has more pixels than anyone can see move
 ## Third number: milliseconds for one picture on an Apple M3, to foresee what the next step costs
 const AUTO: Array = [[0, 640, 3.6], [0, 830, 4.6], [1, 830, 6.0], [1, 1080, 8.2], [1, 1260, 10.0], [2, 1260, 15.5], [3, 1440, 28.5]]
+
+static func _version() -> String:
+	return Engine.get_version_info().hash + ProjectSettings.get_setting("application/config/version") + "|"
+
+## will this take longer, because it is the first time on this computer?
+func cold(kind: String) -> bool:
+	return not warm.begins_with(_version()) or not kind in warm.get_slice("|", 1)
+
+func warmed(kind: String) -> void:
+	if not cold(kind):
+		return
+	warm = (warm if warm.begins_with(_version()) else _version()) + kind
+	settle = Time.get_ticks_msec() + 20000
+	save()
 
 static func open() -> Settings:
 	var s := Settings.new()

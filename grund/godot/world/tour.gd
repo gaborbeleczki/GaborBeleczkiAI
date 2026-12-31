@@ -70,6 +70,8 @@ func enter(id: String, new: bool = false, tab: String = "") -> void:
 	roam.boss.connect(_unlocked)
 	add_child(roam)
 	await roam.enter(id, func(k: float) -> void: screen.call(k))
+	if set_.cold("w") and DisplayServer.get_name() != "headless":
+		await _prepare()
 	_go = false
 	if new:
 		create()
@@ -81,6 +83,26 @@ func enter(id: String, new: bool = false, tab: String = "") -> void:
 	else:
 		roam.hud.toast(City.ls(City.info(id).name), City.ls(City.info(id).country), 2.6, Ui.GOLD)
 	screen.call(null)
+
+## The very first time: the graphics chip gets to know the city and the globe while the loading screen is
+## still up, so that neither freezes later.
+func _prepare() -> void:
+	await _calm()
+	var g := Globe.new(City.shared().cities, City.info(T.city), _is_open)
+	g.theme = Ui.theme()
+	_ui.add_child(g)
+	await _calm()
+	g.queue_free()
+	await get_tree().process_frame
+
+## until the pictures come evenly, but not for ever
+func _calm() -> void:
+	var even: int = 0
+	var end: int = Time.get_ticks_msec() + 60000
+	while even < 15 and Time.get_ticks_msec() < end:
+		var t: int = Time.get_ticks_usec()
+		await get_tree().process_frame
+		even = even + 1 if Time.get_ticks_usec() - t < 45000 else 0
 
 func _drop() -> void:
 	if roam:
