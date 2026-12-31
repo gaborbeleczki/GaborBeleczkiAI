@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packs a 360 degree HDR photo of a sky for the game.
 
-  build_sky.py <out dir> <skies.ts> <name> <photo.hdr> [--detail big.jpg] [--cut deg] [--ev stops] [--sat x] [--wide 4096] [--sunel deg] [--raise deg]
+  build_sky.py <out dir> <skies.ts> <name> <photo.hdr> [--detail big.jpg] [--cut deg] [--ev stops] [--sat x] [--wide 4096] [--sunel deg] [--sunrgb r,g,b] [--hz "away;beside;towards"] [--raise deg]
 
 Writes <name>.webp (colour, upper half plus a strip below the horizon), <name>_g.webp (brightness steps for the parts
 an 8 bit picture cannot hold) and an entry in skies.ts with everything the renderer needs to know: where the sun is,
@@ -36,7 +36,7 @@ def blur(a, s):
     r = int(s * 3) + 1; k = np.exp(-np.arange(-r, r + 1) ** 2 / (2 * s * s)); k /= k.sum(); q = np.pad(a, ((r, r), (0, 0), (0, 0)), 'edge'); q = sum(k[i] * q[i:i + a.shape[0]] for i in range(2 * r + 1)); return sum(k[i] * np.roll(q, i - r, 1) for i in range(2 * r + 1))
 
 
-ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('meta'); ap.add_argument('name'); ap.add_argument('hdr'); ap.add_argument('--detail'); ap.add_argument('--cut', type=float, default=4); ap.add_argument('--ev', type=float, default=0); ap.add_argument('--sat', type=float, default=1); ap.add_argument('--wide', type=int, default=4096); ap.add_argument('--sunel', type=float); ap.add_argument('--sunu', type=float); ap.add_argument('--raise', dest='lift', type=float, default=0); ap.add_argument('--nosun', action='store_true'); ap.add_argument('--q', type=int, default=84); A = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument('out'); ap.add_argument('meta'); ap.add_argument('name'); ap.add_argument('hdr'); ap.add_argument('--detail'); ap.add_argument('--sunrgb'); ap.add_argument('--hz'); ap.add_argument('--cut', type=float, default=4); ap.add_argument('--ev', type=float, default=0); ap.add_argument('--sat', type=float, default=1); ap.add_argument('--wide', type=int, default=4096); ap.add_argument('--sunel', type=float); ap.add_argument('--sunu', type=float); ap.add_argument('--raise', dest='lift', type=float, default=0); ap.add_argument('--nosun', action='store_true'); ap.add_argument('--q', type=int, default=84); A = ap.parse_args()
 a = rgbe(A.hdr); H, W = a.shape[:2]; LUM = np.array([.2126, .7152, .0722], np.float32)
 el = (.5 - (np.arange(H) + .5) / H) * np.pi; az = (np.arange(W) + .5) / W * 2 * np.pi; dw = (np.cos(el) * (np.pi / H) * (2 * np.pi / W))[:, None]; D = np.stack([np.cos(el)[:, None] * np.cos(az)[None], np.repeat(np.sin(el)[:, None], W, 1), np.cos(el)[:, None] * np.sin(az)[None]], -1)
 # ---- the sun: where it is and what it adds on top of the glow round it
@@ -60,9 +60,12 @@ for i in range(H):
     if el[i] < cut + 2.5: k = np.clip((cut + 2.5 - el[i]) / 2.5, 0, 1); k = k * k * (3 - 2 * k); a[i] = a[i] * (1 - k) + band * k
 if A.lift: src = np.clip(90 - (90 - el) * (90 / (90 - A.lift)) + 0, -80, 90)  # not used by default
 # ---- light it gives, in the photo's own units, then everything scaled so that a sheet of white paper on the ground gets pi
-u2 = np.sin(np.radians(el)); wgt = (np.clip(u2, 0, 1) * np.cos(np.radians(el)) * (np.pi / H) * (2 * np.pi / W))[:, None, None]; sky = (a * wgt).sum((0, 1)); se = np.arcsin(s[1]); total = (sky + sun * max(s[1], 0)) @ LUM; k = np.pi / total * 2 ** A.ev; a *= k; sky *= k; sun = sun * k
+u2 = np.sin(np.radians(el)); wgt = (np.clip(u2, 0, 1) * np.cos(np.radians(el)) * (np.pi / H) * (2 * np.pi / W))[:, None, None]; sky = (a * wgt).sum((0, 1)); se = np.arcsin(s[1]); total = (sky + sun * max(s[1], 0)) @ LUM; k = np.pi / total * 2 ** A.ev
+if A.sunrgb: sun = np.array([float(q) for q in A.sunrgb.split(',')]); k = max(.3, np.pi - sun @ LUM * s[1]) / (sky @ LUM) * 2 ** A.ev; sun = sun / k  # veiled sun: its light is given
+a *= k; sky *= k; sun = sun * k
 roll = int(round(((np.arctan2(s[2], s[0]) / (2 * np.pi)) % 1) * W)); a = np.roll(a, W // 2 - roll, 1)  # the sun ends up in the middle
 h = a[int(np.argmin(abs(el - 3)))]; near = lambda c, r: h[np.arange(int((c - r) * W), int((c + r) * W)) % W].mean(0); hz = [near(0, .12), (near(.25, .06) + near(.75, .06)) / 2, near(.5, .03)]
+if A.hz: hz = [np.array([float(v) for v in q.split(',')]) for q in A.hz.split(';')]  # photos without a real horizon
 n = int(round(H * (90 + LOW) / 180)); a = a[:n]
 # ---- 8 bit colour with a coarse map of brightness steps
 m = np.maximum(1, a.max(-1) / .85); g = Image.fromarray((np.log2(m) / 6 * 255).astype(np.float32), 'F').resize((W // 8, n // 8), Image.BOX); g = np.asarray(g); from_ = np.maximum.reduce([np.roll(np.roll(np.pad(g, 1, 'edge'), i, 0), j, 1)[1:-1, 1:-1] for i in (-1, 0, 1) for j in (-1, 0, 1)]); g8 = np.clip(np.ceil(from_), 0, 255).astype(np.uint8); G = np.asarray(Image.fromarray(g8).resize((W, n), Image.BILINEAR), np.float32) / 255 * 6

@@ -60,12 +60,17 @@ function patchChunks() {
 	#if defined( GLX ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS > 0
 	${SHADOW_GLSL}
 	#define SUNX
+	#ifdef GLLEAF
+	#define GLLIT true
+	#else
+	#define GLLIT ( dot( geometryNormal, directLight.direction ) > 0. )
+	#endif
 	#endif
 #endif
 `);
   swap('lights_fragment_begin', /#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS \)[\s\S]*?#endif\s*\n\s*RE_Direct\( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight \);/, `#if defined( SUNX ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
 		directionalLightShadow = directionalLightShadows[ i ];
-		if ( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0. ) {
+		if ( directLight.visible && receiveShadow && GLLIT ) {
 			#if UNROLLED_LOOP_INDEX == 0
 				float glPhi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] ), glS = 1.;
 				#if NUM_DIR_LIGHT_SHADOWS > 1
@@ -83,7 +88,15 @@ function patchChunks() {
 		#if defined( SUNX ) && UNROLLED_LOOP_INDEX == 1
 		if ( uSoft.w < 1.5 ) /* the second light only carries the wide cascade */
 		#endif
-		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );`);
+		{
+		#ifdef GLLEAF /* the sun behind a leaf shines through it */
+		{
+			float glB = clamp( .35 - .65 * dot( geometryNormal, directLight.direction ), 0., 1. ), glF = pow( clamp( - dot( geometryViewDir, directLight.direction ), 0., 1. ), 6. );
+			reflectedLight.directDiffuse += directLight.color * BRDF_Lambert( material.diffuseContribution ) * uThru * ( glB * .8 + glF * 1.6 );
+		}
+		#endif
+		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		}`);
   // ---- light from everywhere else
   C.envmap_physical_pars_fragment += `\n#ifdef GLX\n${GI_GLSL}\nfloat glLift=1.; vec3 glBounce=vec3(-1.); float glWet=0.;\n#endif\n`;
   swap('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', `#if defined( GLX ) && defined( STANDARD )
