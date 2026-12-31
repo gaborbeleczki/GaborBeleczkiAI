@@ -26,6 +26,10 @@ var ko: int = 0
 ## and take less time than 1080 lines with MetalFX, which costs 8 ms for a screen that sharp
 static var plain: bool = OS.get_name() == "macOS"
 var warm: String = "" ## version whose graphics this computer has already prepared, and for what: s start, m match, w world tour, k street match
+## Shaders were prepared since the start of the program. That heats up a laptop so much that it slows down
+## for some minutes, so what the automatic graphics learn in that time is not kept
+var fresh: bool = false
+var _first: Array = [0, 0] ## level_ and cap at the start
 const FILE: String = "user://grund.cfg"
 const KEYS: Array = ["lang", "vol", "auto", "level_", "cap", "quality", "scale", "full", "cam", "radar", "text", "hints", "home", "away", "side", "level", "half", "tod", "weather", "ko", "warm"]
 ## quality and height of the 3D picture in pixels, from light to heavy. What is missing up to the
@@ -44,6 +48,7 @@ func warmed(kind: String) -> void:
 	if not cold(kind):
 		return
 	warm = (warm if warm.begins_with(_version()) else _version()) + kind
+	fresh = true
 	save()
 
 static func open() -> Settings:
@@ -55,7 +60,9 @@ static func open() -> Settings:
 	if c.load(FILE) == OK:
 		for k in KEYS:
 			s.set(k, c.get_value("game", k, s.get(k)))
+		s.cap = mini(s.cap + 1, AUTO.size() - 1) # one more try with every start; only used when there is room
 	s.pick()
+	s._first = [s.level_, s.cap]
 	return s
 
 ## automatic graphics: takes over the values of the present place
@@ -67,7 +74,7 @@ func pick() -> void:
 func save() -> void:
 	var c := ConfigFile.new()
 	for k in KEYS:
-		c.set_value("game", k, get(k))
+		c.set_value("game", k, _first[0] if fresh and auto and k == "level_" else (_first[1] if fresh and auto and k == "cap" else get(k)))
 	c.save(FILE)
 
 func apply(n: Node) -> void:

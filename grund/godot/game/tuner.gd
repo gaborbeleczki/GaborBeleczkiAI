@@ -89,7 +89,8 @@ func tick() -> bool:
 	if set_.level_ == 0 or _slow == 0 or _slow < 2:
 		return false
 	set_.level_ = maxi(0, set_.level_ - (2 if fps < goal * 0.5 else 1))
-	set_.cap = set_.level_
+	if not set_.fresh: # a computer that is only hot from preparing gets another chance
+		set_.cap = set_.level_
 	set_.pick()
 	set_.picture(node)
 	set_.save()
