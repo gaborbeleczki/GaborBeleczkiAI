@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { blank2d, LU } from './light.ts';
+import { askQuads, blank2d, LU } from './light.ts';
 import { LOOKS, makeLut, type Look } from './grade.ts';
 import { FsPass, fsMat, Post, type Air, type Lamp } from './post.ts';
 import type { Mirror } from './mirror.ts';
@@ -22,7 +22,7 @@ export class Engine {
   private main!: THREE.WebGLRenderTarget; private hdr!: THREE.WebGLRenderTarget; private hdr2: THREE.WebGLRenderTarget | null = null; private ldr: THREE.WebGLRenderTarget | null = null; private mips: THREE.WebGLRenderTarget[] = []; private aoT: THREE.WebGLRenderTarget[] = []; private volT: THREE.WebGLRenderTarget[] = []; private dofT: THREE.WebGLRenderTarget[] = []; private eye: THREE.WebGLRenderTarget[]; private look = ''; private lut: THREE.Data3DTexture | null = null; private mood: Mood = {}; private eyeNew = true;
   constructor(canvas: HTMLCanvasElement) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); const r = this.r; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false; r.toneMapping = THREE.NoToneMapping;
-    const sm = r.shadowMap as any, draw = sm.render.bind(sm); sm.render = (l: any, s: any, c: any) => { draw(l, s, c); if (r.shadowMap.autoUpdate && this.mood.rig && l.includes(this.mood.rig.near)) this.mood.rig.after(this); }; this.eye = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.setLook(LOOKS.plain); this.setQuality('high');
+    const sm = r.shadowMap as any, draw = sm.render.bind(sm); sm.render = (l: any, s: any, c: any) => { draw(l, s, c); if (r.shadowMap.autoUpdate && this.mood.rig && l.includes(this.mood.rig.near)) this.mood.rig.after(this); }; this.eye = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.setLook(LOOKS.plain); this.setQuality('high'); askQuads(r, (m, t) => this.fs.draw(r, m, t));
   }
   setLook(k: Look) { const s = JSON.stringify(k); if (s === this.look) return; this.look = s; this.lut?.dispose(); this.lut = makeLut(k); }
   setQuality(q: Quality) { this.q = q; this.set = { ...QUALITY[q] }; this.dynamic = 1; this.lean = 0; this.resize(true); }

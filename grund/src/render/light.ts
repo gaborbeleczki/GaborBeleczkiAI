@@ -28,6 +28,7 @@ export const LU = {
   uPool: v4(0, 0, 0, 0),
   /** shadows of everything that never moves, to the horizon: drawn once. On, depth bias, reach of a tap, push along the normal */
   /** turns the grain of the soft shadows from one frame of a photo to the next */ uJit: { value: 0 },
+  /** how this graphics chip compares the four pixels of a block: 0 = row by row, 1 = always against the same pixel, whose place follows */ uQuad: v3(0, 0, 0),
   uWide: { value: null as THREE.Texture | null }, uWideM: { value: new THREE.Matrix4() }, uWideP: v4(0, 0, 0, 0),
   /** horizon colours away from, beside and towards the sun */
   uFogA: v3(0.6, 0.7, 0.8), uFogB: v3(0.6, 0.7, 0.8), uFogC: v3(0.6, 0.7, 0.8),
@@ -38,7 +39,7 @@ export const LU = {
   /** the room the reflections were photographed in: corners and the spot of the camera (w = in use) */
   uBoxA: v4(), uBoxB: v4(), uBoxP: v4(),
 };
-const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft', 'uPool', 'uJit', 'uWide', 'uWideM', 'uWideP'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
+const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft', 'uPool', 'uJit', 'uQuad', 'uWide', 'uWideM', 'uWideP'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const, mrNames = ['uMir', 'uMirM', 'uMirP', 'uBoxA', 'uBoxB', 'uBoxP'] as const;
 export const pick = (...k: (keyof typeof LU)[]) => Object.fromEntries(k.map((n) => [n, LU[n]])) as Record<string, THREE.IUniform>;
 export const fogUniforms = () => pick(...fgNames);
 /** gives a hand written material (with fog: true) the haze of the scene */
@@ -68,14 +69,18 @@ uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirP;
 /* the scene in a level mirror: rough surfaces smear it into streaks that run towards the eye */
 vec4 glMirror(vec3 wp,vec3 n,float rough){ if(uMirP.x<.5) return vec4(0.); vec3 v=normalize(wp-cameraPosition),r=reflect(v,n); r.y=max(r.y,.015); float al=rough*rough,px=al*uMirP.w; vec3 s=vec3(0.); float w=0.,lod=log2(1.+px*.55); int N=px<3.?0:2; wp.y=uMirP.y; for(int i=-N;i<=N;i++){ float o=float(i)/2.; vec3 q=r; q.y=max(.004,q.y+o*al*1.7); vec4 c=uMirM*vec4(wp+q*uMirP.z,1.); float g=exp(-o*o*2.); s+=min(textureLod(uMir,c.xy/c.w,lod).rgb,vec3(40.))*g; w+=g; } return vec4(s/w,1.); }
 #endif`;
-const SHADOW_GLSL = `uniform sampler2D uBlk; uniform float uJit; uniform vec4 uBlkA,uSoft,uPool;
+const SHADOW_GLSL = `uniform sampler2D uBlk; uniform float uJit; uniform vec3 uQuad; uniform vec4 uBlkA,uSoft,uPool;
+/* the pixels of a block share one fine pattern: each takes every fourth point of it (or third, where one of them cannot be heard), their mean sees them all */
+ivec2 glBlock(){ ivec2 p=ivec2(gl_FragCoord.xy)&1; if(uQuad.x<.5) return ivec2(p.x+2*p.y,4); p=p^ivec2(uQuad.yz); return ivec2((p.x+2*p.y)%3,3); }
+float glMean(float s){ ivec2 p=ivec2(gl_FragCoord.xy)&1; if(uQuad.x<.5){ vec2 q=vec2(p)-.5; s-=dFdx(s)*q.x; return s-dFdy(s)*q.y; }
+ ivec2 e=p^ivec2(uQuad.yz); return (dFdx(e.y==0?(e.x==1?s:-s):0.)*(1.-2.*uQuad.y)+dFdy(e.x==0&&e.y==1?s:0.)*(1.-2.*uQuad.z))/3.; }
 #ifdef STANDARD
 uniform highp sampler2DShadow uWide; uniform mat4 uWideM; uniform vec4 uWideP;
-float glWide(vec3 p,vec3 n,float phi){ if(uWideP.x<.5) return 1.; vec3 c=(uWideM*vec4(p+n*uWideP.w,1.)).xyz; c.z-=uWideP.y; vec2 e=abs(c.xy-.5)*2.; float o=1.-smoothstep(.93,.99,max(e.x,e.y)); if(o<=0.||c.z>=1.) return 1.; float s=0.; for(int i=0;i<4;i++) s+=texture(uWide,vec3(c.xy+vogelDiskSample(i,4,phi)*uWideP.z,c.z)); return mix(1.,s*.25,o); }
+float glWide(vec3 p,vec3 n,float phi){ if(uWideP.x<.5) return 1.; vec3 c=(uWideM*vec4(p+n*uWideP.w,1.)).xyz; c.z-=uWideP.y; vec2 e=abs(c.xy-.5)*2.; float o=1.-smoothstep(.93,.99,max(e.x,e.y)); if(o<=0.||c.z>=1.) return 1.; float s=0.; ivec2 j=glBlock(); for(int i=0;i<4;i++) s+=texture(uWide,vec3(c.xy+vogelDiskSample(i*j.y+j.x,4*j.y,phi)*uWideP.z,c.z)); return mix(1.,s*.25,o); }
 #endif
-float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.;
- if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 u=clamp(c.xy+vogelDiskSample(i,9,phi)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5) return 1.; pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
- float s=0.; int N=int(uSoft.y); for(int i=0;i<32;i++){ if(i>=N) break; s+=texture(m,vec3(c.xy+vogelDiskSample(i,N,phi)*pen,c.z)); } return s/float(N); }
+float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.; ivec2 j=glBlock();
+ if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 u=clamp(c.xy+vogelDiskSample(i,9,phi+float(j.x)*1.5708)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5) return 1.; pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
+ float s=0.; int N=int(uSoft.y); for(int i=0;i<32;i++){ if(i>=N) break; s+=texture(m,vec3(c.xy+vogelDiskSample(i*j.y+j.x,N*j.y,phi)*pen,c.z)); } return s/float(N); }
 float glInside(vec4 sc){ vec2 e=abs(sc.xy/sc.w-.5)*2.; return 1.-smoothstep(.86,.98,max(e.x,e.y)); }`;
 
 const C = THREE.ShaderChunk as Record<string, string>; let done = false;
@@ -108,7 +113,7 @@ function patchChunks() {
 		#endif
 		if ( directLight.visible && receiveShadow && GLLIT ) {
 			#if UNROLLED_LOOP_INDEX == 0
-				float glPhi = interleavedGradientNoise( gl_FragCoord.xy + uJit * 5.588238 ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] );
+				float glPhi = interleavedGradientNoise( floor( gl_FragCoord.xy * .5 ) + uJit * 5.588238 ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] );
 				#if NUM_DIR_LIGHT_SHADOWS > 1
 				if ( glIn < 1. && uSoft.w > 1.5 ) { float o = glInside( vDirectionalShadowCoord[ 1 ] );
 					#ifdef STANDARD
@@ -121,7 +126,7 @@ function patchChunks() {
 		}
 		#if UNROLLED_LOOP_INDEX == 0
 		// every pixel of a block of four has looked at other spots of the light: their mean is worth four times the samples
-		{ vec2 q = mod( floor( gl_FragCoord.xy ), 2. ) - .5; glS -= dFdx( glS ) * q.x; glS -= dFdy( glS ) * q.y; }
+		glS = glMean( glS );
 		if ( directLight.visible && receiveShadow ) {
 			directLight.color *= mix( 1., clamp( glS, 0., 1. ), directionalLightShadow.shadowIntensity );
 			#ifdef STANDARD
@@ -206,4 +211,9 @@ export interface Haze { away: THREE.Color; side: THREE.Color; sun: THREE.Color; 
 export function setHaze(h: Haze, sun: THREE.Vector3) { LU.uFogA.value.set(h.away.r, h.away.g, h.away.b); LU.uFogB.value.set(h.side.r, h.side.g, h.side.b); LU.uFogC.value.set(h.sun.r, h.sun.g, h.sun.b); LU.uFogP.value.set(h.density, h.falloff, 0, h.clear ?? 0); const l = Math.hypot(sun.x, sun.z) || 1; LU.uFogS.value.set(sun.x / l, sun.z / l, 0, 0); }
 
 /** size of the sun in the sky: a haze-softened disc is wider, so shadows blur sooner */
+/** Asks the graphics chip how it takes differences between neighbouring pixels; the soft shadows average over them. */
+export function askQuads(r: THREE.WebGLRenderer, draw: (m: THREE.ShaderMaterial, t: THREE.WebGLRenderTarget) => void) {
+  const t = new THREE.WebGLRenderTarget(2, 2, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'void main(){ ivec2 p=ivec2(gl_FragCoord.xy)&1; float h=p.x+p.y==0?1.:0.; gl_FragColor=vec4(abs(dFdx(h)),abs(dFdy(h)),0.,1.); }' }), b = new Uint8Array(16);
+  try { draw(m, t); r.readRenderTargetPixels(t, 0, 0, 2, 2, b); const on = (x: number, y: number, c: number) => b[(y * 2 + x) * 4 + c] > 127, rows = on(0, 0, 0) !== on(0, 1, 0), cols = on(0, 0, 1) !== on(1, 0, 1); LU.uQuad.value.set(rows || cols ? 0 : 1, on(0, 0, 1) ? 0 : 1, on(0, 0, 0) ? 0 : 1); if (rows || cols) LU.uQuad.value.set(0, 0, 0); } finally { m.dispose(); t.dispose(); }
+}
 export function setSoftness(tan: number, taps: number, widest: number, cascades: number) { LU.uSoft.value.set(tan, taps, widest, cascades); }
