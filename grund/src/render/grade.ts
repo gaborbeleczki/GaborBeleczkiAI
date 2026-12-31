@@ -13,7 +13,7 @@ export const LOOKS: Record<string, Look> = {
   gold: { contrast: 1.36, sat: 1.16, temp: 0.1, shadow: [-0.006, 0.0, 0.016], high: [0.03, 0.012, -0.02], film: 0.55 },
   rain: { contrast: 1.34, sat: 0.95, temp: -0.1, shadow: [-0.006, 0.002, 0.01], high: [0.0, 0.006, 0.01], film: 0.6 },
   summer: { contrast: 1.38, sat: 1.22, temp: 0.03, shadow: [-0.008, 0.002, 0.014], high: [0.02, 0.012, -0.008], film: 0.45 },
-  dusk: { contrast: 1.34, sat: 1.18, temp: 0.06, tint: 0.05, shadow: [0.004, -0.004, 0.02], high: [0.03, 0.008, -0.012], film: 0.55 },
+  dusk: { contrast: 1.34, sat: 1.06, temp: 0.0, tint: 0.0, shadow: [-0.002, 0.0, 0.02], high: [0.03, 0.008, -0.012], film: 0.55 },
   neon: { contrast: 1.4, sat: 1.22, temp: -0.04, tint: 0.06, shadow: [-0.006, 0.0, 0.018], high: [0.012, 0.0, 0.008], film: 0.5 },
   flood: { contrast: 1.36, sat: 1.14, temp: -0.02, shadow: [-0.004, 0.0, 0.01], high: [0.008, 0.008, 0.0], film: 0.4 },
 };

@@ -18,6 +18,8 @@ Mt mt(int k,vec2 p,vec2 dx,vec2 dy){ vec4 u=uMk[k]; if(u.x<0.) return Mt(vec3(1.
 /* twice at random offsets, joined where a slow noise says so: no visible repeat on open ground and big walls */
 Mt mtR(sampler2D ns,int k,vec2 p,vec2 dx,vec2 dy){ vec4 u=uMk[k]; if(u.x<0.) return Mt(vec3(1.),vec2(0.),.85,.5); p*=u.y; dx*=u.y*.8; dy*=u.y*.8; float q=texture2D(ns,p*.043).r*9.,i=floor(q),f=q-i; Mt a=mtAt(u.x,p+sin(vec2(3.,7.)*i)*.5,dx,dy),b=mtAt(u.x,p+sin(vec2(3.,7.)*(i+1.))*.5,dx,dy); float w=smoothstep(.25,.75,f-.25*(a.h-b.h)); Mt m; m.c=mix(a.c,b.c,w); m.n=mix(a.n,b.n,w)*u.z; m.r=clamp(mix(a.r,b.r,w)+u.w,.04,1.); m.h=mix(a.h,b.h,w); return m; }`;
 
+/** Rain on the ground: soaked and darker, with standing water where the ground lies low. Needs p, n1..n3, dist, col, gR, gB, hp (height 0..1), pud (how much water it holds), gWl. */
+export const RAIN_GLSL = `if(uWet>.01){ float lo=n1.r*.55+n2.r*.45,wl=smoothstep(.50,.64,lo*pud*1.35+(.5-hp)*.12*pud+.12),film=uWet*(.75+.25*n2.g); col*=1.-.46*film*smoothstep(.25,.8,gR); gR=mix(gR,min(gR,.30+.12*n3.g),film*.85); vec2 rp=vec2(0.); if(dist<26.){ for(int i=0;i<2;i++){ vec2 c=p*(3.1+float(i)*1.7)+float(i)*7.3,ci=floor(c),cf=fract(c)-.5; vec4 h=texture2D(uN,(ci+.5)/256.); float tt=fract(uT*1.15+h.a*9.),rr=length(cf-(h.rg-.5)*.5),wv=sin((rr-tt*.45)*62.)*smoothstep(.07,0.,abs(rr-tt*.45))*(1.-tt); rp+=(cf-(h.rg-.5)*.5)/max(rr,.02)*wv*.22; } rp*=1.-smoothstep(12.,26.,dist); } float W=wl*uWet; gB=mix(gB*(1.-.35*film),rp,W); gR=mix(gR,.035,W); col=mix(col,col*.55,W); gWl=W; }`;
 /** kind -> [material, edge length in metres (0 = real size), relief, roughness change] */
 export type MatUse = Record<number, [Mat, number?, number?, number?]>;
 export class MatSet {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAT_GLSL, MU } from '../render/mats.ts';
+import { MAT_GLSL, MU, RAIN_GLSL } from '../render/mats.ts';
 import type { Waves } from '../render/mirror.ts';
 import { noiseTex } from '../render/noise.ts';
 import { G, K } from './mesh.ts';
@@ -92,7 +92,7 @@ else if(k<8.5){ m=mtR(uN,0,p,qx,qy); vec2 r=vec2(1.,1.732),h=r*.5,u=p/.21; vec2 
 else if(k<9.5){ gR=.1; }
 else { m=mt(25,p.yx,qx.yx,qy.yx); float br=smoothstep(.22,.42,m.h); col=mix(vec3(.16,.14,.11),base*m.c,br)*macro; gR=mix(.95,m.r+.2,br); gB=m.n.yx; hp=m.h; pud=.45; }
 /* rain: soaked, darker, and standing water where the ground lies low */
-if(uWet>.01){ float lo=n1.r*.55+n2.r*.45,wl=smoothstep(.50,.64,lo*pud*1.35+(.5-hp)*.12*pud+.12),film=uWet*(.75+.25*n2.g); col*=1.-.46*film*smoothstep(.25,.8,gR); gR=mix(gR,min(gR,.30+.12*n3.g),film*.85); vec2 rp=vec2(0.); if(dist<26.){ for(int i=0;i<2;i++){ vec2 c=p*(3.1+float(i)*1.7)+float(i)*7.3,ci=floor(c),cf=fract(c)-.5; vec4 h=texture2D(uN,(ci+.5)/256.); float tt=fract(uT*1.15+h.a*9.),rr=length(cf-(h.rg-.5)*.5),wv=sin((rr-tt*.45)*62.)*smoothstep(.07,0.,abs(rr-tt*.45))*(1.-tt); rp+=(cf-(h.rg-.5)*.5)/max(rr,.02)*wv*.22; } rp*=1.-smoothstep(12.,26.,dist); } float W=wl*uWet; gB=mix(gB*(1.-.35*film),rp,W); gR=mix(gR,.035,W); col=mix(col,col*.55,W); gWl=W; }
+${RAIN_GLSL}
 if(uSnow>.01){ float sn=smoothstep(.2,.55,n2.r*.5+n1.r*.35+uSnow*.35)*(k<.5?.55:.95); col=mix(col,vec3(.78,.83,.9),sn); gR=mix(gR,.85,sn); gB*=1.-.7*sn; }
 diffuseColor.rgb=col;`;
 const groundAvg = (k: number): [number, number, number, number] => (k === G.wave ? [0.4, 0.4, 0.4, 0] : [0.92, 0.92, 0.92, 0]);
