@@ -106,5 +106,3 @@ export function buildStadium(cfg: StadiumCfg, L: LightSet, atlas: CrowdAtlas | n
     setLed(texts, c) { const old = led; led = ledTexture(texts, c ?? accent); lm.userData.u.uM.value = led; old.dispose(); }, dispose() { led.dispose(); trees?.dispose(); g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const q = m.material as THREE.Material; if (q) q.dispose(); }); } };
 }
 export const shuffle = <T>(a: T[], r: Rng) => { const o = a.slice(); for (let i = o.length - 1; i > 0; i--) { const j = r.int(i + 1); [o[i], o[j]] = [o[j], o[i]]; } return o; };
-/** where a pitch-side light comes from at night: four soft directions for believable multi-shadows */
-export const FLOODS = [new THREE.Vector3(0.55, 0.72, 0.42), new THREE.Vector3(-0.55, 0.72, 0.42), new THREE.Vector3(0.55, 0.72, -0.42), new THREE.Vector3(-0.55, 0.72, -0.42)];

@@ -2,14 +2,17 @@ import * as THREE from 'three';
 
 /** surface kinds understood by the shared scenery material */
 export const K = { stone: 0, brick: 1, paint: 2, glass: 3, lamp: 4, roof: 5, wood: 6, metal: 7, neon: 8, stripe: 9, rock: 10, plaster: 11, hedge: 12, tint: 13, bark: 14, room: 15, slate: 16, car: 17, ashlar: 18, tiles: 19, corr: 20, /** cloth; a fraction up to .4 says how freely this corner moves in the wind */ cloth: 21 } as const;
+const LIT = new Set<number>([K.stone, K.brick, K.paint, K.roof, K.metal, K.plaster, K.slate, K.ashlar]);
 type V = [number, number, number];
 const tc = new THREE.Color(); const cache = new Map<string, V>();
 export const rgb = (c: string): V => { let v = cache.get(c); if (!v) { tc.set(c); v = [tc.r, tc.g, tc.b]; cache.set(c, v); } return v; };
 /** grows one big vertex buffer; everything static in a district ends up in a handful of draw calls */
 export class Geo {
-  p: number[] = []; n: number[] = []; uv: number[] = []; c: number[] = []; s: number[] = []; ix: number[] = []; m = new THREE.Matrix4(); private st: THREE.Matrix4[] = []; private a = new THREE.Vector3(); private nm = new THREE.Matrix3(); private flip = false;
+  p: number[] = []; n: number[] = []; uv: number[] = []; c: number[] = []; s: number[] = []; ix: number[] = []; m = new THREE.Matrix4(); private st: THREE.Matrix4[] = []; private a = new THREE.Vector3(); private nm = new THREE.Matrix3(); private flip = false; private flood = false;
+  /** everything drawn in f stands in floodlight after dark: its kind is marked by a quarter less */
+  lit(f: () => void) { const o = this.flood; this.flood = true; f(); this.flood = o; }
   at(x: number, y: number, z: number, ry: number, f: () => void, s = 1, rx = 0, rz = 0) { this.st.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(s, s, s))); this.nm.getNormalMatrix(this.m); f(); this.m = this.st.pop()!; this.nm.getNormalMatrix(this.m); }
-  v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, w: number, c: V, k: number) { const a = this.a; a.set(x, y, z).applyMatrix4(this.m); this.p.push(a.x, a.y, a.z); a.set(nx, ny, nz).applyMatrix3(this.nm).normalize(); this.n.push(a.x, a.y, a.z); this.uv.push(u, w); this.c.push(c[0], c[1], c[2]); this.s.push(k); return this.p.length / 3 - 1; }
+  v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, w: number, c: V, k: number) { const a = this.a; a.set(x, y, z).applyMatrix4(this.m); this.p.push(a.x, a.y, a.z); a.set(nx, ny, nz).applyMatrix3(this.nm).normalize(); this.n.push(a.x, a.y, a.z); this.uv.push(u, w); this.c.push(c[0], c[1], c[2]); this.s.push(this.flood && LIT.has(k) ? k - 0.25 : k); return this.p.length / 3 - 1; }
   /** corners counter-clockwise seen from the front */
   quad(a: V, b: V, c: V, d: V, col: V, k: number, uv?: [number, number, number, number]) {
     if (k === K.wood && Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) > Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])) k += 0.25; // the grain runs along the plank
