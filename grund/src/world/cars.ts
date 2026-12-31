@@ -26,7 +26,7 @@ attribute vec3 aPaint, aRun; attribute vec4 aTone; uniform vec4 uAx; varying vec
 vec3 turned(vec3 p, vec3 o){ if(uv.y>.03||uv.x<.93||position.y>uAx.z*2.1) return p; float c=cos(aRun.x),s=-sin(aRun.x); p-=o; p.xy=vec2(p.x*c-p.y*s,p.x*s+p.y*c); return p+o; }`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=turned(normal,vec3(0.));').replace('#include <begin_vertex>', 'vec3 transformed=turned(position,vec3(position.x>0.?uAx.x:uAx.y,uAx.z-.004,0.)); vPaint=aPaint; vTone=aTone; vRun=aRun; vCar=position;');
     h.fragmentShader = h.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uCd,uCm; uniform vec4 uAx; uniform float uNight,uWet; varying vec3 vPaint,vCar,vRun; varying vec4 vTone;')
-      .replace('#include <map_fragment>', `vec4 cT=texture2D(map,vMapUv); vec3 cD=texture2D(uCd,vMapUv).rgb,cM=texture2D(uCm,vMapUv).rgb,cP=vPaint;
+      .replace('#include <map_fragment>', `vec4 cT=texture2D(map,vMapUv); vec3 cD=texture2D(uCd,vMapUv).rgb,cM=texture2D(uCm,vMapUv).rgb,cP=vPaint; /* lamps only: the packed picture smears a little into gaps and wheels */ cM.gb=smoothstep(vec2(.3),vec2(.7),cM.gb);
  { float a=abs(vCar.z),e=max(fwidth(vCar.y),.002),on=0.; if(vTone.w>2.5) on=step(uAx.y+.25,vCar.x)*step(vCar.x,1.02)*step(vCar.y,uAx.w-.005)*step(.33,vCar.y)*step(.5,a); else if(vTone.w>1.5) on=smoothstep(e,-e,abs(vCar.y-uAx.w+.27)-.085)*step(.6,a); else if(vTone.w>.5) on=smoothstep(-e,e,vCar.y-uAx.w-.015); cP=mix(cP,vTone.rgb,on); }
  float dust=smoothstep(.75,.18,vCar.y); diffuseColor.rgb=cT.rgb+mix(cP,cP*.8+vec3(.035,.031,.026),dust*(1.-uWet))*cM.r;`)
       .replace('#include <color_fragment>', '')

@@ -79,7 +79,7 @@ uniform highp sampler2DShadow uWide; uniform mat4 uWideM; uniform vec4 uWideP;
 float glWide(vec3 p,vec3 n,float phi){ if(uWideP.x<.5) return 1.; vec3 c=(uWideM*vec4(p+n*uWideP.w,1.)).xyz; c.z-=uWideP.y; vec2 e=abs(c.xy-.5)*2.; float o=1.-smoothstep(.93,.99,max(e.x,e.y)); if(o<=0.||c.z>=1.) return 1.; float s=0.; ivec2 j=glBlock(); for(int i=0;i<4;i++) s+=texture(uWide,vec3(c.xy+vogelDiskSample(i*j.y+j.x,4*j.y,phi)*uWideP.z,c.z)); return mix(1.,s*.25,o); }
 #endif
 float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.; ivec2 j=glBlock();
- if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 u=clamp(c.xy+vogelDiskSample(i,9,phi+float(j.x)*1.5708)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5) return 1.; pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
+ if(uSoft.y>6.5){ for(int i=0;i<9;i++){ vec2 o=vogelDiskSample(i,9,phi+float(j.x)*1.5708),u=clamp(c.xy+o*length(o)*R,.004,.996); float z=textureLod(uBlk,vec2((u.x+float(k))*.5,u.y),0.).r; if(z<c.z-.0012){ zs+=z; n+=1.; } } if(n<.5){ /* nothing far away in between; an arm or a shoe close by still counts */ float q=0.; for(int i=0;i<4;i++) q+=texture(m,vec3(c.xy+vogelDiskSample(i*j.y+j.x,4*j.y,phi)*.012/w,c.z)); return q*.25; } pen=clamp((c.z-zs/n)*D*uSoft.x,.012,uSoft.z)/w; } else pen=clamp(uSoft.x*2.5,.02,uSoft.z)/w;
  float s=0.; int N=int(uSoft.y); for(int i=0;i<32;i++){ if(i>=N) break; s+=texture(m,vec3(c.xy+vogelDiskSample(i*j.y+j.x,N*j.y,phi)*pen,c.z)); } return s/float(N); }
 float glInside(vec4 sc){ vec2 e=abs(sc.xy/sc.w-.5)*2.; return 1.-smoothstep(.86,.98,max(e.x,e.y)); }`;
 
@@ -113,7 +113,7 @@ function patchChunks() {
 		#endif
 		if ( directLight.visible && receiveShadow && GLLIT ) {
 			#if UNROLLED_LOOP_INDEX == 0
-				float glPhi = interleavedGradientNoise( floor( gl_FragCoord.xy * .5 ) + uJit * 5.588238 ) * PI2, glIn = glInside( vDirectionalShadowCoord[ 0 ] );
+				float glPhi = .7 + uJit * 2.39996323, glIn = glInside( vDirectionalShadowCoord[ 0 ] );
 				#if NUM_DIR_LIGHT_SHADOWS > 1
 				if ( glIn < 1. && uSoft.w > 1.5 ) { float o = glInside( vDirectionalShadowCoord[ 1 ] );
 					#ifdef STANDARD
