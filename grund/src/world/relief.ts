@@ -5,6 +5,8 @@ const h2 = (i: number, j: number) => { const h = Math.imul(i * 374761393 + j * 6
 /** value noise, used only to shape hills */
 export function vn(x: number, y: number) { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v; }
 export const fbm = (x: number, y: number) => vn(x, y) * 0.55 + vn(x * 2.1 + 5, y * 2.1) * 0.28 + vn(x * 4.3, y * 4.3 + 9) * 0.17;
+/** a colour between two others, 0 = first */
+export function blend(a: string, b: string, t: number) { const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16), k = Math.min(1, Math.max(0, t)), c = (s: number) => Math.round(((p >> s) & 255) * (1 - k) + ((q >> s) & 255) * k); return '#' + ((c(16) << 16) | (c(8) << 8) | c(0)).toString(16).padStart(6, '0'); }
 /** smooth-shaded hill on a polar grid; height and colour come from callbacks */
 export function relief(g: Geo, cx: number, cz: number, R: number, H: (x: number, z: number) => number, col: (y: number, slope: number, x: number, z: number) => [string, number], rings = 26, seg = 72) {
   const y = (x: number, z: number) => H(x, z), e = R / rings / 2, id: number[][] = []; for (let r = 0; r <= rings; r++) { id.push([]); for (let s = 0; s <= seg; s++) { const a = (s / seg) * Math.PI * 2, q = R * (r / rings) ** 1.15, x = Math.cos(a) * q, z = Math.sin(a) * q, Y = y(x, z), nx = y(x - e, z) - y(x + e, z), nz = y(x, z - e) - y(x, z + e), l = Math.hypot(nx, 2 * e, nz), sl = 1 - (2 * e) / l; const [c, k] = col(Y, sl, x, z); id[r].push(g.v(cx + x, Y, cz + z, nx / l, (2 * e) / l, nz / l, x, z, rgb(c), k)); } }
