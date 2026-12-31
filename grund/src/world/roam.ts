@@ -14,6 +14,7 @@ import { getLang, L, money, t } from '../ui/i18n.ts';
 import { City, CELL } from './city.ts';
 import { CITIES } from './cities.ts';
 import { G } from './mesh.ts';
+
 import { BOOTLIST, gain, heroDef, need, saveTour, SHIRTS, type Tour } from './hero.ts';
 import { Actor, FOLK, loadClothes, People, randomLook } from './people.ts';
 import { SIDES, STORY, type NpcDef, type QuestDef } from './quests.ts';

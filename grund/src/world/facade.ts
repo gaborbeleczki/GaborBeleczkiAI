@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, Rng } from '../core/math.ts';
 import { FsPass, fsMat } from '../render/engine.ts';
 import { noiseTex } from '../render/noise.ts';
+import { facU } from './surfaces.ts';
 
 /** one bay of a building front in metres; the atlas holds 4 x 4 of them */
 export const BAY = 3.2, FLOOR = 3.4;
@@ -87,7 +88,6 @@ export function facadeTexture(r3: THREE.WebGLRenderer, s: FacadeStyle, seed: num
   const rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: aniso }), fs = new FsPass(), m = fsMat(`varying vec2 vUv; uniform sampler2D t; uniform float px; float h(vec2 o){ return texture2D(t,vUv+o*px).r; } void main(){ float c=h(vec2(0)); vec2 g=vec2(h(vec2(-1,0))-h(vec2(1,0)),h(vec2(0,-1))-h(vec2(0,1)))+.5*vec2(h(vec2(-2,0))-h(vec2(2,0)),h(vec2(0,-2))-h(vec2(0,2))); float ao=0.; for(int i=0;i<12;i++){ float a=float(i)*.5236; vec2 d=vec2(cos(a),sin(a)); ao+=max(0.,h(d*5.)-c)*1.1+max(0.,h(d*14.+vec2(0.,8.))-c)*.9; } ao=1./(1.+ao*.42); gl_FragColor=vec4(normalize(vec3(g*3.4,1.))*.5+.5,ao); }`, { t: { value: tex[1] }, px: { value: 1 / size } });
   const prev = r3.getRenderTarget(); fs.draw(r3, m, rt); r3.setRenderTarget(prev); m.dispose(); tex[1].dispose(); return { map: tex[0], data: tex[2], nrm: rt, dispose() { tex[0].dispose(); tex[2].dispose(); rt.dispose(); } };
 }
-export const facU = { night: { value: 0 }, lit: { value: 0.45 }, wet: { value: 0 } };
 export function facadeMaterial(t: FacadeTex) {
   const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.nrm.texture, roughness: 1, metalness: 0, vertexColors: true }); m.normalScale.set(1, 1); m.userData.litMap = t.data; m.userData.cells = 4;
   m.onBeforeCompile = (s) => {

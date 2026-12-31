@@ -3,7 +3,7 @@ import { clamp, dist2, hyp } from '../core/math.ts';
 import { sound } from '../audio/audio.ts';
 import { L } from '../ui/i18n.ts';
 import { box, cyl, type Solid } from '../sim/solids.ts';
-import { sceneryMaterial } from './mesh.ts';
+import { sceneryMaterial } from './surfaces.ts';
 import { coneGeo } from './things.ts';
 import type { LS } from './city.ts';
 import type { Roam } from './roam.ts';

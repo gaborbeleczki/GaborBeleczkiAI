@@ -5,7 +5,7 @@ import { LUT_GLSL } from './grade.ts';
 const QUAD = new THREE.BufferGeometry(); QUAD.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 const VS = 'varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }';
 export const fsMat = (fs: string, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, toneMapped: false });
-export class FsPass { cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); mesh = new THREE.Mesh(QUAD, undefined as any); scene = new THREE.Scene(); constructor() { this.mesh.frustumCulled = false; this.scene.add(this.mesh); this.scene.matrixWorldAutoUpdate = false; } draw(r: THREE.WebGLRenderer, m: THREE.Material, t: THREE.WebGLRenderTarget | null) { this.mesh.material = m; r.setRenderTarget(t); r.render(this.scene, this.cam); } }
+export class FsPass { cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); mesh = new THREE.Mesh(QUAD, undefined as any); scene = new THREE.Scene(); constructor() { this.mesh.frustumCulled = false; this.scene.add(this.mesh); this.scene.matrixWorldAutoUpdate = false; } draw(r: THREE.WebGLRenderer, m: THREE.Material, t: THREE.WebGLRenderTarget | null, layer = 0) { this.mesh.material = m; r.setRenderTarget(t, layer); r.render(this.scene, this.cam); } }
 
 /** view depth in metres and view position from the depth buffer; uP: 1/m00, 1/m11, m22, m32, uJ: lens shift */
 const DEPTH = `uniform highp sampler2D uD; uniform vec4 uP; uniform vec2 uJ; float dist(vec2 u){ return uP.w/(textureLod(uD,u,0.).r*2.-1.+uP.z); } vec3 vpos(vec2 u,float d){ return vec3((u*2.-1.+uJ)*uP.xy*d,-d); }

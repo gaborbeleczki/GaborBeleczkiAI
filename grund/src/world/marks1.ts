@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Geo, K, sceneryMaterial } from './mesh.ts';
+import { Geo, K } from './mesh.ts';
+import { sceneryMaterial } from './surfaces.ts';
 import { winRow } from './landmarks.ts';
 import { fbm, relief } from './relief.ts';
 import type { City } from './city.ts';

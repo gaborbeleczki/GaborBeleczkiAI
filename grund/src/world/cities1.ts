@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { box, cyl } from '../sim/solids.ts';
 import type { City, CityDef } from './city.ts';
 import type { FacadeStyle } from './facade.ts';
-import { G, Geo, K, sceneryMaterial } from './mesh.ts';
+import { G, Geo, K } from './mesh.ts';
+import { sceneryMaterial } from './surfaces.ts';
 import { muralTexture } from './landmarks.ts';
 import { bigWheel, phoneBox, postBox, sagrada, sailHotel, scooter, skylineBcn, vesuvius, westminster } from './marks1.ts';
 import { bunting, laundry } from './relief.ts';
 import { busGeo, crateGeo, stallGeo, tableGeo } from './things.ts';
 
 export const farMesh = (c: City, f: (g: Geo) => void) => { const g = new Geo(); f(g); const m = new THREE.Mesh(g.build(), sceneryMaterial()); m.frustumCulled = true; c.root.add(m); return m; };
-export function mural(c: City, kind: Parameters<typeof muralTexture>[0], x: number, y: number, z: number, w: number, h: number, a = 0, shade = '#a9a59c') { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: muralTexture(kind, Math.round((w / h) * 640), 640), roughness: 0.95, color: shade })); m.position.set(x, y, z); m.rotation.y = a; m.receiveShadow = true; c.root.add(m); }
+export function mural(c: City, kind: Parameters<typeof muralTexture>[0], x: number, y: number, z: number, w: number, h: number, a = 0, shade = '#a9a59c') { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: muralTexture(kind, Math.round((w / h) * 640), 640), roughness: 0.95, color: shade })); m.userData.mural = [w, h]; m.position.set(x, y, z); m.rotation.y = a; m.receiveShadow = true; c.root.add(m); }
 /** back and forth along a street, keeping to the right */
 export const shuttle = (x0: number, z0: number, x1: number, z1: number, sp: number, off: number, lane = 1.9) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L; return (t: number): [number, number, number] => { const u = ((t * sp + off) % (2 * L)) / L, f = u < 1, d = (f ? u : 2 - u) * L, s = f ? 1 : -1; return [x0 + ux * d - uz * lane * s, z0 + uz * d + ux * lane * s, Math.atan2(-uz * s, ux * s)]; }; };
 

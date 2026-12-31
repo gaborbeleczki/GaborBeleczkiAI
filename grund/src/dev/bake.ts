@@ -1,7 +1,7 @@
 /** Dev only: hands the light baker a finished city as plain triangles with the average colour and glow of each surface. */
 import * as THREE from 'three';
 import type { City } from '../world/city.ts';
-import { facU } from '../world/facade.ts';
+import { facU } from '../world/surfaces.ts';
 
 /** mean colour of a texture region; textures that live on the graphics card are read back once at a small size */
 const small = (r: THREE.WebGLRenderer, t: THREE.Texture, n: number): Float32Array => {
