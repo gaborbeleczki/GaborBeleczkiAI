@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, hash, Rng } from '../core/math.ts';
 import { disposeTree, type Engine, type Mood } from '../render/engine.ts';
 import { LOOKS, type Look } from '../render/grade.ts';
+import { loadGi, type Gi } from '../render/gi.ts';
 import type { Lamp } from '../render/post.ts';
 import { SunRig } from '../render/sun.ts';
 import { pitchMesh, type Ground } from '../render/pitch.ts';
@@ -36,17 +37,17 @@ export class City {
   async build(progress: (f: number) => void = () => {}) {
     const { def, eng, scene, L } = this, set = eng.set, br = () => new Promise<void>((r) => setTimeout(r, 0)); await this.sky.apply(scene, L, new THREE.Color(def.walk[1]).lerp(new THREE.Color(def.tints[0] ?? '#b0a590'), 0.4)); eng.exposure = L.exposure; eng.bloom = L.bloom; const nightK = this.tod === 'night' ? 1 : this.tod === 'dusk' ? 0.8 : this.tod === 'golden' ? 0.22 : 0; facU.night.value = nightK; facU.lit.value = this.tod === 'golden' ? 0.3 : 0.55; progress(0.08); await br();
     const size = eng.q === 'low' ? 1024 : 2048; for (let i = 0; i < def.styles.length; i++) { this.tex.push(facadeTexture(eng.r, def.styles[i], def.seed + i * 77, size, set.aniso)); this.fac.push(new Geo()); progress(0.1 + (0.3 * (i + 1)) / def.styles.length); await br(); }
-    this.ground(); this.houses(); progress(0.5); await br(); this.outside(); this.furniture(); this.pitch(); def.extras(this); progress(0.7); await br(); this.finish(); this.light(); if (this.weather === 'rain' || this.weather === 'snow') { this.precip = precipitation(this.weather, eng.q === 'low' ? 1500 : 4500); scene.add(this.precip); } progress(0.8);
+    this.ground(); this.houses(); progress(0.5); await br(); this.outside(); this.furniture(); this.pitch(); def.extras(this); progress(0.7); await br(); this.finish(); this.light(); this.gi = await loadGi(def.id + (this.tod === def.tod && this.weather === (def.weather ?? 'clear') ? '' : '_' + this.tod)); if (this.gi) this.mood.bind = () => this.gi!.use(); if (this.weather === 'rain' || this.weather === 'snow') { this.precip = precipitation(this.weather, eng.q === 'low' ? 1500 : 4500); scene.add(this.precip); } progress(0.8);
     // the edge of the world
     const X0 = this.x0, X1 = this.x1, Z0 = this.z0, Z1 = this.z1, W = X1 - X0, D = Z1 - Z0; for (const q of [box((X0 + X1) / 2, Z0 - 1, W + 8, 2, 30), box((X0 + X1) / 2, Z1 + 1, W + 8, 2, 30), box(X0 - 1, (Z0 + Z1) / 2, 2, D + 8, 30), box(X1 + 1, (Z0 + Z1) / 2, 2, D + 8, 30)]) { q.tag = 'edge'; this.solids.add(q); }
   }
   /** sun, haze, lamps and the look of the film for this place and hour */
   private light() {
     const { eng, scene, L, tod, weather } = this, clear = weather === 'clear', night = tod === 'night', M = this.mood; this.sun = M.rig = new SunRig(eng, scene, L, { near: 19, far: 118, tan: clear ? (tod === 'golden' ? 0.017 : tod === 'dusk' ? 0.06 : 0.011) : 0.16, widest: clear ? 1.1 : 2.4, strength: clear ? 1 : 0.75, depth: 300 });
-    M.ao = [1.7, 1]; const k = weather === 'fog' ? 9 : weather === 'rain' ? 3 : 1; M.air = { dens: (tod === 'golden' ? 0.0042 : tod === 'dusk' ? 0.0035 : night ? 0.002 : 0.0016) * k, half: weather === 'fog' ? 8 : 16, g: 0.55, col: L.sunColor.clone().multiplyScalar(L.sunI * (clear ? 1 : 0.4)), reach: 110 };
+    M.ao = [1.7, 1]; const k = weather === 'fog' ? 9 : weather === 'rain' ? 3 : 1; M.air = { dens: (tod === 'golden' ? 0.0026 : tod === 'dusk' ? 0.0035 : night ? 0.002 : 0.0016) * k, half: weather === 'fog' ? 8 : 16, g: 0.55, col: L.sunColor.clone().multiplyScalar(L.sunI * (clear ? 1 : 0.4)), reach: 110 };
     M.look = this.def.look ?? LOOKS[weather === 'rain' && !night ? 'rain' : night ? (this.def.neon ? 'neon' : 'dusk') : tod === 'dusk' ? 'dusk' : tod === 'golden' ? 'gold' : 'summer']; if (night || tod === 'dusk') M.lamps = () => this.near;
   }
-  private near: Lamp[] = [];
+  gi: Gi | null = null; private near: Lamp[] = [];
 
   // ---------------------------------------------------------------- ground
   private ground() {
@@ -137,5 +138,5 @@ export class City {
     this.time += dt; this.shine(f.x, f.z); waterU.t.value = this.time; windU.t.value = this.time; this.sun.update(this.fo.set(f.x, 0, f.z)); for (const m of this.movers) { const [x, z, a] = m.f(this.time); m.o.position.set(x, 0, z); m.o.rotation.y = a; m.s.x = x; m.s.z = z; m.s.a = a; } for (const t of this.ticks) t(this.time, dt); if (this.precip) { this.precip.userData.u.uT.value = this.time; this.precip.userData.u.uC.value.copy(cam.position).addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 14); } }
   /** a random spot people can stand on */
   spot(r = this.r, road = false): [number, number] { for (let k = 0; k < 400; k++) { const i = r.int(this.nx), j = r.int(this.nz), c = this.at(i, j); if (!(WALK.includes(c) || (road && c === ROAD))) continue; const x = this.cx(i) + (r.next() - 0.5) * 4, z = this.cz(j) + (r.next() - 0.5) * 4; if (this.solids.free(x, z, 0.8)) return [x, z]; } return [0, this.cfg.W / 2 + 6]; }
-  dispose() { disposeTree(this.root); for (const t of this.tex) t.dispose(); this.sky.dispose(); this.sun?.dispose(); if (this.precip) this.precip.geometry.dispose(); sceneryMaterial(); void hash; void clamp; }
+  dispose() { disposeTree(this.root); for (const t of this.tex) t.dispose(); this.sky.dispose(); this.gi?.dispose(); this.sun?.dispose(); if (this.precip) this.precip.geometry.dispose(); sceneryMaterial(); void hash; void clamp; }
 }

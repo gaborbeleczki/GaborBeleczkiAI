@@ -16,8 +16,10 @@ const no2d = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); 
 export const blank2d = no2d;
 
 export const LU = {
-  /** irradiance volume: min corner + on/off, size + slices, (normal offset, reflection damping, edge fade, gain) */
-  uGi: { value: no3d as THREE.Data3DTexture }, uGiA: v4(), uGiB: v4(1, 1, 1, 1), uGiC: v4(0.9, 1, 6, 1),
+  /** irradiance volume: first probe + on/off, extent + slices, (normal offset, reflection damping, reach beyond the edge, gain) */
+  uGi: { value: no3d as THREE.Data3DTexture }, uGiA: v4(), uGiB: v4(1, 1, 1, 1), uGiC: v4(0.9, 1, 50, 1),
+  /** baked light on the ground: picture, rect (x0, z0, 1/w, 1/h), brightness of its white */
+  uGl: { value: no2d as THREE.Texture }, uGlR: v4(0, 0, 1, 1), uGlK: { value: 1 },
   /** closest caster per block: near cascade left, far cascade right */
   uBlk: { value: no2d as THREE.Texture }, uBlkA: v4(100, 100, 40, 40),
   /** tangent of the sun's radius, taps, widest penumbra in metres, number of cascades */
@@ -27,7 +29,7 @@ export const LU = {
   /** density per metre, height falloff, ground level, clear distance */
   uFogP: v4(0.001, 0.02, 0, 0), uFogS: v4(1, 0, 0, 0),
 };
-const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const;
+const giNames = ['uGi', 'uGiA', 'uGiB', 'uGiC', 'uGl', 'uGlR', 'uGlK'] as const, shNames = ['uBlk', 'uBlkA', 'uSoft'] as const, fgNames = ['uFogA', 'uFogB', 'uFogC', 'uFogP', 'uFogS'] as const;
 export const pick = (...k: (keyof typeof LU)[]) => Object.fromEntries(k.map((n) => [n, LU[n]])) as Record<string, THREE.IUniform>;
 export const fogUniforms = () => pick(...fgNames);
 
@@ -36,11 +38,11 @@ export const FOG_GLSL = `uniform vec3 uFogA,uFogB,uFogC; uniform vec4 uFogP,uFog
 vec3 glHaze(vec3 d){ float c=dot(d.xz,uFogS.xy)/max(length(d.xz),1e-4); vec3 a=mix(uFogA,uFogB,smoothstep(-1.,.3,c)); return mix(a,uFogC,pow(max(c,0.),5.)*exp(-max(d.y,0.)*4.)); }
 float glClear(vec3 d,float l,float y){ float b=uFogP.y,k=uFogP.x*exp(-max(y-uFogP.z,-4.)*b),t=d.y*b,m=max(l-uFogP.w,0.); float o=k*(abs(t*m)>1e-3?(1.-exp(-clamp(m*t,-30.,30.)))/t:m); return exp(-min(o,40.)); }`;
 
-const GI_GLSL = `uniform highp sampler3D uGi; uniform vec4 uGiA,uGiB,uGiC;
+const GI_GLSL = `uniform highp sampler3D uGi; uniform vec4 uGiA,uGiB,uGiC,uGlR; uniform sampler2D uGl; uniform float uGlK;
 vec3 glWorld(vec3 p){ return ((vec4(p,1.)-viewMatrix[3])*viewMatrix).xyz; }
 /* first order spherical harmonics, one channel per texel, reconstructed without negative lobes */
 vec3 giEval(vec4 r,vec4 g,vec4 b,vec3 n){ vec3 R0=max(vec3(r.w,g.w,b.w),1e-5),L=max(vec3(length(r.xyz),length(g.xyz),length(b.xyz)),1e-6); vec3 q=clamp(.5+.5*vec3(dot(r.xyz,n),dot(g.xyz,n),dot(b.xyz,n))/L,0.,1.); vec3 k=min(L/R0,.97),p=1.+2.*k,a=(1.-k)/(1.+k); return PI*R0*(a+(1.-a)*(p+1.)*pow(q,p)); }
-float giFetch(vec3 wp,vec3 wn,out vec4 r,out vec4 g,out vec4 b){ vec3 s=uGiB.xyz,q=(wp+wn*uGiC.x-uGiA.xyz)/s; vec3 e=min(q,1.-q)*s; float w=uGiA.w*smoothstep(0.,uGiC.z,min(e.x,e.z)+.01)*step(-1.2,e.y)*(1.-smoothstep(0.,8.,-min(1.-q.y,0.)*s.y)); if(w<=0.) return 0.; float nz=uGiB.w,D=3.*(nz+2.); q=clamp(q,0.,1.); float z=clamp(q.z*nz,.5,nz-.5)+1.; r=textureLod(uGi,vec3(q.xy,z/D),0.); g=textureLod(uGi,vec3(q.xy,(z+nz+2.)/D),0.); b=textureLod(uGi,vec3(q.xy,(z+2.*nz+4.)/D),0.); return w; }`;
+float giFetch(vec3 wp,vec3 wn,out vec4 r,out vec4 g,out vec4 b){ vec3 s=uGiB.xyz,q=(wp+wn*uGiC.x-uGiA.xyz)/s; vec3 e=max(max(-q,q-1.),0.)*s; float w=uGiA.w*(1.-smoothstep(uGiC.z,uGiC.z*2.5,max(e.x,e.z)))*(1.-smoothstep(0.,9.,max(q.y-1.,0.)*s.y)); if(w<=0.) return 0.; float nz=uGiB.w,D=3.*(nz+2.); q=clamp(q,0.,1.); q.y=pow(q.y,.588235); vec2 n=vec2(textureSize(uGi,0).xy); q.xy=(q.xy*(n-1.)+.5)/n; float z=q.z*(nz-1.)+1.5; r=textureLod(uGi,vec3(q.xy,z/D),0.); g=textureLod(uGi,vec3(q.xy,(z+nz+2.)/D),0.); b=textureLod(uGi,vec3(q.xy,(z+2.*nz+4.)/D),0.); return w; }`;
 
 const SHADOW_GLSL = `uniform sampler2D uBlk; uniform vec4 uBlkA,uSoft;
 float glCascade(sampler2DShadow m,vec4 sc,float bias,int k,float phi){ vec3 c=sc.xyz/sc.w; c.z+=bias; if(c.z>=1.) return 1.; float w=k==0?uBlkA.z:uBlkA.w,D=k==0?uBlkA.x:uBlkA.y; float R=uSoft.z/w,zs=0.,n=0.; float pen=.9/2048.;
@@ -86,7 +88,11 @@ function patchChunks() {
   C.envmap_physical_pars_fragment += `\n#ifdef GLX\n${GI_GLSL}\nfloat glLift=1.; vec3 glBounce=vec3(-1.); float glWet=0.;\n#endif\n`;
   swap('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', `#if defined( GLX ) && defined( STANDARD )
 				vec3 glWp = glWorld( geometryPosition ), glN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ); vec4 glr, glg, glb; float glK = giFetch( glWp, glN, glr, glg, glb );
-				vec3 glE = getIBLIrradiance( geometryNormal ); if ( glK > 0. ) { vec3 e = giEval( glr, glg, glb, glN ) * uGiC.w; if ( glBounce.x >= 0. ) e = glBounce * clamp( e / max( giEval( glr, glg, glb, vec3( 0., 1., 0. ) ), vec3( 1e-4 ) ), .25, 1.6 ); glE = mix( glE, e, glK ); } irradiance += glE * glLift;
+				vec3 glE = getIBLIrradiance( geometryNormal );
+				#ifdef GLGROUND
+				{ vec2 q = ( glWp.xz - uGlR.xy ) * uGlR.zw; if ( all( greaterThan( q, vec2( 0. ) ) ) && all( lessThan( q, vec2( 1. ) ) ) ) glBounce = pow( texture2D( uGl, q ).rgb, vec3( 2.2 ) ) * uGlK * PI; }
+				#endif
+				if ( glK > 0. ) { vec3 e = giEval( glr, glg, glb, glN ) * uGiC.w; if ( glBounce.x >= 0. ) e = glBounce * clamp( e / max( giEval( glr, glg, glb, vec3( 0., 1., 0. ) ), vec3( 1e-4 ) ), .25, 1.6 ); glE = mix( glE, e, glK ); } irradiance += glE * glLift;
 			#else
 				irradiance += getIBLIrradiance( geometryNormal );
 			#endif`);

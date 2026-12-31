@@ -89,7 +89,7 @@ export function facadeTexture(r3: THREE.WebGLRenderer, s: FacadeStyle, seed: num
 }
 export const facU = { night: { value: 0 }, lit: { value: 0.45 }, wet: { value: 0 } };
 export function facadeMaterial(t: FacadeTex) {
-  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.nrm.texture, roughness: 1, metalness: 0, vertexColors: true }); m.normalScale.set(1, 1);
+  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.nrm.texture, roughness: 1, metalness: 0, vertexColors: true }); m.normalScale.set(1, 1); m.userData.litMap = t.data; m.userData.cells = 4;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uD: { value: t.data }, uN: { value: noiseTex() }, uNight: facU.night, uLit: facU.lit }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float seed; varying float vSeed; varying vec3 vWp;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvSeed=seed; vWp=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSeed; varying vec3 vWp; uniform sampler2D uD,uN; uniform float uNight,uLit; vec3 gD;').replace('#include <map_fragment>', `vec4 tx=texture2D(map,vMapUv); gD=texture2D(uD,vMapUv).rgb; float ao=texture2D(normalMap,vMapUv).a; vec2 q=vec2(vWp.x+vWp.z,vWp.y); float gr=texture2D(uN,q*.021).r*.6+texture2D(uN,q*vec2(.13,.018)).g*.4; vec3 col=mix(tx.rgb,tx.rgb*vColor.rgb,gD.r); col*=mix(1.,.62+.7*gr,.55)*mix(.35,1.,ao); col*=mix(.72,1.,smoothstep(0.,1.6,vWp.y)); diffuseColor.rgb=col;`).replace('#include <color_fragment>', '')
