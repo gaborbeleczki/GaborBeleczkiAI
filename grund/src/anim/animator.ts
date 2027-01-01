@@ -21,10 +21,10 @@ const saveQ = new Float32Array(NB * 4), full = (a: ActionState | null) => !!a &&
 /** actions in which the feet are not on the ground, or slide over it */
 const LOOSE = new Set(['slide', 'divehigh', 'divemid', 'divelow', 'tumble', 'fallback', 'kneeslide', 'jump']);
 /** actions in which a foot goes to the ball (left in the clip: -1), and height of the hips when the feet leave the ground */
-const FOOT: Record<string, number> = { trap: 1, poke: 1, block: -1 }, AIR: Record<string, number> = { leap: 0.98, leap2: 0.98, gkhigh: 0.98 };
+const FOOT: Record<string, number> = { trap: 1, poke: 1, block: -1 }, AIR: Record<string, number> = { leap: 0.98, leap2: 0.98, leapflick: 0.98, gkhigh: 0.98 };
 /** actions laid over running legs: seconds from the touch when they take over (a..b) and let go (c..d), share of the hips, of trunk and arms, and whether the leg takes part */
 const LAY: Record<string, { a: number; b: number; c: number; d: number; hip: number; up: number; leg: boolean }> = {
-  header: { a: -0.34, b: -0.14, c: 0.14, d: 0.44, hip: 0.35, up: 1, leg: false }, chest: { a: -0.26, b: -0.06, c: 0.12, d: 0.42, hip: 0.35, up: 1, leg: false },
+  header: { a: -0.34, b: -0.14, c: 0.14, d: 0.44, hip: 0.35, up: 1, leg: false }, flick: { a: -0.34, b: -0.14, c: 0.14, d: 0.44, hip: 0.35, up: 1, leg: false }, chest: { a: -0.26, b: -0.06, c: 0.12, d: 0.42, hip: 0.35, up: 1, leg: false },
   thighup: { a: -0.22, b: -0.07, c: 0.05, d: 0.25, hip: 0.4, up: 0.8, leg: true }, trap: { a: -0.2, b: -0.05, c: 0.04, d: 0.2, hip: 0.35, up: 0.5, leg: true },
   poke: { a: -0.2, b: -0.05, c: 0.07, d: 0.3, hip: 0.5, up: 0.75, leg: true }, skill: { a: -0.18, b: -0.06, c: 0.06, d: 0.28, hip: 0.4, up: 0.8, leg: true } };
 /** postures rather than actions: arms move there without haste */

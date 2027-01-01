@@ -1,13 +1,13 @@
 import { angDiff, clamp, dist2, hyp, lerp, smooth } from '../core/math.ts';
 import type { Match } from '../sim/match.ts';
-import { DROP, GIVE, spot, type P } from '../sim/types.ts';
+import { DROP, GIVE, OVER, spot, type P } from '../sim/types.ts';
 import type { ActionState, Animator, MoveState } from './animator.ts';
 import type { ClipSet } from './clips.ts'; import { STANCES, type Stance } from './moves.ts';
 
 /** What the renderer needs to know about one person per simulation step, and how that becomes a pose.
  *  Free of three.js so that tests can animate whole matches without a screen. */
 export const F = 29, HEAD = 10; // floats per person, ball header
-export const CLIPS = ['', 'pass', 'pass2', 'shot', 'shot2', 'shot3', 'drive', 'cross', 'chip', 'header', 'leap', 'poke', 'slide', 'throwin', 'divehigh', 'divelow', 'gkcatch', 'gkhold', 'gkthrow', 'tumble', 'fallback', 'skill', 'chest', 'thighup', 'plane', 'kneeslide', 'armsup', 'despair', 'card', 'clap', 'wave', 'point', 'jump', 'juggle', 'dance', 'dance2', 'talk', 'leap2', 'trap', 'block', 'throwhold', 'gkscoop', 'gkhigh', 'divemid', 'gkroll', 'punt'];
+export const CLIPS = ['', 'pass', 'pass2', 'shot', 'shot2', 'shot3', 'drive', 'cross', 'chip', 'header', 'leap', 'poke', 'slide', 'throwin', 'divehigh', 'divelow', 'gkcatch', 'gkhold', 'gkthrow', 'tumble', 'fallback', 'skill', 'chest', 'thighup', 'plane', 'kneeslide', 'armsup', 'despair', 'card', 'clap', 'wave', 'point', 'jump', 'juggle', 'dance', 'dance2', 'talk', 'leap2', 'trap', 'block', 'throwhold', 'gkscoop', 'gkhigh', 'divemid', 'gkroll', 'punt', 'flick', 'leapflick'];
 export const CI = Object.fromEntries(CLIPS.map((c, i) => [c, i])); export const MIR = 1, UPPER = 2, HIDE = 4, HANDBALL = 8, FL = 16, FR = 32, HANDS = 64, /** ball in one hand: the left one in a mirrored clip */ ONE = 128;
 
 /** maps a simulation action to a motion clip */
@@ -15,7 +15,7 @@ export function actClip(p: P, m: Match, C: ClipSet, sideOf: Record<string, numbe
   const a = p.act; if (!a) { if (m.held === p) return [CI.gkhold, m.time, UPPER]; return [0, 0, 0]; } const L = a.foot === 'L' ? MIR : 0, at = (c: string, k = 1) => (C[c].key || 0) + (a.t - a.hit) * k;
   switch (a.k) {
     case 'pass': case 'cross': case 'drive': case 'volley': case 'shot': { const s = a.spec, far = s ? dist2(p.x, p.z, s.x, s.z) : 0, c = a.k === 'pass' ? (far > 21 || s?.kind === 'through' ? 'pass2' : 'pass') : a.k === 'shot' ? ['shot', 'shot2', 'shot3'][p.i % 3] : a.k === 'cross' ? (s?.kind === 'lob' && far < 26 ? 'chip' : 'cross') : 'drive', t = a.t - a.hit; return [CI[c], C[c].key + (t < 0 ? t * Math.max(1, 0.2 / a.hit) : t) /* a short swing is a quick one */, L]; }
-    case 'header': { if (a.y <= 0) return [CI.header, at('header'), 0]; const c = a.run ? 'leap2' : 'leap'; return [CI[c], at(c, clamp(Math.sqrt(0.43 / a.y), 0.8, 1.45)) /* a small jump is over sooner */, L]; }
+    case 'header': { const on = a.ahead === OVER; if (a.y <= 0) return on ? [CI.flick, at('flick'), 0] : [CI.header, at('header'), 0]; const c = on ? 'leapflick' : a.run ? 'leap2' : 'leap'; return [CI[c], at(c, clamp(Math.sqrt(0.43 / a.y), 0.8, 1.45)) /* a small jump is over sooner */, L]; }
     case 'poke': return a.v > 0 ? [CI.block, at('block'), a.foot === 'L' ? 0 : MIR] : [CI.poke, at('poke'), L]; case 'slide': return [CI.slide, a.t, L]; case 'throwin': return [CI.throwin, at('throwin'), 0];
     case 'dive': case 'gkup': { const up = a.k === 'gkup', lat = up ? a.v : a.dx * Math.cos(p.h) - a.dz * Math.sin(p.h), c = a.y > 1.6 ? 'divehigh' : a.y > 0.9 ? 'divemid' : 'divelow', t = up ? (a.y > 0.9 ? 1.25 : 1.1) + a.t : a.t; return [CI[c], t, (lat > 0) === (sideOf[c] > 0) ? 0 : MIR]; }
     case 'gkcatch': { const c = a.y > 1.75 ? 'gkhigh' : a.y < 0.5 ? 'gkscoop' : 'gkcatch'; return [CI[c], at(c), 0]; } case 'gkhold': return [CI.gkhold, a.t, UPPER]; case 'gkthrow': case 'gkroll': case 'punt': return [CI[a.k], at(a.k), L];

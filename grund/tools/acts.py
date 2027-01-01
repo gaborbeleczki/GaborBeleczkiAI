@@ -133,6 +133,17 @@ def leap(one=False):
     if one:
         k[1][1].update(fL=(.1, .11, -.02, 2, 54), lR=((.06, -.35, .93), (.0, -.97, -.2), 20), aL=((.45, .1, .88), (-.1, .8, .5)), aR=((.6, -.45, -.5), (.1, -.2, .95))); k[1][1].pop('fR'); k[2][1].update(lL=((.06, -.97, -.24), (.0, -.8, -.6), 46), lR=((.1, -.32, .94), (.0, -.93, -.36), 24)); k[3][1].update(lL=((.08, -.99, -.06), (.0, -.86, -.5), 42), lR=((.14, -.6, .78), (.0, -.95, -.28), 24)); k[4][1].update(lR=((.14, -.82, .55), (.0, -.99, -.1), 20))
     return k
+def flick():
+    """a flick-on: he lets the ball come over him, rises onto his toes and helps it on with the top of the forehead; the eyes follow it over his head"""
+    return [(.10, dict(hip=(0, -.10, -.04), turn=(8, 0, 0), trunk=(6, 0, 0), head=(-26, 0, 0), fL=(.17, 0, .14, 8, 0), fR=(-.17, 0, -.06, -12, 4), **S_((.56, -.70, .44), (-.10, .10, .98)))),
+            (.24, dict(hip=(0, -.09, -.02), turn=(4, 0, 0), trunk=(0, 0, 0), head=(-34, 0, 0), **S_((.74, -.58, .34), (-.16, .18, .96)))),
+            (.36, dict(hip=(0, .035, .02), turn=(-4, 0, 0), trunk=(-9, 0, 0), head=(-31, 0, 0), fL=(.16, .03, .13, 8, 22), fR=(-.17, .05, -.05, -12, 32), **S_((.86, -.42, .26), (-.12, .22, .96)))),
+            (.46, dict(hip=(0, .03, .02), turn=(-6, 0, 0), trunk=(-15, 0, 0), head=(-44, 0, 0), fL=(.16, .03, .13, 8, 20), fR=(-.17, .04, -.05, -12, 30), **S_((.84, -.50, .18), (-.06, .0, 1)))),
+            (.64, dict(hip=(0, -.05, .0), turn=(2, 0, 0), trunk=(-3, 0, 0), head=(-22, 0, 0), fL=(.16, 0, .14, 8, 0), fR=(-.17, 0, -.05, -12, 6))), (.9, dict(hip=(0, 0, .02), fR=(-.18, 0, -.05, -12, 0)))]
+def leapflick():
+    """the same out of a jump"""
+    k = leap(); k[1][1].update(trunk=(-4, 0, 0), head=(-26, 0, 0)); k[2][1].update(turn=(-4, 0, 0), trunk=(-8, 0, 0), head=(-34, 0, 0)); k[3][1].update(turn=(-6, 0, 0), trunk=(-14, 0, 0), head=(-32, 0, 0), lL=((.12, -.97, .05), (.0, -.72, -.7), 40), lR=((.13, -.95, .18), (.0, -.78, -.62), 40), **S_((.90, -.22, .22), (-.14, .25, .95)))
+    k[4][1].update(turn=(-4, 0, 0), trunk=(-16, 0, 0), head=(-42, 0, 0), lL=((.13, -.96, .18), (.0, -.94, -.3), 30), lR=((.14, -.93, .28), (.0, -.95, -.25), 30), **S_((.86, -.42, .18), (-.05, -.05, 1))); k[5][1].update(turn=(4, 0, 0), trunk=(-4, 0, 0), head=(-24, 0, 0)); return k
 def chest():
     """arms wide, chest offered to the ball with the hips ahead, then everything gives way and the eyes follow the ball down"""
     return [(.16, dict(hip=(0, -.05, .0), trunk=(-10, 0, 0), head=(-10, 0, 0), fL=(.17, 0, .2, 8, 0), fR=(-.19, 0, -.1, -14, 0), **S_((.86, -.5, -.02), (.26, .2, .94)))),
@@ -294,18 +305,19 @@ def juggle():
         return [(t, lift), (t + .11, {**lift, 'f' + k: (s * .12, .24, .38, s * 4, 4)}), (t + .30, dict(hip=(0, -.05, 0), turn=(2, 0, 0), trunk=(9, 0, 0), head=(24, 0, 0), **{'f' + k: (s * .15, 0, .02, s * 8, 0)}))]
     arms = S_((.8, -.56, .2), (.25, -.1, .96)); k = one(.16, 'R') + one(.71, 'L'); return [(0., dict(hip=(0, -.04, 0), trunk=(8, 0, 0), head=(24, 0, 0), fL=(.14, 0, .01, 8, 0), fR=(-.13, .06, .1, -6, 18), **arms))] + k + [(1.1, dict(hip=(0, -.04, 0), trunk=(8, 0, 0), head=(24, 0, 0), fL=(.14, 0, .01, 8, 0), fR=(-.13, .06, .1, -6, 18), **arms))]
 FLY = dict(high=(.84, 1.8), mid=(.68, 1.8), low=(.36, 1.65))
-ACTS = dict(header=(header, 'alert', .9, dict(key=.36)), leap=(leap, 'alert', 1.28, dict(key=.59, air=[(.33, .86)])), leap2=(lambda: leap(True), 'alert', 1.28, dict(key=.59, air=[(.33, .86)])), chest=(chest, 'alert', .9, dict(key=.3)), thighup=(thighup, 'alert', .8, dict(key=.26)), trap=(trap, 'alert', .7, dict(key=.26)),
+ACTS = dict(header=(header, 'alert', .9, dict(key=.36)), leap=(leap, 'alert', 1.28, dict(key=.59, air=[(.33, .86)])), leap2=(lambda: leap(True), 'alert', 1.28, dict(key=.59, air=[(.33, .86)])), flick=(flick, 'alert', .9, dict(key=.36)), leapflick=(leapflick, 'alert', 1.28, dict(key=.59, air=[(.33, .86)])), chest=(chest, 'alert', .9, dict(key=.3)), thighup=(thighup, 'alert', .8, dict(key=.26)), trap=(trap, 'alert', .7, dict(key=.26)),
             poke=(poke, 'alert', .72, dict(key=.2, travel=[(0, 0), (.06, 0), (.6, .34)])), block=(block, 'alert', .78, dict(key=.22, feet=dict(onR=[(0, .3)]))), slide=(slide, 'alert', 1.45, dict(key=.22, travel=[(0, 0), (.78, 0), (1.42, .68)], feet=dict(notL=[(0, .98)], notR=[(0, .76)]))),
             throwhold=(throwhold, 'alert', 4., dict(key=0., loop=1)), throwin=(throwin, 'alert', 1.2, dict(key=.51, travel=[(0, 0), (.36, 0), (1.1, .3)])), gkhold=(gkhold, 'idle', 4., dict(key=0., loop=1)), gkcatch=(gkcatch, 'gkalert', .9, dict(key=.14)), gkscoop=(gkscoop, 'gkalert', .95, dict(key=.26)), gkhigh=(gkhigh, 'gkalert', 1.2, dict(key=.48, air=[(.3, .76)])), gkthrow=(gkthrow, 'idle', 1.15, dict(key=.49, travel=[(0, 0), (.2, 0), (1.1, .5)])), gkroll=(gkroll, 'idle', 1.05, dict(key=.42, travel=[(0, 0), (.15, 0), (1., .54)])), punt=(punt, 'idle', 1.35, dict(key=.64, travel=[(k / 40, puntrun(k / 40)) for k in range(55)])),
             **{'dive' + k: (lambda k=k: dive(k), 'gkready', d, dict(key=.34, air=[] if k == 'low' else [(.2, e)], feet=dict(notL=[(0, d - .1)], notR=[(0, d - .3)], onL=[(0, .19)], onR=[(0, .07)]))) for k, (e, d) in FLY.items()},
             kneeslide=(kneeslide, 'alert', 3.3, dict(key=0., feet=dict(notL=[(0, 2.4)], notR=[(0, 2.9)]))), armsup=(armsup, 'idle', 1., dict(key=0., loop=1)), despair=(despair, 'idle', 2.8, dict(key=0.)), clap=(clap, 'idle', .38, dict(key=0., loop=1)), card=(card, 'idle', 1.8, dict(key=0.)), point=(point, 'idle', 1.65, dict(key=0.)), skill=(skill, 'alert', .56, dict(key=.2, travel=[(0, 0), (.1, 0), (.56, .16)])), juggle=(juggle, 'idle', 1.1, dict(key=.16, loop=1)))
-KEEP = dict(header=('fL', 'fR', 'hip'), leap=('fL', 'fR', 'hip'), leap2=('fL', 'fR', 'hip'), chest=('fL', 'fR'), thighup=('fL', 'fR', 'hip'), trap=('fL', 'fR'), poke=('fL', 'fR', 'hip'), block=('fL', 'fR', 'hip'), slide=('fL', 'fR', 'hip'), throwin=('fL', 'fR', 'hip'), gkthrow=('fL', 'fR', 'hip'), punt=('fL', 'fR', 'hip'), gkroll=('fL', 'fR', 'hip'), kneeslide=('fL', 'fR', 'hip'), skill=('fL', 'fR', 'hip'), divehigh=('fL', 'fR'), divemid=('fL', 'fR'), divelow=('fL', 'fR'))
+KEEP = dict(header=('fL', 'fR', 'hip'), leap=('fL', 'fR', 'hip'), leap2=('fL', 'fR', 'hip'), flick=('fL', 'fR', 'hip'), leapflick=('fL', 'fR', 'hip'), chest=('fL', 'fR'), thighup=('fL', 'fR', 'hip'), trap=('fL', 'fR'), poke=('fL', 'fR', 'hip'), block=('fL', 'fR', 'hip'), slide=('fL', 'fR', 'hip'), throwin=('fL', 'fR', 'hip'), gkthrow=('fL', 'fR', 'hip'), punt=('fL', 'fR', 'hip'), gkroll=('fL', 'fR', 'hip'), kneeslide=('fL', 'fR', 'hip'), skill=('fL', 'fR', 'hip'), divehigh=('fL', 'fR'), divemid=('fL', 'fR'), divelow=('fL', 'fR'))
 ALL = ('hip', 'turn', 'trunk', 'head', 'aL', 'aR', 'fL', 'fR')
-TOUCH = ('header', 'leap', 'leap2', 'chest', 'thighup', 'trap', 'poke', 'block', 'throwin', 'gkthrow', 'gkroll', 'punt', 'gkcatch', 'gkscoop', 'gkhigh')
+TOUCH = ('header', 'leap', 'leap2', 'flick', 'leapflick', 'chest', 'thighup', 'trap', 'poke', 'block', 'throwin', 'gkthrow', 'gkroll', 'punt', 'gkcatch', 'gkscoop', 'gkhigh')
 def touch(R, name, L, r):
     """centre of the ball at the moment it meets forehead, chest, thigh, foot or hands"""
     ix = R.ix; G, P = (a[0] for a in R.fk(L, r)); at = lambda b, v: P[ix[b]] + qrot(G[ix[b]], np.array(v, float))
     if name in ('header', 'leap', 'leap2'): return at('head', (0, .092, .222))
+    if name in ('flick', 'leapflick'): return at('head', (0, .255, .165))
     if name == 'chest': return at('chest', (0, .145, .285))
     if name == 'thighup': return P[ix['thighR']] * .38 + P[ix['shinR']] * .62 + qrot(G[ix['thighR']], np.array([0, 0, .185]))
     if name == 'trap': return (P[ix['footR']] + P[ix['toeR']]) / 2 * [1, 0, 1] + [0, .11, 0] + qrot(G[ix['footR']], np.array([.145, 0, 0])) * [1, 0, 1]

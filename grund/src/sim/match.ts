@@ -5,7 +5,7 @@ import { assign, think, weigh, xgAt, tune } from './ai.ts';
 import { keeperAct, keeperContact } from './keeper.ts';
 import { humanControl, HumanState } from './human.ts';
 import type { Solid } from './solids.ts';
-import { AHEAD, DROP, emptyInput, GIVE, P, spot, THROW, type Act, type ActKind, type Ev, type EvType, type Input, type KickSpec, type MatchCfg, type Meet, type PlayerDef } from './types.ts';
+import { AHEAD, DROP, emptyInput, GIVE, OVER, P, spot, THROW, type Act, type ActKind, type Ev, type EvType, type Input, type KickSpec, type MatchCfg, type Meet, type PlayerDef } from './types.ts';
 
 export type Phase = 'dead' | 'restart' | 'play' | 'goal' | 'break' | 'shootout' | 'full';
 export type RestartType = 'kickoff' | 'throw' | 'corner' | 'goalkick' | 'freekick' | 'penalty' | 'drop';
@@ -87,12 +87,12 @@ export class Match {
   }
   /** the ball `T` seconds from now if nobody touches it; false when that is not known */
   later(T: number, o: V3): boolean { if (this.predT <= 0 || this.held) return false; const u = (T + (6 - this.predT) / 60) / PDT, i = Math.floor(u), f = u - i, a = this.pred; if (i >= NP - 1) return false; o.x = lerp(a[i * 3], a[i * 3 + 3], f); o.y = lerp(a[i * 3 + 1], a[i * 3 + 4], f); o.z = lerp(a[i * 3 + 2], a[i * 3 + 5], f); return true; }
-  /** the moment at which a ball in the air is best met with the forehead. `rush`: somebody else wants it too, so the earliest one counts; `dir`: where he has to face */
-  meetAir(p: P, rush: boolean, dir?: number): Meet | null {
-    const S = p.def.height / 1.82, top = 0.34 + 0.3 * p.a('hea'), r = AHEAD * S, fx = dir === undefined ? 0 : Math.sin(dir) * r, fz = dir === undefined ? 0 : Math.cos(dir) * r, o = { x: 0, y: 0, z: 0 }; let best: Meet | null = null, bc = 9;
+  /** the moment at which a ball in the air is best met with the forehead. `rush`: somebody else wants it too, so the earliest one counts; `dir`: where he has to face; `flick`: with the top of the forehead, to play it on behind him */
+  meetAir(p: P, rush: boolean, dir?: number, flick = false): Meet | null {
+    const S = p.def.height / 1.82, top = 0.34 + 0.3 * p.a('hea'), r = (flick ? OVER : AHEAD) * S, H = flick ? 1.93 : 1.59, fx = dir === undefined ? 0 : Math.sin(dir) * r, fz = dir === undefined ? 0 : Math.cos(dir) * r, o = { x: 0, y: 0, z: 0 }; let best: Meet | null = null, bc = 9;
     for (let k = 6; k <= 36; k++) {
-      const t = k / 60; if (!this.later(t, o)) break; const h = o.y / S; if (h < 1.34 || h > 1.59 + top) continue; const lift = h < 1.6 ? 0 : Math.max(0.06, h - 1.59) * S; if (t < 0.1 + Math.sqrt((2 * lift) / 9.81)) continue; /* too late to get off the ground */
-      const e = Math.max(0, hyp(o.x - fx - p.x - p.vx * t, o.z - fz - p.z - p.vz * t) - (dir === undefined ? r : 0)); if (e > 0.25 + 3 * t * t) continue; const c = t * (rush ? 1.4 : 0.35) + Math.abs(h - 1.58) * 0.5 + e * 0.5; if (c < bc) { bc = c; best = { t, x: o.x, y: o.y, z: o.z, lift }; }
+      const t = k / 60; if (!this.later(t, o)) break; const h = o.y / S; if (h < H - 0.25 || h > H + top) continue; const lift = h < H + 0.01 ? 0 : Math.max(0.06, h - H) * S; if (t < 0.1 + Math.sqrt((2 * lift) / 9.81)) continue; /* too late to get off the ground */
+      const e = Math.max(0, hyp(o.x - fx - p.x - p.vx * t, o.z - fz - p.z - p.vz * t) - (dir === undefined ? r : 0)); if (e > 0.25 + 3 * t * t) continue; const c = t * (rush ? 1.4 : 0.35) + Math.abs(h - H + 0.01) * 0.5 + e * 0.5; if (c < bc) { bc = c; best = { t, x: o.x, y: o.y, z: o.z, lift }; }
     } return best;
   }
   /** the first moment at which a ball in the air has dropped low enough for the foot, and he is there */
@@ -128,7 +128,7 @@ export class Match {
       else if (a.k === 'slide') { const v = a.v * smooth(0.85, 0.2, a.t) + 1.5 * smooth(0.78, 0.95, a.t) * smooth(1.42, 1.2, a.t) /* up again over the front foot */; ux = p.vx = a.dx * v; uz = p.vz = a.dz * v; }
       else if (a.k === 'fall' || a.k === 'getup') { /* someone tripped at speed rolls on, someone knocked over drops on the spot */ const f = a.clip === 'tumble' ? Math.max(0, 1 - (3.6 * dt) / Math.max(sp, 0.1)) : 0.9; ux = p.vx * f; uz = p.vz * f; }
       else if (a.k === 'celebrate') { const v = a.v * (a.clip === 'kneeslide' ? 1 - smooth(1.5, 2.6, a.t) : 1); ux = a.dx * v; uz = a.dz * v; }
-      else if (a.k === 'header') { /* to where the ball comes down; off the ground nobody changes direction */ const T = a.hit - a.t, up = Math.sqrt((2 * a.y) / 9.81); if (T > Math.max(0.03, up)) { const S = (AHEAD * p.def.height) / 1.82; ux = clamp((a.mx! - a.dx * S - p.x) / T, -6, 6); uz = clamp((a.mz! - a.dz * S - p.z) / T, -6, 6); } else { const f = a.t < a.hit + up ? 1 : a.run ? 0.985 : 0.93; ux = p.vx * f; uz = p.vz * f; } }
+      else if (a.k === 'header') { /* to where the ball comes down; off the ground nobody changes direction */ const T = a.hit - a.t, up = Math.sqrt((2 * a.y) / 9.81); if (T > Math.max(0.03, up)) { const S = ((a.ahead ?? AHEAD) * p.def.height) / 1.82; ux = clamp((a.mx! - a.dx * S - p.x) / T, -6, 6); uz = clamp((a.mz! - a.dz * S - p.z) / T, -6, 6); } else { const f = a.t < a.hit + up ? 1 : a.run ? 0.985 : 0.93; ux = p.vx * f; uz = p.vz * f; } }
       else if (a.k === 'throwin' || GIVE[a.k]) { const v = a.k === 'throwin' ? 0.42 * smooth(0.3, 0.42, a.t) * smooth(1.1, 0.95, a.t) : a.k === 'punt' ? 1.8 * smooth(0.05, 0.2, a.t) * (1 - 0.62 * smooth(0.6, 0.76, a.t)) * smooth(1.3, 0.95, a.t) : 0.64 * smooth(0.15, 0.3, a.t) * smooth(1.1, 0.92, a.t); ux = a.dx * v; uz = a.dz * v; }
       else if (a.k === 'poke' && a.v > 0) { /* throws himself into the line of a shot */ const f = a.t < a.hit ? 0.3 : 0.1, v = a.t < a.hit ? a.v : 0; ux = p.vx = lerp(p.vx, a.dx * v, f); uz = p.vz = lerp(p.vz, a.dz * v, f); }
       else if (a.t < a.hit) { /* a pass is played on the run, a hard strike slows him down, a ball back to where he came from nearly stops him; whoever stands takes a step into the ball */ const kick = !!a.spec, back = kick ? smooth(1.5, 2.5, Math.acos(clamp((p.vx * a.dx + p.vz * a.dz) / (sp || 1), -1, 1))) * smooth(0.6, 1.6, sp) : 0, v = Math.min(sp, lerp(kick && a.k !== 'pass' ? 3.9 : 4.6, 1.6, back)); ux = sp > 0.2 ? (p.vx / sp) * v : 0; uz = sp > 0.2 ? (p.vz / sp) * v : 0; if (kick && sp < 1.1) { ux += a.dx * (1.1 - sp); uz += a.dz * (1.1 - sp); } if (!has && (this.phase === 'play' || (kick && this.phase === 'restart'))) { const T = Math.max(0.05, a.hit - a.t), [ox, oz] = kick ? spot(a.k, a.foot, a.dx, a.dz) : [a.dx * 0.42, a.dz * 0.42]; ux = clamp((this.ball.p.x + this.ball.v.x * T - ox - p.x) / T, -5, 5); uz = clamp((this.ball.p.z + this.ball.v.z * T - oz - p.z) / T, -5, 5); } }
@@ -263,9 +263,10 @@ export class Match {
   kick(p: P, spec: KickSpec): boolean {
     if (p.act && p.act.t < p.act.hit) return false; const b = this.ball, dx = spec.x - b.p.x, dz = spec.z - b.p.z, d = Math.sqrt(dx * dx + dz * dz) || 1, aim = Math.atan2(dx, dz), turn = Math.abs(angDiff(p.h, aim)), pref = p.def.foot === 'L' ? 'L' : 'R';
     if (this.held === p && this.phase === 'play') { const k: ActKind = spec.kind !== 'pass' && spec.kind !== 'through' ? 'punt' : d < 17 ? 'gkroll' : 'gkthrow', g = GIVE[k]!; p.act = this.mk(p, k, g[3], g[4], dx / d, dz / d, { spec, foot: pref, run: false }); return true; } // a keeper rolls it, throws it, or drops it onto his foot
-    let yc = b.p.y, soon = 0; if (spec.kind !== 'throw' && !this.held && this.phase === 'play' && this.aloft(p)) { // a ball in the air: with the head if it can be reached, else when it has dropped
+    if (this.teams[p.team].some((q) => q !== p && q.act?.k === 'header' && !q.act.done && dist2(q.x, q.z, p.x, p.z) < 2)) return false; /* a team-mate has called for it */ let yc = b.p.y, soon = 0; if (spec.kind !== 'throw' && !this.held && this.phase === 'play' && this.aloft(p)) { // a ball in the air: with the head if it can be reached, else when it has dropped
       const rush = p.press < 2.6, hv = hyp(b.v.x, b.v.z), from = hv > 2 ? Math.atan2(-b.v.x, -b.v.z) : aim, q = angDiff(from, aim); let f = from + clamp(q * 0.6 * smooth(3.14, 1.9, Math.abs(q)), -1.15, 1.15), h = this.meetAir(p, rush, f); if (!h) { h = this.meetAir(p, rush); if (h) f = Math.atan2(h.x - p.x - p.vx * h.t, h.z - p.z - p.vz * h.t); }
-      if (h) { const S = (AHEAD * p.def.height) / 1.82, v = hyp(h.x - Math.sin(f) * S - p.x, h.z - Math.cos(f) * S - p.z) / h.t; p.act = this.mk(p, 'header', h.t + 0.0166, h.t + (h.lift ? 0.3 + 2 * Math.sqrt((2 * h.lift) / 9.81) * 0.5 + 0.12 : 0.46), Math.sin(f), Math.cos(f), { spec, foot: pref, y: h.lift, run: v > 1.7, mx: h.x, mz: h.z }); if (spec.kind === 'shot' || spec.kind === 'cross') this.blockers(p, spec, h.t); return true; }
+      let ahead = AHEAD; if (h && Math.abs(angDiff(f, aim)) > (spec.kind === 'shot' ? 1.5 : 1.85)) { /* it has to go on behind him: a flick-on, no shot */ h = spec.kind === 'shot' ? null : this.meetAir(p, rush, from, true); if (!h) return false; f = from; ahead = OVER; }
+      if (h) { const S = (ahead * p.def.height) / 1.82, v = hyp(h.x - Math.sin(f) * S - p.x, h.z - Math.cos(f) * S - p.z) / h.t; p.act = this.mk(p, 'header', h.t + 0.0166, h.t + (h.lift ? 0.3 + 2 * Math.sqrt((2 * h.lift) / 9.81) * 0.5 + 0.12 : 0.46), Math.sin(f), Math.cos(f), { spec, foot: pref, y: h.lift, run: v > 1.7, mx: h.x, mz: h.z, ahead }); if (spec.kind === 'shot' || spec.kind === 'cross') this.blockers(p, spec, h.t); return true; }
       const l = this.drops(p); if (!l) return false; yc = l.y; soon = l.t;
     }
     const k: ActKind = spec.kind === 'throw' ? 'throwin' : spec.kind === 'shot' ? (yc > 0.45 ? 'volley' : spec.power > 0.55 ? 'shot' : 'drive') : spec.kind === 'lob' || spec.kind === 'cross' || spec.kind === 'clear' ? 'cross' : 'pass'; let hit = k === 'pass' ? 0.13 : k === 'throwin' ? 0.51 : k === 'cross' ? 0.22 : 0.24; if (!spec.first) hit += turn * 0.05 + Math.max(0, turn - 1.2) * 0.13 + (k === 'pass' ? 0.03 * smooth(3, 1, p.speed) : 0); else hit = Math.min(hit, 0.2); hit = Math.max(hit, soon);
@@ -284,9 +285,16 @@ export class Match {
     for (const p of this.ps) {
       const a = p.act; if (!a || p.off) continue; a.t += dt;
       if (a.k === 'slide' && a.t > 0.08 && a.t < 0.6) this.slideHit(p, a);
-      if (!a.done && a.t >= a.hit) { a.done = true; if (a.spec) this.strike(p, a); else if (a.k === 'poke' && a.v === 0) this.poke(p, a); }
+      if (!a.done && a.t >= a.hit) { a.done = true; if (a.spec) { if (a.k !== 'header' || this.wins(p, a)) this.strike(p, a); } else if (a.k === 'poke' && a.v === 0) this.poke(p, a); }
       if (a.t >= a.dur) { p.act = null; if (a.k === 'fall') p.act = this.mk(p, 'getup', 0, 0.9, 0, 0, { clip: a.clip }); else if (a.k === 'dive') p.act = this.mk(p, 'gkup', 0, 0.55, 0, 0, { y: a.y, v: a.dx * Math.cos(p.h) - a.dz * Math.sin(p.h) }); else if (a.k === 'slide') p.stun = 0.05; }
     }
+  }
+  /** two men go up for the same ball: only one of them gets his head to it */
+  private wins(p: P, a: Act) {
+    if (hyp(this.ball.p.x - (a.mx ?? this.ball.p.x), this.ball.p.z - (a.mz ?? this.ball.p.z)) > 0.5) return false; /* somebody else got to it first */
+    const score = (q: P, c: Act) => 1.1 * q.a('hea') + 0.35 * q.a('str') + 1.6 * (q.def.height - 1.8) - 3 * (c.hit - c.t) + 0.22 * this.rng.gauss(); let mine = 0, first = true;
+    for (const q of this.ps) { const c = q.act; if (q === p || !c || c.k !== 'header' || c.done || c.hit - c.t > 0.12 || hyp((c.mx ?? q.x) - (a.mx ?? p.x), (c.mz ?? q.z) - (a.mz ?? p.z)) > 0.9) continue; if (first) { mine = score(p, a); first = false; } if (score(q, c) > mine) return false; c.done = true; }
+    return true;
   }
   private strike(p: P, a: Act) {
     const b = this.ball, s = a.spec!; const d = dist2(p.x, p.z, b.p.x, b.p.z), dead = this.phase === 'restart'; if (!dead && (this.held ? this.held !== p : d > (s.first ? 1.25 : 1.6) || b.p.y > p.def.height + 0.75)) { p.cool = 0.15; return; }
@@ -306,7 +314,8 @@ export class Match {
       }
       const D = dist2(x, z, b.p.x, b.p.z), an = g() * sg, c = Math.cos(an), n = Math.sin(an), ddx = x - b.p.x, ddz = z - b.p.z, wt = 1 + g() * sg * 1.6; x = b.p.x + (ddx * c - ddz * n) * wt; z = b.p.z + (ddx * n + ddz * c) * wt; const side = s.side * (14 + 26 * p.a('cur'));
       if (s.kind === 'throw') (b.p.z = clamp(b.p.z, -this.W2 + 0.05, this.W2 - 0.05)), (L = solveKick({ x: b.p.x, y: b.p.y, z: b.p.z }, { x, y: 0.6, z }, { loft: 0.42 }, sf, w));
-      else if (head) L = solveKick(from, { x, y: 0.4, z }, { loft: 0.3 }, sf, w);
+      else if (head && a.ahead === OVER) L = solveKick(from, { x: b.p.x + (x - b.p.x) * Math.min(1, 13 / D), y: 0.3, z: b.p.z + (z - b.p.z) * Math.min(1, 13 / D) }, { loft: 0.5 }, sf, w); /* it only changes course a little */
+      else if (head) { const T = Math.max(0.3, D / (8.5 + 3 * p.a('hea'))); L = solveKick(from, { x, y: 0.2, z }, { loft: s.kind === 'clear' ? 0.7 : clamp(Math.atan((4.905 * T * T - from.y + 0.2) / D), -0.5, 0.6) /* down to the feet when it is near */ }, sf, w); }
       else if (s.kind === 'lob' || s.kind === 'cross' || s.kind === 'clear') { const loft = s.kind === 'clear' ? 0.72 : s.kind === 'cross' ? clamp(0.62 - D * 0.004, 0.34, 0.6) : clamp(0.95 - D * 0.012, 0.44, 0.85); L = solveKick(from, { x, y: s.y, z }, { loft: loft, side, top: s.kind === 'cross' ? -14 : -34 }, sf, w); }
       else { const va = s.kind === 'through' ? 4.2 * firm : clamp(5.2 + tune.pv + D * 0.11 + s.power * 2.6, 5, 12) + (firm - 1) * 11, r = groundSpeed(D, va, sf), v = Math.min(r.v, 27), dd = Math.hypot(x - b.p.x, z - b.p.z) || 1; L = { vx: ((x - b.p.x) / dd) * v, vy: 0.25 + D * 0.012, vz: ((z - b.p.z) / dd) * v, wx: 0, wy: -side * 0.4, wz: 0, t: r.t }; if (a.k === 'gkthrow') L.vy = clamp(D * 0.05, 0.2, 2); else if (a.k === 'gkroll') L.vy = -0.4; L.wx = L.vz / R * 0.6; L.wz = -L.vx / R * 0.6; }
       if (s.kind !== 'clear') { this.stat[p.team].pass++; p.s.pass++; } this.recv = to ?? null; this.ev(s.kind === 'throw' ? 'throw' : head ? 'header' : 'kick', p.team, { p, v: Math.hypot(L.vx, L.vy, L.vz) });
