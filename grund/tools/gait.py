@@ -97,6 +97,14 @@ def grounded(R, c, fast=.42, high=.035, dirn=0.):
             if c_[a + 1] and b - a < .04 * hz: c_[a + 1:b + 1] = False
         marks.append(c_)
     L2, r2 = pinned(R, L, r, np.stack(marks, 1)); s_ = slice(N, 2 * N); out = r2[s_] - z[s_] * D; return dict(c, L=L2[s_], r=out, on=np.stack(marks, 1)[s_])
+def springy(R, L, r, v, least=19., s=7.):
+    """runners never stretch a knee: sprinters land with 20 to 30 degrees and push off with about 25 left (155 on average, 141 to 168: Kinematics of Maximal Speed Sprinting, PMC7739839). The toes stay where they are, the heel comes up a little"""
+    ix, J = R.ix, R.J; v = np.broadcast_to(np.asarray(v, float), len(L)); w = smooth(2.8, 4.4, v); b0 = 8 + (least - 8) * smooth(3.5, 6.2, v); turn = lambda a, b: (lambda a, b: qnorm(np.concatenate([1 + (a * b).sum(1, keepdims=True), np.cross(a, b)], 1)))(a / np.linalg.norm(a, axis=1, keepdims=True), b / np.linalg.norm(b, axis=1, keepdims=True))
+    if w.max() <= 0: return L
+    for k in 'LR':
+        G, P = R.fk(L, r); h, n, a, t = (P[:, ix[b + k]] for b in ('thigh', 'shin', 'foot', 'toe')); l1, l2 = np.linalg.norm(J[ix['shin' + k]] - J[ix['thigh' + k]]), np.linalg.norm(J[ix['foot' + k]] - J[ix['shin' + k]]); D = np.linalg.norm(a - h, axis=1); b = np.degrees(np.arccos(np.clip((D ** 2 - l1 ** 2 - l2 ** 2) / (2 * l1 * l2), -1, 1)))
+        c = b + (b0 + s * np.logaddexp(0, (b - b0) / s) - b) * w; D1 = np.sqrt(l1 ** 2 + l2 ** 2 + 2 * l1 * l2 * np.cos(np.radians(c))); T = h + (a - h) * (D1 / D)[:, None]; Q = qmul(turn(t - a, t - T), G[:, ix['foot' + k]]); L = R.reach(L, r, 'thigh' + k, 'shin' + k, 'foot' + k, T, Q); L[:, ix['toe' + k]] = qmul(qinv(Q), G[:, ix['toe' + k]])
+    return qnorm(L)
 def take(R, st, speed, turn=0., fps=HI, ph0=0., secs=None):
     """runs along a path: speed is a list of (second, metres per second); gives rotations facing ahead, hips from the ground track, track (x, z, yaw) and contacts"""
     t = np.arange(int((secs or speed[-1][0]) * fps)) / fps; v = np.interp(t, *zip(*speed)); k = np.hanning(31); k /= k.sum(); v = np.convolve(np.pad(v, 15, 'edge'), k, 'valid'); acc = np.gradient(v) * fps; w = np.full(len(t), float(turn)); yaw = np.cumsum(w) / fps

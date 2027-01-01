@@ -101,16 +101,46 @@ class Rig:
             th, sh, ft = J[I['thigh' + s]], J[I['shin' + s]], J[I['foot' + s]]; H = root + qrot(hips, (th - J[0])[None]); W = Ps[:, ix[S + 'Foot']] + up; d = W - H; D_ = np.linalg.norm(d, axis=1, keepdims=True); l1, l2 = np.linalg.norm(sh - th), np.linalg.norm(ft - sh); D1 = np.clip(D_, abs(l1 - l2) + .02, (l1 + l2) * .9985); e = d / D_
             fw = qrot(qmul(turn(MAP['thigh' + s]), A['thigh' + s][None]), z[None]); fw = fw - e * (fw * e).sum(1, keepdims=True); fw /= np.linalg.norm(fw, axis=1, keepdims=True); ca = (l1 * l1 + D1 * D1 - l2 * l2) / (2 * l1 * D1); K = H + e * l1 * ca + fw * l1 * np.sqrt(np.maximum(0, 1 - ca * ca)); N = H + e * D1
             for n, u, w, r in (('thigh', K - H, fw, sh - th), ('shin', N - K, fw, ft - sh)): G[:, I[n + s]] = frames(u, w, r, z)
-        L = self.local(G); L = np.stack([qcont(L[:, i][:, None])[:, 0] for i in range(L.shape[1])], 1); G, P = self.fk(L, root); root[:, 1] -= np.percentile(np.minimum(P[:, I['toeL'], 1] - J[I['toeL'], 1], P[:, I['toeR'], 1] - J[I['toeR'], 1]), 4)
+        L = self.local(G); L = np.stack([qcont(L[:, i][:, None])[:, 0] for i in range(L.shape[1])], 1); L = self.mended(L, fps); G, P = self.fk(L, root); root[:, 1] -= np.percentile(np.minimum(P[:, I['toeL'], 1] - J[I['toeL'], 1], P[:, I['toeR'], 1] - J[I['toeR'], 1]), 4)
         return L, root
+    def true(self, L, sides='LR'):
+        """a knee is a hinge: the thigh turns along its length until the shin folds straight back from it. Hip, knee, ankle and boot stay where they are"""
+        L = L.copy(); J, I = self.J, self.ix; X = np.array([1., 0, 0]); un = lambda v: v / np.linalg.norm(v)
+        for s in sides:
+            i, j, k = (I[b + s] for b in ('thigh', 'shin', 'foot')); r1, r2 = un(J[j] - J[i]), un(J[k] - J[j]); q = L[:, j]; u = qrot(q, r2[None]); c = u @ r1; p = u - c[:, None] * r1; l = np.linalg.norm(p, axis=1); m = X - r1 * (X @ r1); ml = np.linalg.norm(m); m = m / ml; n = np.cross(r1, m)
+            want = -np.arccos(np.clip((r2[0] - c * (X @ r1)) / (np.maximum(l, 1e-6) * ml), -1, 1)); phi = (np.arctan2(p @ n, p @ m) - want + np.pi) % (2 * np.pi) - np.pi; w = np.clip((np.arctan2(l, c) - .1) / .3, 0, 1); w = w * w * (3 - 2 * w) * (np.abs(phi) < 1.9); a = phi * w / 2
+            tw = np.concatenate([np.cos(a)[:, None], np.sin(a)[:, None] * r1], 1); v = qrot(qinv(tw), u); t = np.arctan2(r2[1] * v[:, 2] - r2[2] * v[:, 1], r2[1] * v[:, 1] + r2[2] * v[:, 2]) / 2; h = np.stack([np.cos(t), np.sin(t), 0 * t, 0 * t], 1); g = qrot(h, r2[None]); new = qmul(qnorm(np.concatenate([1 + (g * v).sum(1, keepdims=True), np.cross(g, v)], 1)), h)
+            L[:, k] = qmul(qinv(qmul(tw, new)), qmul(q, L[:, k])); L[:, i] = qmul(L[:, i], tw); L[:, j] = new
+        return qnorm(L)
+    def hinged(self, L):
+        """toes only bend up and a little down: they neither twist nor point sideways"""
+        L = self.true(L)
+        for s in 'LR': q = L[:, self.ix['toe' + s]]; a = 2 * np.arctan2(q[:, 1], q[:, 0]); a = np.clip((a + np.pi) % (2 * np.pi) - np.pi, -1.05, .35) / 2; L[:, self.ix['toe' + s]] = np.stack([np.cos(a), np.sin(a), 0 * a, 0 * a], 1)
+        return L
+    def mended(self, L, fps):
+        """in some takes the markers of heel and toe changed places while the leg swung through: for a few frames the boot points backwards. No ankle turns further than about 65 degrees from a right angle: such frames follow from the good ones around them"""
+        L = self.hinged(L)
+        for b_, far, fast in (('foot', 1.15, 99), ('arm', 9, 28), ('fore', 9, 32)):
+            for s in 'LR':
+                q = L[:, self.ix[b_ + s]]; n = len(q); step = 2 * np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(1)), 0, 1)) * fps > fast  # and no arm turns half around within a frame
+                bad = 2 * np.arccos(np.clip(np.abs(q[:, 0]), 0, 1)) > far; bad[1:] |= step; bad[:-1] |= step
+                if not bad.any() or bad.all(): continue
+                w = max(1, int(round(.035 * fps))); bad = np.convolve(bad, np.ones(2 * w + 1), 'same') > .5; ok = np.where(~bad)[0]
+                if not len(ok): continue
+                for t in np.where(bad)[0]:
+                    k = np.searchsorted(ok, t); a = ok[max(0, k - 1)]; b = ok[min(len(ok) - 1, k)]; u = 0 if b <= a else np.clip((t - a) / (b - a), 0, 1); L[t, self.ix[b_ + s]] = slerp(q[a], q[b], np.array(u * u * (3 - 2 * u)))
+        return L
     def reach(self, L, root, up, lo, end, T, Q=None, pole=None):
-        """bends one limb so that its end (ankle, wrist) gets to T (n,3) turned like Q (n,4); knee or elbow towards pole, or the way it pointed before"""
+        """bends one limb so that its end (ankle, wrist) gets to T (n,3) turned like Q (n,4); knee or elbow towards pole, or the way it pointed before: a knee goes along when its foot is moved"""
         J, I = self.J, self.ix; G, P = self.fk(L, root); i, j, k = I[up], I[lo], I[end]; A = P[:, i]; l1, l2 = np.linalg.norm(J[j] - J[i]), np.linalg.norm(J[k] - J[j]); d = np.asarray(T, float) - A; D_ = np.linalg.norm(d, axis=1, keepdims=True); D1 = np.clip(D_, abs(l1 - l2) + .02, (l1 + l2) * .9985); e = d / D_
-        w = (P[:, j] - A if pole is None else np.broadcast_to(np.asarray(pole, float), d.shape)); w = w - e * (w * e).sum(1, keepdims=True); w = w / np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-6); ca = (l1 * l1 + D1 * D1 - l2 * l2) / (2 * l1 * D1); K = A + e * l1 * ca + w * l1 * np.sqrt(np.maximum(0, 1 - ca * ca)); N = A + e * D1
+        leg = up.startswith('thigh'); w = (P[:, j] - A if pole is None else np.broadcast_to(np.asarray(pole, float), d.shape))
+        if leg and pole is None:  # seen from the old line between hip and ankle, and turned with it; never to the back
+            o = P[:, k] - A; o = o / np.linalg.norm(o, axis=1, keepdims=True); w = w - o * (w * o).sum(1, keepdims=True); f = qrot(G[:, i], np.array([[0, 0, 1.]])); f = f - o * (f * o).sum(1, keepdims=True); f = f / np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-6); c = (w * f).sum(1, keepdims=True); w = w + f * (np.sqrt(c * c + .0036) - c) / 2; w = qrot(qnorm(np.concatenate([1 + (o * e).sum(1, keepdims=True), np.cross(o, e)], 1)), w)
+        w = w - e * (w * e).sum(1, keepdims=True); w = w / np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-6); ca = (l1 * l1 + D1 * D1 - l2 * l2) / (2 * l1 * D1); K = A + e * l1 * ca + w * l1 * np.sqrt(np.maximum(0, 1 - ca * ca)); N = A + e * D1
         # turn both bones the short way: no twist is added
         def turn(a, b): a = a / np.linalg.norm(a, axis=1, keepdims=True); b = b / np.linalg.norm(b, axis=1, keepdims=True); return qnorm(np.concatenate([1 + (a * b).sum(1, keepdims=True), np.cross(a, b)], 1))
         q1 = turn(P[:, j] - A, K - A); G2 = G.copy(); G2[:, i] = qmul(q1, G[:, i]); f1 = qrot(q1, P[:, k] - P[:, j]); q2 = turn(f1, N - K); G2[:, j] = qmul(q2, qmul(q1, G[:, j])); G2[:, k] = G[:, k] if Q is None else Q
-        L = L.copy(); pr = self.par; L[:, i] = qmul(qinv(G[:, pr[i]]), G2[:, i]); L[:, j] = qmul(qinv(G2[:, i]), G2[:, j]); L[:, k] = qmul(qinv(G2[:, j]), G2[:, k]); return qnorm(L)
+        L = L.copy(); pr = self.par; L[:, i] = qmul(qinv(G[:, pr[i]]), G2[:, i]); L[:, j] = qmul(qinv(G2[:, i]), G2[:, j]); L[:, k] = qmul(qinv(G2[:, j]), G2[:, k]); L = qnorm(L); return self.true(L, up[-1]) if leg else L
     def mirror(self, L, root):
         L = L.copy(); M = L.copy()
         for i, b in enumerate(self.bones):

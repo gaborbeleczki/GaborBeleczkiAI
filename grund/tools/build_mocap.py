@@ -17,8 +17,8 @@ def untwist(L):
             rest = qaxis(ax, keep - ang); L[:, i] = qmul(q, rest); L[:, j] = qmul(qinv(rest), L[:, j])
     return L
 worst = {}
-from gait import closed, Stride, take as grow, slower, untip, level, tracks, turned, stanced, grounded as prints
-def store(name, L, r, **meta): worst.clear(); L = untwist(L); clips[name] = dict(L=qnorm(L), r=r, **meta); print('  twist', name, {k: int(v) for k, v in worst.items()})
+from gait import closed, springy, Stride, take as grow, slower, untip, level, tracks, turned, stanced, grounded as prints
+def store(name, L, r, **meta): worst.clear(); L = springy(R, L, r, meta.get('speed') or 0) if meta.get('loop') else L; L = R.hinged(untwist(L)); clips[name] = dict(L=qnorm(L), r=r, **meta); print('  twist', name, {k: int(v) for k, v in worst.items()})
 def resample(L, r, t):
     a = np.clip(np.floor(t).astype(int), 0, len(L) - 1); b = np.minimum(a + 1, len(L) - 1); f = (t - a)[:, None]; return slerp(L[a], L[b], f[:, :, None]), r[a] * (1 - f) + r[b] * f
 
@@ -112,6 +112,17 @@ def level(L, r, keep=.25, back=38):
     """the game aims the head, so it starts out level and straight above the chest, with a little of the life it had; nobody bends the neck further back than `back` degrees"""
     G, _ = R.fk(L, r); c, h = G[:, ix['chest']], G[:, ix['head']]; yc = heading(c); flat = qaxis([0, 1, 0], yc); rel = qcont(qmul(qinv(flat), h)[:, None])[:, 0]; m = np.median(rel, 0); m /= np.linalg.norm(m); life = np.stack([slerp(np.array([1., 0, 0, 0]), qmul(x, qinv(m)), np.array(keep)) for x in rel]); tip = np.maximum(0, np.degrees(pitch(c)) - back)
     want = qmul(qmul(flat, life), qaxis([1, 0, 0], np.radians(tip))); G = G.copy(); G[:, ix['head']] = want; G[:, ix['neck']] = slerp(c, want, np.array(.5)); return R.local(G)
+SEG = [('head', 'head', 0, .081), ('hips', 'neck', .45, .497)] + [(a + s_, b + s_, u, m) for s_ in 'LR' for a, b, u, m in (('arm', 'fore', .44, .028), ('fore', 'hand', .6, .022), ('thigh', 'shin', .43, .1), ('shin', 'foot', .43, .0465), ('foot', 'toe', .5, .0145))]  # where the weight of a body sits
+def weight(P): return sum(m * (P[:, ix[a]] * (1 - u) + P[:, ix[b]] * u) for a, b, u, m in SEG) / sum(s_[3] for s_ in SEG)
+def balanced(L, r, ahead=(.03, .075), play=.022):
+    """nobody stands with his weight beyond his boots: it stays a hand's breadth ahead of the ankles and between the feet, and sways by `play` metres at most; L and r have planted feet"""
+    G, P = R.fk(L, r); c = weight(P); A, B = P[:, ix['footL']].mean(0), P[:, ix['footR']].mean(0); mid = (A + B) / 2; w = abs(A[0] - B[0]) / 2; d = c - mid; soft = lambda x, lim: lim * np.tanh(x / lim); out = []
+    for k, lo, hi, lim in ((2, *ahead, play), (0, -.62 * w, .62 * w, play * 1.5)): m = np.median(d[:, k]); out.append(np.clip(m, lo, hi) + soft(d[:, k] - m, lim) - d[:, k])
+    r = r.copy(); r[:, 2] += out[0]; r[:, 0] += out[1]; n = len(L); legs = []
+    for s_, t in (('L', A), ('R', B)): full = .992 * (np.linalg.norm(J[ix['shin' + s_]] - J[ix['thigh' + s_]]) + np.linalg.norm(J[ix['foot' + s_]] - J[ix['shin' + s_]])); h = P[:, ix['thigh' + s_]] + (r - P[:, 0]) - t; legs.append(h[:, 1] - np.sqrt(np.maximum(full ** 2 - h[:, 0] ** 2 - h[:, 2] ** 2, .01)))
+    r[:, 1] -= np.maximum(0, np.max(legs, 0))
+    for s_, t in (('L', A), ('R', B)): L = R.reach(L, r, 'thigh' + s_, 'shin' + s_, 'foot' + s_, np.broadcast_to(t, (n, 3)), G[:, ix['foot' + s_]]); L[:, ix['toe' + s_]] = [1, 0, 0, 0]
+    e = weight(R.fk(L, r)[1]) - mid; print(f'    weight ahead {np.median(d[:, 2]) * 100:.0f} ({d[:, 2].min() * 100:.0f}..{d[:, 2].max() * 100:.0f}) -> {np.median(e[:, 2]) * 100:.0f} ({e[:, 2].min() * 100:.0f}..{e[:, 2].max() * 100:.0f}) cm, aside {np.median(d[:, 0]) * 100:.0f} ({d[:, 0].min() * 100:.0f}..{d[:, 0].max() * 100:.0f}) -> {np.median(e[:, 0]) * 100:.0f} ({e[:, 0].min() * 100:.0f}..{e[:, 0].max() * 100:.0f}) of {w * 100:.0f}'); return L, r
 def grounded(L, r, width=None):
     """both soles rest on the grass for the whole clip, where they were on average (or `width` metres apart)"""
     G, P = R.fk(L, r); n = len(L); T = {s_: P[:, ix['foot' + s_]].mean(0) for s_ in 'LR'}
@@ -120,13 +131,13 @@ def grounded(L, r, width=None):
         t = T[s_]; t[1] = J[ix['foot' + s_], 1]; y = np.angle(np.exp(1j * heading(G[:, ix['foot' + s_]])).mean()); Q = np.broadcast_to(qaxis([0, 1, 0], y), (n, 4)); L = R.reach(L, r, 'thigh' + s_, 'shin' + s_, 'foot' + s_, np.broadcast_to(t, (n, 3)), Q); L[:, ix['toe' + s_]] = [1, 0, 0, 0]
     return L
 SLOW = 10  # standing people move slowly: a few frames per second are enough
-def piece(src, t0, t1, mirror=False, lean=0):
+def piece(src, t0, t1, mirror=False, lean=0, ahead=(.03, .075)):
     """seconds t0 to t1 of a recording, facing forward, hips over the origin, both feet planted, head level"""
     L, r = clip(src); i, j = int(t0 * FPS), min(len(L), int(t1 * FPS)); L, r = smoothq(L[i:j], 2.5), gauss(r[i:j], 2.5)
     if mirror: L, r = R.mirror(L, r)
     G, P = R.fk(L, r); y = np.angle((np.exp(1j * heading(G[:, 0])) + np.exp(1j * heading(G[:, ix['chest']]))).mean()); mv = [np.ptp(P[:, ix['foot' + s_]], axis=0)[[0, 2]].max() for s_ in 'LR']; L, r = unyaw(L, r, y, np.array([r[:, 0].mean(), 0, r[:, 2].mean()]))
     if lean: q = qaxis([1, 0, 0], np.radians(lean)); L[:, 0] = qmul(q[None], L[:, 0])
-    L = level(grounded(L, r), r); print(f'  {src} {t0}-{t1}: feet moved {mv[0]:.2f} {mv[1]:.2f}'); return L, r
+    print(f'  {src} {t0}-{t1}: feet moved {mv[0]:.2f} {mv[1]:.2f}'); L, r = balanced(grounded(L, r), r, ahead); return level(L, r), r
 def sway(name, L, r, slow=1.3, **k):
     """there and back again, coming to rest at both ends: closes any calm piece"""
     T = len(L) / FPS * 2 * slow; n = int(T * SLOW); t = (1 - np.cos(np.arange(n) / n * 2 * np.pi)) / 2 * (len(L) - 1); Lo, ro = resample(L, r, t); store(name, grounded(Lo, ro), ro, loop=1, dur=n / SLOW, speed=0, dir=0, **k); G, P = R.fk(Lo, ro); f = lambda b: np.degrees(pitch(G[:, ix[b]])).mean(); w = P[:, ix['footL']].mean(0) - P[:, ix['footR']].mean(0)

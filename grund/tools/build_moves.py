@@ -2,7 +2,7 @@
 Every frame knows where the body is going, so the game can look up the moment that fits what a player is about to do.
 usage: python build_moves.py <cmu-mocap/data> <human.bin> <out dir>"""
 import sys, json, gzip; from pathlib import Path; from concurrent.futures import ProcessPoolExecutor; sys.path.insert(0, str(Path(__file__).parent))
-from bvhlib import *; from gait import astride, closed, Stride, take as run, tracks, untip
+from bvhlib import *; from gait import astride, closed, springy, Stride, take as run, tracks, untip
 TIP = {'141_31': (.045, 9), '141_33': (.045, 9), '143_39': (.05, 7), '143_40': (.06, 7)}  # walked upright: a footballer is on his toes
 D, R, OUT = Path(sys.argv[1]), Rig(sys.argv[2]), Path(sys.argv[3]); FPS, SUB = 30, 4; ix, J = R.ix, R.J
 # name, first and last second (None = to the end), kind: '' free movement, 'low' = the crouched defending stance
@@ -38,7 +38,7 @@ def one(seg):
     i0, i1 = int(a * hi), min(T, int(b * hi) if b else T - int(.1 * hi)); f = np.arange(i0, i1 - SUB, SUB); q = qaxis([0, 1, 0], -yaw); L = L.copy(); L[:, 0] = qmul(q, L[:, 0]); off = qrot(q, r - np.stack([pos[:, 0], 0 * yaw + np.mean(floor), pos[:, 1]], 1))
     bits = np.zeros(len(f), int)
     for j in range(SUB): bits |= (con[0][f + j].astype(int) << j) | (con[1][f + j].astype(int) << (4 + j))
-    track = np.stack([pos[f, 0] - pos[i0, 0], pos[f, 1] - pos[i0, 1], yaw[f]], 1); return seg, dict(L=qnorm(L[f]), r=off[f], t=track, c=bits, cov=[float(c[i0:i1].mean()) for c in con], v=float(np.hypot(*np.gradient(pos[i0:i1], axis=0).T).max() * hi))
+    track = np.stack([pos[f, 0] - pos[i0, 0], pos[f, 1] - pos[i0, 1], yaw[f]], 1); return seg, dict(L=springy(R, qnorm(L[f]), off[f], gauss(sp, .1 * hi)[f]), r=off[f], t=track, c=bits, cov=[float(c[i0:i1].mean()) for c in con], v=float(np.hypot(*np.gradient(pos[i0:i1], axis=0).T).max() * hi))
 head, blob, total = {}, bytearray(), 0
 def put(a):
     while len(blob) % 4: blob.append(0)
@@ -49,11 +49,11 @@ def grown():
     for name, prof, w in (('up1', [(0, 4.3), (2.3, 8.9), (2.6, 9.1)], 0), ('up2', [(0, 4.3), (1., 7.2), (1.5, 7.4)], 0), ('down1', [(0, 8.8), (1.5, 4.3)], 0), ('down2', [(0, 7.2), (1.1, 4.3)], 0), ('bend1', [(0, 5.5), (1.7, 5.5)], .55), ('bend2', [(0, 5.5), (1.7, 5.5)], 1.05), ('bend3', [(0, 6.9), (1.7, 6.9)], .4), ('bend4', [(0, 6.9), (1.7, 6.9)], .8), ('bend5', [(0, 8.3), (1.6, 8.3)], .4)):
         L, r, tr, on, v = run(R, st, prof, w); f = np.arange(0, len(L) - SUB, SUB); bits = np.zeros(len(f), int)
         for j in range(SUB): bits |= (on[f + j, 0].astype(int) << j) | (on[f + j, 1].astype(int) << (4 + j))
-        t = tr[f].copy(); t[:, :2] -= t[0, :2]; yield (name, 0, None, ''), dict(L=L[f], r=r[f], t=t, c=bits, cov=[float(x) for x in on.mean(0)], v=float(v.max()))
+        t = tr[f].copy(); t[:, :2] -= t[0, :2]; yield (name, 0, None, ''), dict(L=springy(R, L[f], r[f], v[f]), r=r[f], t=t, c=bits, cov=[float(x) for x in on.mean(0)], v=float(v.max()))
 with ProcessPoolExecutor(4) as ex: res = list(ex.map(one, SEGS)) + list(grown())
 for (n, a, b, kind), c in res:
     if c is None: print(n, 'missing'); continue
-    q = np.stack([qcont(c['L'][:, i][:, None])[:, 0] for i in range(c['L'].shape[1])], 1)[..., [1, 2, 3, 0]]
+    q = R.hinged(c['L']); q = np.stack([qcont(q[:, i][:, None])[:, 0] for i in range(q.shape[1])], 1)[..., [1, 2, 3, 0]]
     # shared between browsers and gzip: quaternions as frame-to-frame differences, which compress far better
     qi = np.round(q * 16383).astype(np.int16); qi[1:] = np.diff(qi, axis=0); head[n] = dict(n=len(q), kind=kind, q=put(qi.transpose(1, 2, 0)), r=put(c['r'].astype(np.float32)), t=put(c['t'].astype(np.float32)), c=put(c['c'].astype(np.uint8))); total += len(q)
     print(f"{n:7s} {kind:4s} {len(q)/FPS:4.1f}s max {c['v']:.1f} m/s contact {c['cov'][0]:.2f} {c['cov'][1]:.2f}")
