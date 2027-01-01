@@ -165,7 +165,11 @@ def action(name, src, a, b, key=None, mirror=False, yaw_at=None, inplace=False, 
     G, P = R.fk(L, r); meta = dict(loop=0, dur=(b - a) / FPS, key=(k - a) / FPS)
     if foot: f = (P[k - a, ix['foot' + foot]] + P[k - a, ix['toe' + foot]]) / 2; meta['at'] = f.round(3).tolist()
     store(name, L, r, **meta); print(name, src, {k: v for k, v in meta.items()})
-action('shot', '11_01', 88, 122, 101, foot='R'); action('shot2', '10_06', 90, 122, 102, foot='R'); action('drive', '10_02', 75, 106, 87, foot='R'); action('pass', '10_04', 78, 104, 88, foot='R'); action('cross', '10_05', 63, 96, 75, foot='R')
+import kicks
+def kick(name, src, t0=-.55, t1=.75, make=lambda c: c):
+    c = make(kicks.strike(R, clip, src)); L, r, m = kicks.cut(R, c, t0, t1); store(name, L, r, **m); print(name, src, 'hips at the strike', c['r'][c['key']].round(2), 'foot', round(c['v'], 1), 'm/s')
+kick('shot', '11_01'); kick('shot2', '10_06'); kick('shot3', '10_03'); kick('drive', '10_02'); kick('cross', '10_05'); kick('chip', '10_01')
+kick('pass', '10_01', -.45, .6, lambda c: kicks.inside(R, kicks.upright(R, c, 15))); kick('pass2', '10_02', -.45, .6, lambda c: kicks.inside(R, kicks.upright(R, c, 13), back=.5, up=.28, through=.62, high=.27, arms=.8))
 action('jump', '118_10', 38, 78, 56); action('leap', '118_20', 50, 100, 70); action('plane', '143_36', 15, 150); 
 def tumble(name, parts, blend=6):
     """a fall and the way back up as one piece; parts lie in the same position where they meet and are turned to line up there"""

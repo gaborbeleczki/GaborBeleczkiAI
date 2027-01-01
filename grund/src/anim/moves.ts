@@ -65,12 +65,15 @@ export function buildMoves(buf: ArrayBuffer, clips: ClipSet, J: Float32Array, pa
 export const FEATURES = D;
 /** cost of standing at frame i for the wanted features (already scaled); `pay` is what each tag costs this player right now */
 export function costOf(m: Moves, i: number, q: Float32Array, pay: Float32Array) { let s = 0; const f = m.f, o = i * D; for (let j = 0; j < D; j++) { const d = f[o + j] - q[j]; s += d * d; } return s + pay[m.tag[i]] + m.bend[i]; }
-/** best frame for the wanted features */
-export function search(m: Moves, q: Float32Array, pay: Float32Array, best: number, at: number): [number, number] {
+const ones = Array.from({ length: 16 }, (_, i) => (i & 1) + ((i >> 1) & 1) + ((i >> 2) & 1) + (i >> 3)), DOWN = [0, 0, 0.1, 0.25, 0.25, 0.25, 0.15];
+/** how badly the steps from frame i fit a ball struck `n` frames later: the standing foot has just landed beside it and carries on, the other one is in the air */
+export function offBeat(m: Moves, i: number, n: number, left: boolean) { let j = i, bad = 0; for (let k = -n; k <= 3; k++) { if (k >= -3) { const c = m.c[j], on = left ? c & 15 : c >> 4, off = left ? c >> 4 : c & 15; bad += (1 - ones[on] / 4) * DOWN[k + 3] + (ones[off] / 4) * 0.2; } else if (k === -5) bad += (ones[left ? m.c[j] & 15 : m.c[j] >> 4] / 4) * 0.35; if (k < 3) { const q = m.next[j]; if (q < 0) return 2; j = q; } } return bad; }
+/** best frame for the wanted features; `beat` adds a price to a frame that is good enough so far */
+export function search(m: Moves, q: Float32Array, pay: Float32Array, best: number, at: number, beat?: (i: number) => number): [number, number] {
   const { f, lo, hi, ok, tag, bend, free: n } = m;
   for (let b = 0, i0 = 0; i0 < n; b++, i0 += BLOCK) {
     let s = 0; const B = b * D; for (let j = D - 1; j >= 0 && s < best; j--) { const x = q[j], l = lo[B + j], h = hi[B + j]; if (x < l) s += (l - x) * (l - x); else if (x > h) s += (x - h) * (x - h); } if (s >= best) continue;
-    const e = Math.min(n, i0 + BLOCK); for (let i = i0; i < e; i++) { if (!ok[i]) continue; let c = pay[tag[i]] + bend[i]; const o = i * D; for (let j = D - 1; j >= 0 && c < best; j--) { const d = f[o + j] - q[j]; c += d * d; } if (c < best) { best = c; at = i; } }
+    const e = Math.min(n, i0 + BLOCK); for (let i = i0; i < e; i++) { if (!ok[i]) continue; let c = pay[tag[i]] + bend[i]; const o = i * D; for (let j = D - 1; j >= 0 && c < best; j--) { const d = f[o + j] - q[j]; c += d * d; } if (c < best && beat) c += beat(i); if (c < best) { best = c; at = i; } }
   } return [at, best];
 }
 /** where a body with this velocity gets to when it wants another one: limited drive, stronger brakes, limited grip sideways */

@@ -17,7 +17,9 @@ export interface MatchCfg {
 }
 export type ActKind = 'pass' | 'shot' | 'drive' | 'cross' | 'header' | 'volley' | 'poke' | 'slide' | 'throwin' | 'dive' | 'gkcatch' | 'gkhold' | 'gkthrow' | 'gkup' | 'fall' | 'getup' | 'chest' | 'thigh' | 'celebrate' | 'despair' | 'skill';
 export interface KickSpec { kind: 'pass' | 'through' | 'lob' | 'cross' | 'shot' | 'clear' | 'throw'; to?: P; x: number; z: number; y: number; power: number; side: number; low?: boolean; first?: boolean; /** how likely the passer thought it was to arrive */ pr?: number; /** a wall to clear: distance to it and the height the ball must have there */ over?: { d: number; h: number } }
-export interface Act { k: ActKind; t: number; hit: number; dur: number; done: boolean; foot: 'L' | 'R'; spec?: KickSpec; dx: number; dz: number; y: number; v: number; clip?: string }
+export interface Act { k: ActKind; t: number; hit: number; dur: number; done: boolean; foot: 'L' | 'R'; spec?: KickSpec; dx: number; dz: number; y: number; v: number; clip?: string; /** kicks: played on the run, and where the ball was struck */ run?: boolean; px?: number; py?: number; pz?: number }
+/** where the ball lies when it is kicked, seen from the hips: metres towards the target and out to the side of the kicking foot. In recorded kicks the hips always pass beside the ball, further out the harder the strike */
+export const spot = (k: ActKind, foot: 'L' | 'R', dx: number, dz: number): [number, number] => { const f = k === 'pass' ? 0.31 : 0.25, l = (k === 'pass' ? 0.33 : 0.52) * (foot === 'L' ? 1 : -1); return [dx * f + dz * l, dz * f - dx * l]; };
 export interface PStat { goals: number; assists: number; shots: number; onT: number; xg: number; pass: number; passOk: number; tackles: number; inter: number; saves: number; fouls: number; dist: number; touches: number; keyPass: number; dribbles: number }
 export const pstat = (): PStat => ({ goals: 0, assists: 0, shots: 0, onT: 0, xg: 0, pass: 0, passOk: 0, tackles: 0, inter: 0, saves: 0, fouls: 0, dist: 0, touches: 0, keyPass: 0, dribbles: 0 });
 export class P {
