@@ -1,0 +1,65 @@
+{
+ "piece": "wall_clock",
+ "parts": [
+  {
+   "file": "rim.stl",
+   "material": "oak"
+  },
+  {
+   "file": "face.stl",
+   "material": "clock_face"
+  },
+  {
+   "file": "markers.stl",
+   "material": "brass"
+  },
+  {
+   "file": "hour.stl",
+   "material": "black_steel",
+   "moving": {
+    "pivot": [
+     0,
+     0,
+     0
+    ],
+    "axis": [
+     0,
+     -1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "minute.stl",
+   "material": "black_steel",
+   "moving": {
+    "pivot": [
+     0,
+     0,
+     0
+    ],
+    "axis": [
+     0,
+     -1,
+     0
+    ]
+   }
+  },
+  {
+   "file": "second.stl",
+   "material": "orange_accent",
+   "moving": {
+    "pivot": [
+     0,
+     0,
+     0
+    ],
+    "axis": [
+     0,
+     -1,
+     0
+    ]
+   }
+  }
+ ]
+}

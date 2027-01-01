@@ -1,0 +1,92 @@
+{
+ "piece": "tv_shell",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "shell.stl",
+   "material": "plastic_warm_grey"
+  },
+  {
+   "file": "trim.stl",
+   "material": "plastic_dark"
+  },
+  {
+   "file": "cloth.stl",
+   "material": "fabric_black"
+  },
+  {
+   "file": "knobs.stl",
+   "material": "aluminium"
+  },
+  {
+   "file": "pointers.stl",
+   "material": "orange_accent"
+  },
+  {
+   "file": "chrome.stl",
+   "material": "chrome"
+  },
+  {
+   "file": "feet.stl",
+   "material": "oak"
+  }
+ ],
+ "note": "room = (TV.front + 0.14 + y/1000, TV.y - x/1000, STAND.top + z/1000), that is Rz(-90 deg) and then the move to (1.54, -0.64, 0.44). The glass, its LED and the aerial hit area stay as in arcade.py; these files replace tv_front, tv_back, tv_foot_*, tv_bezel, tv_grille_*, tv_knob_* and tv_ear_*. The front face is at y = -157, 17 ahead of the old one, so that the surround can roll in to the glass; clear of the gamepad by about 10.",
+ "anchors": {
+  "glass_center": [
+   -35,
+   -144,
+   215
+  ],
+  "glass_size": [
+   300,
+   225
+  ],
+  "opening": {
+   "x": [
+    -180.5,
+    110.5
+   ],
+   "z": [
+    107,
+    323
+   ],
+   "corner_radius": 20,
+   "y": -143.4
+  },
+  "front_y": -157,
+  "led": [
+   175,
+   -142,
+   100
+  ],
+  "aerial_root": [
+   40,
+   50,
+   400
+  ],
+  "aerial_tips": [
+   [
+    -120,
+    100,
+    620
+   ],
+   [
+    170,
+    120,
+    610
+   ]
+  ],
+  "knob_axes_xz": [
+   [
+    168,
+    172
+   ],
+   [
+    168,
+    129
+   ]
+  ],
+  "top_z": 370
+ }
+}

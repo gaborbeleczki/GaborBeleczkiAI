@@ -1,9 +1,19 @@
 import * as THREE from 'three';
+import { AIR, type AirUniforms } from './air.ts';
+import { ROOM_REFLECTION, type ReflectUniforms } from './reflect.ts';
 
-// Baked surfaces: colour = albedo × light, where light cross-fades between the evening and
-// day bakes. Light maps are stored as sRGB(L / Lmax) in 8-bit WebP; the GPU decodes sRGB and
-// we scale back by Lmax. Tone mapping (AgX) and output colour space come from the renderer,
-// so baked and live-lit objects share the same exposure.
+// Baked surfaces. Blender's path tracer has already worked out how much light reaches every point
+// (two light maps, evening and day, stored as sRGB(L / Lmax) in 8-bit WebP), so the matt part of a
+// surface is colour × light. What the bake cannot hold is everything that depends on where you
+// stand; that is added live, per surface (blender/lib/surfaces.py):
+//   - relief: the grain and weave in the colour map, and a scanned plaster, tilt the surface a
+//     little, and the tilted surface catches the lamps and the window differently
+//   - polish: each surface mirrors the room as sharply as its roughness allows (core/reflect.ts);
+//     what the light maps say is dark stays dark
+//   - metals, which have no colour of their own, only tinted reflections
+//   - the floor's staves: none lies quite level, so each catches the window in its own way
+//   - sunlight in the air between the eye and the surface (core/air.ts)
+// Tone mapping and output colour space come from the renderer, as for the live-lit objects.
 
 // Secondary motion on the GPU. Blender writes a per-vertex 'sway' attribute (r weight, g kind,
 // b phase): curtains billow, leaves flutter, the pendant swings about its ceiling hook. The
@@ -18,6 +28,9 @@ const vertex = /* glsl */ `
   uniform vec2 pendant;   // pendulum tilt about x and z (radians)
   uniform vec3 pivot;     // where the pendant cord meets the ceiling
   varying vec2 vUv;
+  varying vec3 vPos;
+  varying vec3 vNor;
+  varying float vSurf;
 
   vec3 swing(vec3 r, vec2 a) {
     float cx = cos(a.x), sx = sin(a.x), cz = cos(a.y), sz = sin(a.y);
@@ -45,10 +58,19 @@ const vertex = /* glsl */ `
         wp.x += sin(time * 0.8 + ph * 0.5) * 0.004 * w * (0.25 + wind);
       }
     }
+    vSurf = sway.a;
+    #else
+    vSurf = 0.0;
     #endif
+    vPos = wp.xyz;
+    vNor = mat3(modelMatrix) * normal;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
+
+/** lamps that give the relief its direction, per light */
+const LAMPS = 6;
+const SURFACES = 24;
 
 const fragment = /* glsl */ `
   uniform sampler2D albedoMap;
@@ -59,13 +81,125 @@ const fragment = /* glsl */ `
   uniform float mixT;
   uniform float boost;
   uniform float dim;
+  uniform vec4 surfA[${SURFACES}];   // roughness, reflectance, metal, relief read from the colour
+  uniform vec4 surfB[${SURFACES}];   // scanned relief, sheen, staves, -
+  uniform sampler2D reliefMap;       // normals of a real plastered wall, tiled
+  uniform float fine;                // 0 on machines that struggle: no relief
+  uniform vec4 lampsA[${LAMPS}];     // where the light comes from: position, weight
+  uniform vec4 lampsB[${LAMPS}];
+  uniform vec2 ambient;              // light from everywhere, evening and day
+  uniform vec2 litLevel;             // what the light maps hold in a well-lit spot
   varying vec2 vUv;
+  varying vec3 vPos;
+  varying vec3 vNor;
+  varying float vSurf;
+  ${ROOM_REFLECTION}
+  ${AIR}
+
+  const vec3 LUM = vec3(0.2126, 0.7152, 0.0722);
+
+  float hash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+
+  // The parquet's staves (48 × 8 cm, herringbone at 45° to the window): the same pattern that
+  // blender/lib/scans.py cut the colour map to. Returns the tilt of the stave under this point.
+  vec2 staveTilt(vec2 p, float px) {
+    const float W = 0.08, N = 6.0;
+    vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.70710678;
+    vec2 c = floor(q / W);
+    float k = mod(c.x - c.y, 2.0 * N);
+    bool lies = k < N;
+    float s = lies ? k : 2.0 * N - 1.0 - k;
+    vec2 f = q - c * W;
+    float along = s * W + (lies ? f.x : f.y), across = lies ? f.y : f.x;
+    vec2 id = lies ? vec2(c.x - s, c.y) : vec2(c.x + 97.0, c.y - s);
+    // no board is laid quite level, and each is a little hollow or proud across its width
+    vec2 t = (vec2(hash(id), hash(id + 7.3)) - 0.5) * vec2(0.010, 0.016);
+    t.y += (across / W - 0.5) * (hash(id + 3.1) - 0.35) * 0.022;
+    // the fine bevel along its edges, while a pixel can still show it
+    float show = clamp(0.0030 / px, 0.0, 1.0);
+    vec2 e = vec2(along, across), far = vec2(N * W, W) - e;
+    vec2 near = smoothstep(vec2(0.0026), vec2(0.0), e) - smoothstep(vec2(0.0026), vec2(0.0), far);
+    t -= near * 0.16 * show;
+    t = lies ? t : t.yx;
+    return vec2(t.x - t.y, t.x + t.y) * 0.70710678;
+  }
+
   void main() {
+    vec2 ux = dFdx(vUv), uy = dFdy(vUv);
+    vec3 px = dFdx(vPos), py = dFdy(vPos);
     vec3 albedo = texture2D(albedoMap, vUv).rgb;
-    vec3 la = texture2D(lightA, vUv).rgb * scaleA;
-    vec3 lb = texture2D(lightB, vUv).rgb * scaleB;
-    vec3 light = mix(la, lb, mixT);
-    gl_FragColor = vec4(albedo * light * boost * (1.0 - 0.42 * dim), 1.0);
+    vec3 light = mix(texture2D(lightA, vUv).rgb * scaleA, texture2D(lightB, vUv).rgb * scaleB, mixT);
+
+    int id = clamp(int(vSurf * 255.0 / 8.0), 0, ${SURFACES - 1});
+    vec4 sa = surfA[id], sb = surfB[id];
+    vec3 V = cameraPosition - vPos;
+    V /= length(V);
+    vec3 n0 = normalize(vNor);
+    if (dot(n0, V) < 0.0) n0 = -n0;
+    vec3 n = n0;
+
+    if (fine > 0.5) {
+      if (sa.w > 0.0) {
+        // brighter grain stands proud, pores lie deep: a quarter of a millimetre at most
+        float l0 = log(dot(albedo, LUM) + 0.02);
+        vec2 dH = vec2(
+          log(dot(textureGrad(albedoMap, vUv + ux, ux, uy).rgb, LUM) + 0.02) - l0,
+          log(dot(textureGrad(albedoMap, vUv + uy, ux, uy).rgb, LUM) + 0.02) - l0);
+        dH = clamp(dH, -0.5, 0.5) * 0.00022 * sa.w;
+        vec3 r1 = cross(py, n0), r2 = cross(n0, px);
+        float det = dot(px, r1);
+        n = normalize(abs(det) * n0 - sign(det) * (dH.x * r1 + dH.y * r2));
+      }
+      if (sb.x > 0.5) {
+        // plaster: a scan of a real wall, mapped along the room's own axes
+        vec3 a = abs(n0);
+        bool flatY = a.y > a.x && a.y > a.z, sideX = a.x > a.z;
+        vec3 U = flatY || !sideX ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+        vec3 T = flatY ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        const float TILE = 1.0 / 1.15;
+        vec2 q = vec2(dot(vPos, U), dot(vPos, T)) * TILE;
+        vec2 t = textureGrad(reliefMap, q, vec2(dot(px, U), dot(px, T)) * TILE, vec2(dot(py, U), dot(py, T)) * TILE).xy * 2.0 - 1.0;
+        n = normalize(n0 - (U * t.x + T * t.y) * 0.55 * sb.x);
+      }
+      if (sb.z > 0.5) {
+        // (Blender's floor is x, y; here it is x, -z)
+        vec2 t = staveTilt(vec2(vPos.x, -vPos.z), length(px) + length(py));
+        n = normalize(n + vec3(t.x, 0.0, -t.y));
+      }
+      // The light maps were made for the plain surface. Where the light comes from tells how much
+      // more, or less, the tilted one catches.
+      vec3 from = vec3(0.0);
+      for (int i = 0; i < ${LAMPS}; i++) {
+        vec3 la = lampsA[i].xyz - vPos, lb = lampsB[i].xyz - vPos;
+        float da = dot(la, la) + 0.04, db = dot(lb, lb) + 0.04;
+        from += la * (step(0.0, dot(la, n0)) * lampsA[i].w * (1.0 - mixT) / (da * sqrt(da)));
+        from += lb * (step(0.0, dot(lb, n0)) * lampsB[i].w * mixT / (db * sqrt(db)));
+      }
+      float amb = mix(ambient.x, ambient.y, mixT);
+      light *= clamp((amb + dot(from, n)) / (amb + dot(from, n0)), 0.55, 1.6);
+    }
+
+    float nv = clamp(dot(n, V), 0.0, 1.0);
+    float rough = sa.x, metal = sa.z;
+    vec3 col = albedo * light * (1.0 - metal);
+    // wool and linen: fine fibres catch the light along the edges
+    col += mix(albedo, vec3(dot(albedo, LUM)), 0.4) * light * sb.y * pow(1.0 - nv, 3.0);
+    // the polish (Karis' fit of the split-sum BRDF)
+    vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float a4 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    vec2 ab = vec2(-1.04, 1.04) * a4 + r.zw;
+    vec3 f0 = mix(vec3(sa.y), albedo, metal);
+    float occ = clamp(dot(light, LUM) / mix(litLevel.x, litLevel.y, mixT), 0.0, 1.0);
+    occ *= 2.0 - occ;
+    col += roomLight(vPos, reflect(-V, n), rough, mixT) * (f0 * ab.x + ab.y) * mix(occ, max(occ, 0.25), metal);
+
+    col *= boost * (1.0 - 0.42 * dim);
+    col += sunInAir(cameraPosition, vPos);
+    gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -93,7 +227,45 @@ export function motionUniforms(pivot: THREE.Vector3): MotionUniforms {
   return { time: { value: 0 }, wind: { value: 0 }, pendant: { value: new THREE.Vector2() }, pivot: { value: pivot.clone() }, dim: { value: 0 } };
 }
 
-export function bakedMaterial(set: BakedSet, motion: MotionUniforms, sway: boolean): THREE.ShaderMaterial {
+/** One row of blender/lib/surfaces.py: roughness, reflectance, metal, relief from the colour map,
+ *  relief from a scan, sheen. */
+export type SurfaceRow = number[];
+
+export interface Lamp {
+  pos: THREE.Vector3;
+  weight: number;
+}
+
+/** What every baked material shares: the surfaces, where the light comes from, the plaster scan. */
+export interface SurfaceUniforms {
+  surfA: { value: THREE.Vector4[] };
+  surfB: { value: THREE.Vector4[] };
+  reliefMap: { value: THREE.Texture };
+  fine: { value: number };
+  lampsA: { value: THREE.Vector4[] };
+  lampsB: { value: THREE.Vector4[] };
+  ambient: { value: THREE.Vector2 };
+  litLevel: { value: THREE.Vector2 };
+}
+
+export function surfaceUniforms(rows: SurfaceRow[], floor: number, evening: Lamp[], day: Lamp[]): SurfaceUniforms {
+  const flat = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+  flat.needsUpdate = true;
+  const lamps = (l: Lamp[]) => Array.from({ length: LAMPS }, (_, i) => (l[i] ? new THREE.Vector4(l[i].pos.x, l[i].pos.y, l[i].pos.z, l[i].weight) : new THREE.Vector4(0, 9, 0, 0)));
+  const at = (i: number) => rows[i] ?? [0.85, 0.035, 0, 0, 0, 0];
+  return {
+    surfA: { value: Array.from({ length: SURFACES }, (_, i) => new THREE.Vector4(at(i)[0], at(i)[1], at(i)[2], at(i)[3])) },
+    surfB: { value: Array.from({ length: SURFACES }, (_, i) => new THREE.Vector4(at(i)[4] === 1 ? 1 : 0, at(i)[5], i === floor ? 1 : 0, 0)) },
+    reliefMap: { value: flat },
+    fine: { value: 1 },
+    lampsA: { value: lamps(evening) },
+    lampsB: { value: lamps(day) },
+    ambient: { value: new THREE.Vector2(0.10, 0.22) },
+    litLevel: { value: new THREE.Vector2(0.22, 0.45) },
+  };
+}
+
+export function bakedMaterial(set: BakedSet, motion: MotionUniforms, surfaces: SurfaceUniforms, reflect: ReflectUniforms, air: AirUniforms, sway: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'baked',
     defines: sway ? { USE_SWAY: '' } : {},
@@ -106,9 +278,14 @@ export function bakedMaterial(set: BakedSet, motion: MotionUniforms, sway: boole
       mixT: { value: 0 },
       boost: { value: 1 },
       ...motion,
+      ...surfaces,
+      ...reflect,
+      ...air,
     },
     vertexShader: vertex,
     fragmentShader: fragment,
+    // curtains and leaves are single sheets: both sides show
+    side: THREE.DoubleSide,
     toneMapped: true,
   });
 }

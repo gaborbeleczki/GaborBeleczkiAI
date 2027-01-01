@@ -10,7 +10,9 @@ import { Lounge } from './audio/lounge.ts';
 import type { Book } from './core/book.ts';
 import { Desk, CARD_PX, PHONE_PX, type Held } from './core/desk.ts';
 import { Shelf, type DossierDims } from './core/shelf.ts';
-import { bakedMaterial, configureTexture, emitterMaterial, motionUniforms, type MotionUniforms } from './core/materials.ts';
+import { bakedMaterial, configureTexture, emitterMaterial, motionUniforms, surfaceUniforms, type Lamp, type MotionUniforms, type SurfaceRow, type SurfaceUniforms } from './core/materials.ts';
+import { airUniforms, installAir, type AirUniforms } from './core/air.ts';
+import { installGrade } from './core/grade.ts';
 import { Pendant } from './core/pendant.ts';
 import { reflectUniforms, setReflection, type ReflectUniforms } from './core/reflect.ts';
 import { GLOW_LAYER, Post } from './core/post.ts';
@@ -47,6 +49,11 @@ interface StudioMeta {
   pendantPivot?: number[];
   tonearm?: { pivot: number[] };
   window: { center: number[]; size: [number, number] };
+  /** what each kind of surface is like to the eye (blender/lib/surfaces.py) */
+  surfaces?: SurfaceRow[];
+  floorSurface?: number;
+  /** the sunbeams: direction, the window's plane, its clear panes, the desk top that shades */
+  sun?: { dir: number[]; plane: number; panes: number[][]; desk: { y: number; rect: number[] } };
   room?: { min: number[]; max: number[] };
   /** where the reflections were rendered from */
   probe?: number[];
@@ -133,6 +140,8 @@ export class Studio {
   private envs: { evening?: THREE.Texture; day?: THREE.Texture } = {};
   /** what shiny surfaces mirror: the room as seen from Blender's probe */
   private reflect!: ReflectUniforms;
+  private surfaces?: SurfaceUniforms;
+  private readonly air: AirUniforms = airUniforms();
   private flame?: THREE.Sprite;
   private warmLight = new THREE.PointLight('#ffb36b', 0, 6, 1.6);
   private sunLight = new THREE.DirectionalLight('#fff3e2', 0);
@@ -180,7 +189,8 @@ export class Studio {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]capture\b/.test(location.search) });
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.AgXToneMapping;
+    installGrade();
+    this.renderer.toneMapping = THREE.CustomToneMapping; // AgX with the studio's grade (core/grade.ts)
     // calibrated against the Cycles reference renders (scripts/qa/pixeldiff.mjs): three.js AgX
     // reads ~18% brighter than Blender's AgX at the same exposure
     this.renderer.toneMappingExposure = 0.82;
@@ -326,7 +336,7 @@ export class Studio {
       const [albedo, light] = await Promise.all([tex(`/textures/${g}_albedo_lo.webp`, true, false), tex(`/textures/${g}_light_${cur}_lo.webp`, true, false)]);
       return [g, { albedo, evening: light, day: light }] as const;
     });
-    const [gltf, atlases, win, veh, env] = await Promise.all([modelJob, Promise.all(atlasJobs), winJob, vehJob, envJob, handJob]);
+    const [gltf, atlases, photos, veh, env] = await Promise.all([modelJob, Promise.all(atlasJobs), winJob, vehJob, envJob, handJob]);
     this.envs[cur] = toEnv(env);
     this.reflect = reflectUniforms(
       { min: v3(meta.room?.min ?? [-1.9, 0, -2.2]), max: v3(meta.room?.max ?? [1.7, 2.75, 1.05]) },
@@ -362,6 +372,27 @@ export class Studio {
     const sets = new Map(atlases);
     const root = gltf.scene;
     this.motion = motionUniforms(v3(meta.pendantPivot ?? [-0.15, 2.85, -1.62]));
+    // where the light comes from, for the grain of things (weights: roughly the lamps' watts)
+    const lamp = (at: number[] | undefined, weight: number): Lamp[] => (at ? [{ pos: v3(at), weight }] : []);
+    const L = meta.lights;
+    const win = v3(meta.window.center);
+    const surfaces = surfaceUniforms(
+      meta.surfaces ?? [],
+      meta.floorSurface ?? -1,
+      [...lamp(L.pendant, 0.5), ...lamp(L.desk_lamp, 0.2), ...lamp(L.paper_lantern, 0.28), ...lamp(L.sconce, 0.16), ...lamp(L.mushroom, 0.1), { pos: win, weight: 0.12 }],
+      [{ pos: win.clone().add(new THREE.Vector3(-0.6, 0.25, 0)), weight: 1.1 }, { pos: win.clone().add(new THREE.Vector3(0.6, 0.1, 0)), weight: 0.7 }],
+    );
+    this.surfaces = surfaces;
+    // the sun in the air: the clear panes, as the sun sees them
+    const sun = meta.sun;
+    if (sun) {
+      const u = this.air;
+      u.airSun.value.copy(v3(sun.dir)).normalize();
+      u.airPlane.value.set(sun.plane, sun.desk.y);
+      u.airDesk.value.fromArray(sun.desk.rect);
+      sun.panes.forEach((p, i) => u.airPanes.value[i]?.fromArray(p));
+    }
+    this.scene.fog = installAir(this.air);
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       const ud = o.userData || {};
@@ -386,6 +417,9 @@ export class Studio {
               scaleDay: scales.day?.lmax ?? 1,
             },
             this.motion,
+            surfaces,
+            this.reflect,
+            this.air,
             !!sway,
           );
           mesh.material = m;
@@ -431,7 +465,7 @@ export class Studio {
       },
       this.reduceMotion,
     );
-    if (this.screenMesh) this.screenMesh.material = new THREE.MeshBasicMaterial({ map: this.screen.texture, toneMapped: false });
+    if (this.screenMesh) this.screenMesh.material = new THREE.MeshBasicMaterial({ map: this.screen.texture, toneMapped: false, fog: false });
     await this.screen.show('hello');
 
     // window
@@ -440,8 +474,8 @@ export class Studio {
       size: meta.window.size,
       meta: view,
       // (the other light borrows this one's photo and traffic until loadOther brings its own)
-      evening: win,
-      day: win,
+      evening: photos,
+      day: photos,
       vehicles,
       vehicleTextures: { day: veh, night: veh },
       reflect: this.reflect,
@@ -970,6 +1004,7 @@ export class Studio {
     this.scene.environmentIntensity = 1;
     this.warmLight.intensity = 1.2 * (1 - t);
     this.sunLight.intensity = 1.4 * t;
+    this.air.airLight.value.setRGB(1.0, 0.84, 0.62).multiplyScalar(0.16 * t);
     this.screen?.setNight(t < 0.5);
     // paper under a reading lamp in the evening, in daylight by day
     this.paperTint.setRGB(0.95 + 0.05 * t, 0.91 + 0.09 * t, 0.83 + 0.15 * t);

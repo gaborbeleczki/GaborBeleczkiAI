@@ -1,0 +1,148 @@
+{
+ "piece": "record_player",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "plinth.stl",
+   "material": "oak"
+  },
+  {
+   "file": "tray.stl",
+   "material": "plastic_dark"
+  },
+  {
+   "file": "pads.stl",
+   "material": "rubber"
+  },
+  {
+   "file": "hardware.stl",
+   "material": "aluminium"
+  },
+  {
+   "file": "rests.stl",
+   "material": "rubber"
+  },
+  {
+   "file": "platter.stl",
+   "material": "aluminium",
+   "moving": {
+    "pivot": [
+     -60,
+     -5,
+     73
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "mat.stl",
+   "material": "rubber",
+   "moving": {
+    "pivot": [
+     -60,
+     -5,
+     73
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "record.stl",
+   "material": "vinyl",
+   "moving": {
+    "pivot": [
+     -60,
+     -5,
+     73
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "arm.stl",
+   "material": "aluminium",
+   "moving": {
+    "pivot": [
+     130,
+     105,
+     70
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "arm_dark.stl",
+   "material": "plastic_dark",
+   "moving": {
+    "pivot": [
+     130,
+     105,
+     70
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "stylus.stl",
+   "material": "red_accent",
+   "moving": {
+    "pivot": [
+     130,
+     105,
+     70
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  }
+ ],
+ "note": "Arm drawn at rest in its post clip. Turn the arm group about +Z by -19.6 deg to reach the lead-in groove (r 146) and -42.2 deg for r 60 by the label.",
+ "anchors": {
+  "platter_axis": [
+   -60,
+   -5
+  ],
+  "record_top_z": 95.5,
+  "record_label_z": 95.2,
+  "record_label_radius": 50,
+  "spindle_top_z": 104,
+  "tonearm_pivot": [
+   130,
+   105,
+   70
+  ],
+  "tube_z": 112,
+  "stylus_tip_at_rest": [
+   117.64,
+   -129.68,
+   96
+  ],
+  "stylus_radius_from_pivot": 235,
+  "lead_in_deg": -19.64,
+  "run_out_deg": -42.25,
+  "plinth_top_z": 70
+ }
+}

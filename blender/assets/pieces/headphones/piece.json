@@ -1,0 +1,41 @@
+{
+ "piece": "headphones",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "cups.stl",
+   "material": "plastic_dark"
+  },
+  {
+   "file": "cushions.stl",
+   "material": "fabric_black"
+  },
+  {
+   "file": "band.stl",
+   "material": "leather_tan"
+  },
+  {
+   "file": "brass.stl",
+   "material": "brass"
+  }
+ ],
+ "note": "Lying on a table: cushions down, the band leaning back by 5.7 deg about the pivots until its edge rests on the table.",
+ "anchors": {
+  "cup_centers": [
+   [
+    -85,
+    0
+   ],
+   [
+    85,
+    0
+   ]
+  ],
+  "cup_top_z": 48,
+  "band_peak": [
+   0,
+   139,
+   0
+  ]
+ }
+}

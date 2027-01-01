@@ -1,0 +1,104 @@
+{
+ "piece": "console_shell",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "shell.stl",
+   "material": "plastic_warm_grey"
+  },
+  {
+   "file": "trim.stl",
+   "material": "plastic_dark"
+  },
+  {
+   "file": "power.stl",
+   "material": "orange_accent"
+  },
+  {
+   "file": "spindle.stl",
+   "material": "chrome"
+  },
+  {
+   "file": "feet.stl",
+   "material": "rubber"
+  },
+  {
+   "file": "pad_body.stl",
+   "material": "plastic_warm_grey",
+   "note": "pad axes"
+  },
+  {
+   "file": "pad_trim.stl",
+   "material": "plastic_dark",
+   "note": "pad axes"
+  },
+  {
+   "file": "pad_button_red.stl",
+   "material": "red_accent",
+   "note": "pad axes; was #C8432B"
+  },
+  {
+   "file": "pad_button_yellow.stl",
+   "material": "orange_accent",
+   "note": "pad axes; meant to be yellow, #F2C230 in arcade.py"
+  },
+  {
+   "file": "pad_button_blue.stl",
+   "material": "plastic_dark",
+   "note": "pad axes; meant to be blue, #416180 in arcade.py"
+  },
+  {
+   "file": "pad_button_sage.stl",
+   "material": "sage_enamel",
+   "note": "pad axes; was #A9B8A4"
+  }
+ ],
+ "note": "Console: room = (CONSOLE.x + y/1000, CONSOLE.y - x/1000, STAND.top + z/1000), that is Rz(-90 deg) and then the move to (1.565, -0.25, 0.44). The pad_*.stl files have their own axes: room = (1.338, -0.6, 0.44) + Rz(8 deg) Rz(-90 deg) applied to them. Lid, disc, LED, disc case and cable stay as in arcade.py; these files replace cn_body, cn_band, cn_port_*, cn_well, cn_spindle, cn_lid_ring, cn_power, cn_reset, cn_open and pad_* (not pad_cable).",
+ "anchors": {
+  "lid_center": [
+   22,
+   13
+  ],
+  "lid_radius": 64,
+  "lid_z": [
+   58.5,
+   68.5
+  ],
+  "collar_inner_radius": 65.5,
+  "hinge_axis": {
+   "point": [
+    22,
+    77,
+    63.5
+   ],
+   "dir": [
+    1,
+    0,
+    0
+   ]
+  },
+  "well_floor_z": 58.2,
+  "spindle_top_z": 63.5,
+  "disc_center": [
+   22,
+   13,
+   58.8
+  ],
+  "led": [
+   -100,
+   -101.5,
+   42
+  ],
+  "cable_port": [
+   85,
+   -101,
+   22
+  ],
+  "pad_cable_start": [
+   0,
+   34,
+   12
+  ],
+  "top_z": 58
+ }
+}

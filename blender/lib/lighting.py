@@ -1,12 +1,13 @@
-"""Two lighting states that the browser cross-fades between.
+"""Two lighting states that the browser cross-fades between. Both start from a photographed sky.
 
-evening: blue-hour sky over Buda, warm 2700 K lamps, the display glowing, a candle.
-day:     soft west light, a low afternoon sun through the window, lamps off.
+evening: dawn-blue sky outside, warm 2700 K lamps, the display glowing, two candles.
+day:     sunset sky, a low sun through the window, lamps off.
 """
 
 from __future__ import annotations
 
 import math
+import os
 
 import bpy
 from mathutils import Vector
@@ -89,8 +90,14 @@ def sun(name, direction, strength, color, angle_deg=0.6):
     return ob
 
 
-def world_gradient(stops, strength=1.0, name='sky', z_range=(-0.2, 0.9)):
-    """Sky as a vertical gradient of the view direction; also lights the room through the window."""
+SUN_DIR = (0.42, -0.82, -0.38)      # the way the light travels
+HDRI = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'assets', 'hdri'))
+
+
+def world_hdri(file, strength, yaw_deg, name, clamp=40.0, tint=(1.0, 1.0, 1.0)):
+    """A photographed sky (Poly Haven, CC0) lights the room through the window. `yaw_deg` turns it
+    so that the right part of it looks in; `clamp` keeps its own sun from making fireflies (the
+    sunbeam is a light of its own, with a clean edge)."""
     w = bpy.data.worlds.get(name) or bpy.data.worlds.new(name)
     try:
         w.use_nodes = True
@@ -102,21 +109,21 @@ def world_gradient(stops, strength=1.0, name='sky', z_range=(-0.2, 0.9)):
     bg = nt.nodes.new('ShaderNodeBackground')
     bg.inputs['Strength'].default_value = strength
     tc = nt.nodes.new('ShaderNodeTexCoord')
-    sep = nt.nodes.new('ShaderNodeSeparateXYZ')
-    nt.links.new(tc.outputs['Generated'], sep.inputs[0])
-    remap = nt.nodes.new('ShaderNodeMapRange')
-    remap.inputs['From Min'].default_value = z_range[0]
-    remap.inputs['From Max'].default_value = z_range[1]
-    nt.links.new(sep.outputs['Z'], remap.inputs['Value'])
-    ramp = nt.nodes.new('ShaderNodeValToRGB')
-    els = ramp.color_ramp.elements
-    els[0].position, els[0].color = stops[0][0], M.hex_rgb(stops[0][1])
-    els[1].position, els[1].color = stops[-1][0], M.hex_rgb(stops[-1][1])
-    for pos, col in stops[1:-1]:
-        e = els.new(pos)
-        e.color = M.hex_rgb(col)
-    nt.links.new(remap.outputs['Result'], ramp.inputs['Fac'])
-    nt.links.new(ramp.outputs['Color'], bg.inputs['Color'])
+    mp = nt.nodes.new('ShaderNodeMapping')
+    mp.inputs['Rotation'].default_value = (0.0, 0.0, math.radians(yaw_deg))
+    env = nt.nodes.new('ShaderNodeTexEnvironment')
+    env.image = bpy.data.images.load(os.path.join(HDRI, file), check_existing=True)
+    nt.links.new(tc.outputs['Generated'], mp.inputs['Vector'])
+    nt.links.new(mp.outputs['Vector'], env.inputs['Vector'])
+    low = nt.nodes.new('ShaderNodeVectorMath')
+    low.operation = 'MINIMUM'
+    low.inputs[1].default_value = (clamp,) * 3
+    mul = nt.nodes.new('ShaderNodeVectorMath')
+    mul.operation = 'MULTIPLY'
+    mul.inputs[1].default_value = tint
+    nt.links.new(env.outputs['Color'], low.inputs[0])
+    nt.links.new(low.outputs[0], mul.inputs[0])
+    nt.links.new(mul.outputs[0], bg.inputs['Color'])
     nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
     bpy.context.scene.world = w
     return w
@@ -146,6 +153,10 @@ def cozy(anchors: dict, on: bool):
                 point(k, p, 1.3, kelvin(2400), 0.02)
         if 'mushroom' in anchors:
             point('mushroom', anchors['mushroom'], 7.0, kelvin(2600), 0.05)
+        if 'paper_lantern' in anchors:
+            point('paper_lantern', anchors['paper_lantern'], 13.0, kelvin(2650), 0.045)
+        if 'lantern' in anchors:
+            point('lantern', anchors['lantern'], 1.1, kelvin(1900), 0.008)
         if 'sconce' in anchors:
             spot('sconce', anchors['sconce'], anchors['sconce_aim'], 16.0, kelvin(2800), 125, 0.85, 0.04)
     set_emission_strength('bulb_fairy', 3.0 if on else 0.0)
@@ -155,7 +166,7 @@ def cozy(anchors: dict, on: bool):
 
 def evening(anchors: dict):
     clear_lights()
-    world_gradient([(0.0, '#2B3A55'), (0.38, '#52607E'), (0.5, '#B88A86'), (0.56, '#E7A777'), (0.66, '#7D86A6'), (1.0, '#1C2A44')], strength=1.6, name='sky_evening')
+    world_hdri('kiara_1_dawn_1k.hdr', 0.33, -30, 'sky_evening')
     warm = kelvin(2700)
     point('pendant', anchors['pendant'], 38, warm, 0.05)
     spot('desk_lamp', anchors['desk_lamp'], anchors['desk_lamp_aim'], 22, kelvin(2900), 100, 0.75, 0.03)
@@ -172,9 +183,10 @@ def evening(anchors: dict):
 
 def day(anchors: dict):
     clear_lights()
-    world_gradient([(0.0, '#9AA7B5'), (0.42, '#B9C7D6'), (0.52, '#E9E6DF'), (0.6, '#CFE0F0'), (1.0, '#86AEDB')], strength=3.2, name='sky_day')
-    # afternoon sun from the south-west: travelling towards +x, -y and down
-    sun('sun', (0.42, -0.82, -0.38), 4.2, kelvin(5200), 0.7)
+    world_hdri('venice_sunset_1k.hdr', 3.3, -30, 'sky_day', clamp=30.0)
+    # low sun through the window, travelling towards +x, -y and down. Two degrees across, like a
+    # sun behind thin haze: shadows start sharp at the sash and soften on their way to the floor
+    sun('sun', SUN_DIR, 4.6, kelvin(5000), 2.0)
     area('fill_window', (0, 2.0, 1.7), (2.3, 1.4), 30, (0.92, 0.96, 1.0), (math.radians(-90), 0, 0))
     portal()
     cozy(anchors, False)

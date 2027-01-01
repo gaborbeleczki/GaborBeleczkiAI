@@ -1,0 +1,13 @@
+{
+ "piece": "paper_lantern",
+ "parts": [
+  {
+   "file": "paper.stl",
+   "material": "washi_paper"
+  },
+  {
+   "file": "wire.stl",
+   "material": "black_steel"
+  }
+ ]
+}

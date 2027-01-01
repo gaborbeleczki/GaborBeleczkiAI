@@ -11,6 +11,7 @@ board of everything else, a framed poster, a kettlebell and a padel racket.
 from __future__ import annotations
 
 import math
+import os
 import random
 
 import bmesh
@@ -19,8 +20,8 @@ from mathutils import Matrix, Vector
 
 from . import materials as M
 from .furniture import CHAIR, SHELF, SHELF_Z, SIDEBOARD, group_parent, parent_all, tapered_leg
-from .room import GLASS_Y, WIN_X0, WIN_X1, WIN_Z0, WIN_Z1, X0, X1, Y1
-from .util import add_bevel, box, cylinder, mesh_object, revolve, smooth, sphere, tag, tube_along
+from .room import GLASS_Y, H, HANDLE_X, HANDLE_Z, WIN_X0, WIN_X1, WIN_Z0, WIN_Z1, X0, X1, Y1
+from .util import add_bevel, apply_modifiers, box, cylinder, mesh_object, revolve, smooth, sphere, tag, tube_along
 
 RND = random.Random(2027)
 KNIT_TILE = 0.56  # metres one repeat of the knit photograph covers
@@ -85,42 +86,86 @@ def _interp(keys, s):
 
 # ---------------------------------------------------------------- the throw on the chair
 
-def chair_back():
-    """The top of the chair's back (world, metres) and the direction pointing out of the chair
-    there, towards the door."""
+def chair_back(at):
+    """The top of the chair's back rail (world, metres) and the direction pointing out of the
+    chair there, towards the door."""
     a = CHAIR['rot']
-    top = (0.0, 0.405)
-    wx = CHAIR['x'] + top[0] * math.cos(a) - top[1] * math.sin(a)
-    wy = CHAIR['y'] + top[0] * math.sin(a) + top[1] * math.cos(a)
-    return Vector((wx, wy, 0.81)), Vector((-math.sin(a), math.cos(a)))
+    return Vector(at((0, 246, 752))), Vector((-math.sin(a), math.cos(a)))
 
 
-def build_throw(coll, colliders, tex) -> dict:
+def _stand_in(chair, coll) -> list:
+    """What the throw falls on: the bent rail as a plain tube, the spindles as a thin curved
+    wall, the seat as a box. Simple shapes keep the cloth solver quick."""
+    at = chair['at']
+    rail = [(-262 * math.cos(t) * (1.02 if abs(math.cos(t)) > .6 else 1.0), -40 + 292 * math.sin(t), 728) for t in [math.radians(a) for a in range(12, 169, 13)]]
+    tube = tube_along('_cloth_rail', [at(p) for p in rail], 0.021, coll, segs=9)
+    bm = bmesh.new()
+    rows = []
+    for z in (455, 590, 715):
+        rows.append([bm.verts.new(at((x, 208 + 44 * (1 - (x / 190) ** 2) * (z / 715), z))) for x in range(-190, 191, 38)])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(len(a) - 1):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    wall = mesh_object('_cloth_wall', bm, coll)
+    sol = wall.modifiers.new('S', 'SOLIDIFY')
+    sol.thickness = 0.014
+    seat = box('_cloth_seat', (0.5, 0.44, 0.03), at((0, -20, 424)), coll, rot_z=CHAIR['rot'])
+    return [apply_modifiers(tube), apply_modifiers(wall), seat]
+
+
+DRAPE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'assets', 'throw_drape.npy'))
+
+
+def build_throw(coll, chair, tex) -> dict:
     """A chunky cable-knit throw over the back of the chair. It starts as a flat sheet lying
-    across the top of the back and falls: Blender's cloth solver drapes one half down the outside
-    and the other into the seat. A few stitches stay where the sheet crosses the rim, the way a
-    throw stays where it was put."""
+    across the top of the rail and falls: Blender's cloth solver drapes one half down the outside
+    and the other onto the seat. A few stitches stay where the sheet crosses the rail, the way a
+    throw stays where it was put. The fall is kept in assets/throw_drape.npy; delete the file
+    (or move the chair) to let it fall again."""
+    import numpy as np
     mat = M.image_tiled('knit_throw', tex, 0.96) if tex else M.wool('#E9E2D2', 'throw_wool', 120.0)
-    W, L = 0.54, 1.1
-    nx, ny = 27, 55
+    W, L = 0.50, 1.06
+    nx, ny = 29, 61
     ob = sheet('throw', W, L, nx, ny, coll, mat, KNIT_TILE)
-    for v in ob.data.vertices:
-        v.co.z += RND.uniform(-0.0015, 0.0015)
-    pin = ob.vertex_groups.new(name='pin')
-    held = [v.index for v in ob.data.vertices if abs(v.co.y - 0.03) < 0.012 and abs(v.co.x) < 0.085]
-    pin.add(held, 1.0, 'REPLACE')
-    top, ow = chair_back()
+    top, ow = chair_back(chair['at'])
     twist = math.radians(9)
     yaw = math.atan2(-ow.x, ow.y) + twist
     side = Vector((ow.y, -ow.x))                 # along the rim, towards the door side of the room
     centre = top + Vector((side.x, side.y, 0)) * 0.05 - Vector((ow.x, ow.y, 0)) * 0.03
-    ob.location = (centre.x, centre.y, top.z + 0.018)
-    ob.rotation_euler = (0.0, 0.0, yaw)
+    stamp = np.array([*centre, yaw, W, L, nx, ny], dtype=np.float64)
+    n = len(ob.data.vertices)
+    saved = np.load(DRAPE) if os.path.exists(DRAPE) else None
+    if saved is not None and saved.shape == (n + 3, 3) and np.allclose(saved[n:].ravel()[:8], stamp, atol=1e-4):
+        ob.data.vertices.foreach_set('co', saved[:n].ravel())
+        ob.data.update()
+    else:
+        _drape(ob, coll, chair, centre, yaw)
+        co = np.empty(n * 3)
+        ob.data.vertices.foreach_get('co', co)
+        np.save(DRAPE, np.vstack([co.reshape(-1, 3), np.append(stamp, 0.0).reshape(3, 3)]).astype(np.float32))
+    zs = [v.co.z for v in ob.data.vertices]
+    print(f'[cozy] throw draped: z {min(zs):.2f}..{max(zs):.2f} m')
+    sol = ob.modifiers.new('Solid', 'SOLIDIFY')
+    sol.thickness = 0.011
+    sol.offset = 0.0
+    smooth(ob)
+    tag(ob, bake='furniture')
+    return {'object': ob, 'hang': (top.x + ow.x * 0.05, top.y + ow.y * 0.05, 0.54), 'yaw': yaw - twist}
 
+
+def _drape(ob, coll, chair, centre, yaw):
+    """Let the sheet fall; its mesh ends up in room coordinates."""
+    for v in ob.data.vertices:
+        v.co.z += RND.uniform(-0.0015, 0.0015)
+    pin = ob.vertex_groups.new(name='pin')
+    held = [v.index for v in ob.data.vertices if abs(v.co.y - 0.03) < 0.011 and abs(v.co.x) < 0.085]
+    pin.add(held, 1.0, 'REPLACE')
+    ob.location = (centre.x, centre.y, centre.z + 0.012)
+    ob.rotation_euler = (0.0, 0.0, yaw)
     sc = bpy.context.scene
-    floor = sheet('_cloth_floor', 5, 5, 1, 1, coll, None)
+    floor = sheet('_cloth_floor', 3, 3, 1, 1, coll, None)
     floor.location = (0, 1, 0.0)
-    cols = list(colliders) + [floor]
+    cols = _stand_in(chair, coll) + [floor]
     for o in cols:
         o.modifiers.new('Collision', 'COLLISION')
         o.collision.thickness_outer = 0.008
@@ -128,7 +173,7 @@ def build_throw(coll, colliders, tex) -> dict:
         o.collision.damping = 0.7
     cl = ob.modifiers.new('Cloth', 'CLOTH')
     s = cl.settings
-    s.quality = 10
+    s.quality = 8
     s.mass = 0.35
     s.air_damping = 2.5
     s.tension_stiffness = s.compression_stiffness = 14.0
@@ -141,11 +186,11 @@ def build_throw(coll, colliders, tex) -> dict:
     c = cl.collision_settings
     c.use_collision = True
     c.distance_min = 0.012
-    c.collision_quality = 4
+    c.collision_quality = 3
     c.use_self_collision = True
     c.self_distance_min = 0.012
     c.self_friction = 14.0
-    frames = 120
+    frames = 110
     sc.frame_start, sc.frame_end = 1, frames
     cl.point_cache.frame_start, cl.point_cache.frame_end = 1, frames
     for f in range(1, frames + 1):
@@ -156,21 +201,11 @@ def build_throw(coll, colliders, tex) -> dict:
     ob.modifiers.clear()
     ob.data = me
     bpy.data.meshes.remove(old)
+    me.transform(ob.matrix_world)
+    ob.location, ob.rotation_euler = (0, 0, 0), (0, 0, 0)
     for o in cols:
-        for mod in list(o.modifiers):
-            if mod.type == 'COLLISION':
-                o.modifiers.remove(mod)
-    bpy.data.objects.remove(floor, do_unlink=True)
+        bpy.data.objects.remove(o, do_unlink=True)
     sc.frame_set(1)
-    mw = ob.matrix_world
-    zs = [(mw @ v.co).z for v in ob.data.vertices]
-    print(f'[cozy] throw draped: z {min(zs):.2f}..{max(zs):.2f} m, {len(held)} stitches held')
-    sol = ob.modifiers.new('Solid', 'SOLIDIFY')
-    sol.thickness = 0.011
-    sol.offset = 0.0
-    smooth(ob)
-    tag(ob, bake='furniture')
-    return {'object': ob, 'hang': (top.x + ow.x * 0.09, top.y + ow.y * 0.09, 0.56), 'yaw': yaw - twist}
 
 
 # ---------------------------------------------------------------- pouf, rug
@@ -461,9 +496,9 @@ def build_running_gear(coll, arts, shoe_coll=None) -> dict:
 
 def build_medal(coll, coll_dyn, arts) -> dict:
     """A finisher's medal hanging by its ribbon from the right-hand window handle."""
-    hx = WIN_X1 - (WIN_X1 - WIN_X0) / 3 + 0.06
-    hy = GLASS_Y - 0.05
-    hz = WIN_Z0 + 0.55
+    hx = HANDLE_X[1]
+    hy = GLASS_Y - 0.037
+    hz = HANDLE_Z - 0.044
     top = Vector((hx, hy - 0.017, hz + 0.048))
     centre = Vector((hx + 0.006, hy - 0.024, hz - 0.2))
     mat = M.image_diffuse('ribbon', arts['ribbon'], 0.8) if 'ribbon' in arts else M.matte('#C8432B', 'ribbon_red', 0.8)
@@ -490,7 +525,7 @@ def build_medal(coll, coll_dyn, arts) -> dict:
         smooth(strip)
         parts.append(strip)
     # the loop over the handle
-    parts.append(box('medal_loop', (0.036, 0.04, 0.003), (hx, hy - 0.004, hz + 0.0565), coll, M.matte('#C8432B', 'ribbon_red', 0.8)))
+    parts.append(box('medal_loop', (0.030, 0.014, 0.0026), (hx, hy - 0.0155, hz + 0.0502), coll, M.matte('#C8432B', 'ribbon_red', 0.8), bevel=0.001, segments=2))
     for p in parts:
         tag(p, bake='props')
     prof = [(0.0, -0.0022), (0.034, -0.0022), (0.0368, -0.0012), (0.0368, 0.0012), (0.034, 0.0022), (0.0305, 0.0027), (0.0275, 0.0015), (0.012, 0.0015), (0.01, 0.0024), (0.0, 0.0024)]
@@ -499,6 +534,70 @@ def build_medal(coll, coll_dyn, arts) -> dict:
     medal.location = centre
     tag(medal, dyn='medal', hit='medal', label='Finisher medal')
     return {'parts': parts, 'medal': medal, 'anchor': tuple(centre)}
+
+
+# ---------------------------------------------------------------- basket, paper lantern, clock (3D Builds)
+
+def build_basket(coll, loc=(1.27, 1.83)) -> dict:
+    """A coiled rope basket in the runner's corner with what the legs need afterwards: a foam
+    roller and a rolled towel."""
+    from . import pieces as PC
+    parts, _, at = PC.place('rope_basket', (loc[0], loc[1], 0.0), math.radians(24), coll)
+    out = list(parts.values())
+    roller = revolve('roller', [(0.024, 0.0), (0.060, 0.0), (0.064, 0.004), *[(0.064 - (0.0035 if k % 2 else 0.0), 0.02 + 0.0145 * k) for k in range(21)], (0.064, 0.326), (0.060, 0.33), (0.024, 0.33)],
+                     coll, M.finish('#D9622F', 'foam_roller', 0.8), segs=36, cap_bottom=False)
+    hole = revolve('roller_core', [(0.0245, 0.32), (0.0245, 0.02), (0.0, 0.02)], coll, M.finish('#1D1E20', 'roller_core', 0.7), segs=28, cap_bottom=False)
+    for o in (roller, hole):
+        o.matrix_basis = Matrix.Translation((loc[0] - 0.045, loc[1] + 0.015, 0.045)) @ Matrix.Rotation(math.radians(13), 4, 'Y') @ Matrix.Rotation(math.radians(-9), 4, 'X')
+    # the towel: a spiral roll standing on its end
+    bm = bmesh.new()
+    n, turns = 84, 4.2
+    rows = []
+    for z in (0.0, 0.006, 0.24, 0.246):
+        pull = 0.004 if z in (0.0, 0.246) else 0.0
+        rows.append([bm.verts.new(((0.010 + 0.0098 * turns * (i / n) - pull) * math.cos(2 * math.pi * turns * i / n), (0.010 + 0.0098 * turns * (i / n) - pull) * math.sin(2 * math.pi * turns * i / n), z + 0.004 * math.sin(i * 0.21))) for i in range(n + 1)])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    towel = mesh_object('towel', bm, coll, M.wool('#DCD8CE', 'towel_terry', 380.0))
+    sol = towel.modifiers.new('Solid', 'SOLIDIFY')
+    sol.thickness = 0.0075
+    sol.offset = -1.0
+    smooth(towel)
+    towel.matrix_basis = Matrix.Translation((loc[0] + 0.062, loc[1] - 0.030, 0.075)) @ Matrix.Rotation(math.radians(-8), 4, 'Y') @ Matrix.Rotation(math.radians(7), 4, 'X')
+    out += [roller, hole, towel]
+    for p in out:
+        tag(p, bake='props')
+    return {'parts': out, 'top': at((0, 0, 290))}
+
+
+def build_paper_lantern(coll, loc=(1.42, 1.72, 1.86)) -> dict:
+    """A washi paper lantern in the corner above the racket, hanging on a black cord."""
+    from . import pieces as PC
+    parts, _, at = PC.place('paper_lantern', loc, 0.0, coll)
+    out = list(parts.values())
+    out.append(tube_along('lantern_cord', [at((0, 0, 166)), (loc[0], loc[1], H - 0.02)], 0.0026, coll, M.finish('#1E1E20', 'cord_black', 0.6), segs=8))
+    out.append(revolve('lantern_rose', [(0.0, -0.030), (0.006, -0.030), (0.034, -0.018), (0.040, 0.0)], coll, M.finish('#F1EEE7', 'white_enamel', 0.25), loc=(loc[0], loc[1], H), segs=28, cap_bottom=False))
+    for p in out:
+        tag(p, bake='quests')
+    return {'parts': out, 'light_pos': loc}
+
+
+CLOCK = (X1 - 0.0005, 0.02, 1.60)
+
+
+def build_clock(coll, coll_dyn) -> dict:
+    """A wall clock between the board and the poster. The case is baked; the three hands are
+    nodes of their own, drawn at twelve, and the browser sets them to the time in Budapest."""
+    from . import pieces as PC
+    parts, _, at = PC.place('wall_clock', CLOCK, math.radians(-90), coll, moving=coll_dyn)
+    for k, p in parts.items():
+        if k in ('hour', 'minute', 'second'):
+            p.name = f'clock_{k}'
+            tag(p, dyn='clock', hand=k)
+        else:
+            tag(p, bake='quests')
+    return {'parts': parts, 'pos': (CLOCK[0] - 0.03, CLOCK[1], CLOCK[2])}
 
 
 # ---------------------------------------------------------------- the training log
@@ -599,7 +698,7 @@ def build_quest_wall(coll, coll_dyn, arts) -> dict:
     light = (x - 0.125, b['y'], lz - 0.012)
     aim = (x - 0.012, b['y'], b['z'] - 0.05)
     # the poster
-    poster = (x - 0.001, -0.42, 1.52)
+    poster = (x - 0.001, -0.52, 1.52)
     if 'poster' in arts:
         parts += framed('poster', coll, arts['poster'], poster, '-x', group='quests')
     # a kettlebell on the floor
@@ -720,7 +819,7 @@ def bench(coll, coll_dyn, arts, centre, length=1.12, depth=0.34, height=0.4):
     parts = [box('bench_top', (depth, length, 0.03), (cx, cy, height - 0.015), coll, oak, bevel=0.006)]
     for sy in (-1, 1):
         for sx in (-1, 1):
-            parts.append(tapered_leg(f'bench_leg_{sx}_{sy}', (cx + sx * (depth / 2 - 0.05), cy + sy * (length / 2 - 0.09), height - 0.03), 0.013, 0.02, height - 0.03, coll, oak, tilt=(sx * 0.012, sy * 0.03)))
+            parts.append(tapered_leg(f'bench_leg_{sx}_{sy}', (cx + sx * (depth / 2 - 0.05), cy + sy * (length / 2 - 0.09), height - 0.03), 0.013, 0.02, height - 0.03, coll, M.oak('oak_upright', 'light', 'Z'), tilt=(sx * 0.012, sy * 0.03)))
     pad_mat = M.image_tiled('boucle_pad', boucle, 0.97) if boucle else M.wool('#D9CFBE', 'pad_wool', 200.0)
     pad = box('bench_pad', (depth - 0.02, length * 0.56, 0.055), (cx, cy + length * 0.19, height + 0.0275), coll, pad_mat, bevel=0.02, segments=4)
     box_uv(pad, 0.42)

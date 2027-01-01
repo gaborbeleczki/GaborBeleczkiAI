@@ -178,9 +178,12 @@ def build_desk_things(coll, coll_dyn, art_paths: dict) -> dict:
     tag(card, dyn='card', hit='cards', label='Business cards')
     anchors['cards'] = (cd_pos[0], cd_pos[1], top + 0.014)
     # ---- two books, front left, with over-ear headphones resting on them
-    parts += book_stack('desk_books', (-0.66, 1.7, top), coll, n=2, rot=math.radians(-6))
-    parts += headphones(coll, (-0.66, 1.7, top + 0.064))
-    anchors['music'] = (-0.66, 1.7, top + 0.1)
+    stack = book_stack('desk_books', (-0.655, 1.66, top), coll, n=2, rot=math.radians(-6))
+    parts += stack
+    bpy.context.view_layer.update()
+    stack_top = max((ob.matrix_world @ Vector(c)).z for ob in stack for c in ob.bound_box)
+    parts += headphones(coll, (-0.655, 1.645, stack_top))
+    anchors['music'] = (-0.655, 1.66, top + 0.1)
     for p in parts:
         tag(p, bake='props')
     return {'parts': parts, 'anchors': anchors, 'armillary': rings, 'card': card, 'phone': screen, 'notebook': nb, 'cv': cv_sheet}
@@ -311,26 +314,11 @@ def armillary(coll_dyn, center) -> list:
     return rings
 
 
-def headphones(coll, center) -> list:
-    """Over-ear headphones lying folded flat: two cups, a padded band arching between them."""
-    shell = M.matte('#2C2D30', 'hp_shell', 0.42)
-    pad = M.wool('#3A3B3E', 'hp_pad', 500.0)
-    alu = M.metal('#9A9DA3', 'hp_alu', 0.3)
-    cx, cy, cz = center
-    parts = []
-    sep = 0.085
-    for i, sx in enumerate((-1, 1)):
-        x = cx + sx * sep
-        parts.append(cylinder(f'hp_cup_{i}', 0.044, 0.03, (x, cy, cz + 0.015 + 0.012), coll, shell, segs=48, bevel=0.006))
-        parts.append(cylinder(f'hp_cushion_{i}', 0.041, 0.016, (x, cy, cz + 0.006), coll, pad, segs=48, bevel=0.006))
-        parts.append(tube_along(f'hp_yoke_{i}', [(x, cy + 0.04, cz + 0.03), (x, cy + 0.058, cz + 0.03)], 0.004, coll, alu))
-    arc = []
-    for k in range(25):
-        a = math.pi * k / 24
-        arc.append((cx - math.cos(a) * sep, cy + 0.058 + math.sin(a) * 0.075, cz + 0.03 + math.sin(a) * 0.004))
-    parts.append(tube_along('hp_band', arc, 0.0085, coll, shell))
-    parts.append(tube_along('hp_band_pad', [(p[0], p[1] - 0.004, p[2] - 0.005) for p in arc[5:20]], 0.0065, coll, pad))
-    return parts
+def headphones(coll, center, rot=math.radians(-4)) -> list:
+    """Over-ear headphones lying on the books, cushions down (3D Builds)."""
+    from . import pieces as PC
+    parts, _, _ = PC.place('headphones', center, rot, coll)
+    return list(parts.values())
 
 
 def book(name, w, d, t, loc, rot_z, color, coll, standing=True):
@@ -463,144 +451,45 @@ RECORD_Y = 1.2
 
 
 def build_record_player(coll_dyn, coll_props) -> dict:
+    """A belt-drive turntable on an oak plinth (3D Builds), its front to the room. The platter with
+    its mat, the record and the tonearm are separate nodes the browser turns; each keeps its origin
+    on its own axis, and the arm is drawn at rest in its clip."""
+    from . import pieces as PC
+    from .util import join
     s = SIDEBOARD
-    cx = s['x0'] + s['depth'] / 2 + 0.01
+    cx = s['x0'] + s['depth'] / 2 + 0.012
     cy = RECORD_Y
     z = s['z1']
-    oak = M.oak('oak_plinth', 'warm', 'Y')
-    plinth = box('tt_plinth', (0.34, 0.44, 0.07), (cx, cy, z + 0.035), coll_props, oak, bevel=0.008)
-    feet = [cylinder(f'tt_foot_{i}', 0.02, 0.008, (cx + dx, cy + dy, z - 0.002), coll_props, M.matte('#1E1E20', 'rubber', 0.8), segs=20) for i, (dx, dy) in enumerate(((0.13, 0.18), (-0.13, 0.18), (0.13, -0.18), (-0.13, -0.18)))]
-    for f in feet:
-        f.location.z = z + 0.002
-    for p in [plinth] + feet:
-        tag(p, bake='props')
-    pz = z + 0.07
-    pcx, pcy = cx - 0.02, cy - 0.05
-    platter = cylinder('tt_platter', 0.15, 0.02, (pcx, pcy, pz + 0.01), coll_dyn, M.metal('#C4C6CA', 'alu_brushed', 0.38), segs=64)
+    parts, spec, at = PC.place('record_player', (cx, cy, z), math.radians(90), coll_props, moving=coll_dyn)
+    for k in ('plinth', 'tray', 'pads', 'hardware', 'rests'):
+        tag(parts[k], bake='props')
+
+    def merge(names, name):
+        loc = parts[names[0]].location.copy()
+        for n in names:
+            parts[n].location = (0, 0, 0)
+        bpy.context.view_layer.update()
+        ob = join([parts[n] for n in names], name, coll_dyn)
+        ob.location = loc
+        return ob
+
+    platter = merge(('platter', 'mat'), 'tt_platter')
     tag(platter, dyn='platter', hit='record', label='Record player')
-    record = cylinder('tt_record', 0.148, 0.0025, (pcx, pcy, pz + 0.0215), coll_dyn, M.matte('#111113', 'vinyl', 0.25), segs=96)
+    record = parts['record']
+    record.name = 'tt_record'
     tag(record, dyn='record', hit='record')
-    # Tonearm, origin at the pivot so it can swing onto the record.
-    pivot = Vector((cx + 0.11, cy + 0.15, pz))
-    base = cylinder('tt_arm_base', 0.022, 0.03, (0, 0, 0.015), coll_dyn, M.metal('#B9BBC0', 'alu_dark', 0.3), segs=32)
-    tube = tube_along('tt_arm_tube', [(0, 0, 0.032), (-0.03, -0.12, 0.034), (-0.045, -0.205, 0.03)], 0.0035, coll_dyn, M.metal('#D0D2D6', 'alu_bright', 0.25))
-    head = box('tt_headshell', (0.018, 0.04, 0.006), (-0.047, -0.222, 0.027), coll_dyn, M.matte('#1D1D1F', 'headshell', 0.4))
-    cw = cylinder('tt_counterweight', 0.012, 0.03, (0.008, 0.05, 0.032), coll_dyn, M.metal('#9EA1A6', 'alu_dark2', 0.35), segs=24)
-    cw.rotation_euler.x = math.radians(90)
-    from .util import join
-    arm = join([base, tube, head, cw], 'tonearm', coll_dyn)
-    arm.location = pivot  # parts were modelled around the origin, i.e. in pivot space
+    arm = merge(('arm', 'arm_dark', 'stylus'), 'tonearm')
     tag(arm, dyn='tonearm', hit='record')
-    return {'platter': platter, 'record': record, 'tonearm': arm, 'pivot': tuple(pivot), 'center': (cx, cy, z)}
+    a = spec['anchors']
+    return {'platter': platter, 'record': record, 'tonearm': arm, 'pivot': tuple(arm.location), 'center': (cx, cy, z),
+            'angles': {'start': a['lead_in_deg'], 'end': a['run_out_deg']}, 'record_top': a['record_top_z'] / 1000.0, 'label_r': a['record_label_radius'] / 1000.0}
 
 
 # ------------------------------------------------------------------ plants
 
-def leaf_mesh(bm, length, width, base: Vector, direction: Vector, up: Vector, cup=0.25, droop=0.25):
-    """Add a single leaf (folded ellipse) to a bmesh."""
-    segs = 7
-    verts_l, verts_r, mid = [], [], []
-    d = direction.normalized()
-    side = d.cross(up).normalized()
-    nrm = side.cross(d).normalized()
-    for i in range(segs + 1):
-        t = i / segs
-        wdt = width * math.sin(math.pi * min(1.0, t * 1.05)) * (1 - 0.15 * t)
-        p = base + d * (length * t) - nrm * (droop * length * t * t)
-        mid.append(bm.verts.new(p + nrm * (cup * wdt * 0.3)))
-        verts_l.append(bm.verts.new(p + side * wdt / 2))
-        verts_r.append(bm.verts.new(p - side * wdt / 2))
-    for i in range(segs):
-        bm.faces.new((verts_l[i], verts_l[i + 1], mid[i + 1], mid[i]))
-        bm.faces.new((mid[i], mid[i + 1], verts_r[i + 1], verts_r[i]))
-
-
 def pilea(name, loc, coll, size=1.0) -> list:
-    """Coin-leaf plant: round leaves on thin petioles fanning out from a short stem."""
-    bm = bmesh.new()
-    origin = Vector(loc)
-    leaves = 16
-    for i in range(leaves):
-        a = i * 2.4
-        tilt = RNG.uniform(0.35, 0.9)
-        L = RNG.uniform(0.08, 0.13) * size
-        dirv = Vector((math.cos(a) * math.sin(tilt), math.sin(a) * math.sin(tilt), math.cos(tilt)))
-        tip = origin + dirv * L
-        leaf_mesh(bm, 0.05 * size, 0.05 * size, tip, Vector((dirv.x, dirv.y, 0.2)).normalized(), Vector((0, 0, 1)), cup=0.5, droop=0.05)
-    ob = mesh_object(name, bm, coll, M.leaf('#4F6B45', 'leaf_pilea'))
-    tag(ob, sway='leaf', sway_base=float(origin.z), sway_height=0.16 * size)
-    sol = ob.modifiers.new('Solid', 'SOLIDIFY')
-    sol.thickness = 0.0015
-    smooth(ob)
-    stems = []
-    for i in range(leaves):
-        a = i * 2.4
-        tilt = RNG.uniform(0.35, 0.9)
-        L = RNG.uniform(0.07, 0.12) * size
-        dirv = Vector((math.cos(a) * math.sin(tilt), math.sin(a) * math.sin(tilt), math.cos(tilt)))
-        stems.append(tube_along(f'{name}_stem_{i}', [tuple(origin), tuple(origin + dirv * L)], 0.0015, coll, M.leaf('#6E8A55', 'stem_green')))
-    return [ob] + stems
-
-
-def big_plant(coll, loc=(-1.55, 1.84)) -> list:
-    """A tall ficus-like plant in a pale ceramic pot for the corner by the window."""
-    parts = []
-    pot = revolve('big_pot', [(0.0, 0.0), (0.16, 0.0), (0.2, 0.06), (0.215, 0.34), (0.21, 0.36), (0.19, 0.36), (0.19, 0.33), (0.0, 0.33)], coll, M.ceramic('#E4DED3', 'ceramic_pale', 0.55), loc=(loc[0], loc[1], 0), segs=56, cap_bottom=True)
-    soil = cylinder('big_soil', 0.19, 0.01, (loc[0], loc[1], 0.33), coll, M.matte('#3A2E26', 'soil', 0.95), segs=40)
-    parts += [pot, soil]
-    bark = M.oak('bark', 'warm', 'Z')
-    bm = bmesh.new()
-    stems = [
-        [(0, 0, 0.33), (0.02, 0.01, 0.9), (0.05, -0.02, 1.45), (0.06, 0.0, 1.85)],
-        [(0, 0, 0.33), (-0.04, 0.03, 0.8), (-0.12, 0.06, 1.25), (-0.18, 0.04, 1.55)],
-        [(0, 0, 0.33), (0.03, -0.03, 0.7), (0.14, -0.06, 1.05), (0.22, -0.1, 1.3)],
-    ]
-    for si, st in enumerate(stems):
-        pts = [(loc[0] + p[0], loc[1] + p[1], p[2]) for p in st]
-        parts.append(tube_along(f'big_stem_{si}', pts, 0.012 - si * 0.002, coll, bark))
-        # leaves along the upper part of each stem
-        n = 14 - si * 2
-        for k in range(n):
-            t = 0.35 + 0.65 * k / n
-            seg = min(int(t * (len(pts) - 1)), len(pts) - 2)
-            u = t * (len(pts) - 1) - seg
-            p0, p1 = Vector(pts[seg]), Vector(pts[seg + 1])
-            base = p0.lerp(p1, u)
-            a = k * 2.39996 + si
-            out = Vector((math.cos(a), math.sin(a), RNG.uniform(0.1, 0.7))).normalized()
-            L = RNG.uniform(0.2, 0.3)
-            leaf_mesh(bm, L, L * 0.62, base, out, Vector((0, 0, 1)), cup=0.35, droop=0.35)
-    leaves = mesh_object('big_leaves', bm, coll, M.leaf('#4B6A43', 'leaf_ficus'))
-    tag(leaves, sway='leaf', sway_base=0.6, sway_height=1.4)
-    sol = leaves.modifiers.new('Solid', 'SOLIDIFY')
-    sol.thickness = 0.002
-    smooth(leaves)
-    parts.append(leaves)
-    for p in parts:
-        tag(p, bake='props')
-    return parts
-
-
-def sill_things(coll) -> list:
-    parts = []
-    z = WIN_Z0
-    yy = Y1 + 0.1
-    pot = revolve('sill_pot', [(0.0, 0.0), (0.05, 0.0), (0.06, 0.09), (0.062, 0.095), (0.0, 0.095)], coll, M.ceramic('#C9785B', 'terracotta', 0.7, speckle=False), loc=(0.92, yy, z), segs=40)
-    parts.append(pot)
-    parts += pilea('sill_pilea', (0.92, yy, z + 0.095), coll, size=1.05)
-    # a tall bud vase with a dried stem, and a small candle holder
-    vase = revolve('sill_vase', [(0.0, 0.0), (0.03, 0.0), (0.045, 0.06), (0.03, 0.16), (0.012, 0.22), (0.014, 0.23), (0.0, 0.23)], coll, M.ceramic('#1D2D3D', 'ceramic_navy', 0.3, speckle=False), loc=(-0.85, yy, z), segs=40)
-    parts.append(vase)
-    for i in range(3):
-        a = i * 2.1
-        tip = (-0.85 + math.cos(a) * 0.08, yy + math.sin(a) * 0.05, z + 0.5 + i * 0.05)
-        parts.append(tube_along(f'dried_{i}', [(-0.85, yy, z + 0.2), tip], 0.0015, coll, M.matte('#B59A72', 'dried_grass', 0.9)))
-        parts.append(sphere(f'dried_head_{i}', 0.012, tip, coll, M.wool('#D8C6A2', 'grass_fluff', 600.0), segs=10, rings=6, scale=(1, 1, 2.2)))
-    holder = revolve('sill_candle_holder', [(0.0, 0.0), (0.035, 0.0), (0.036, 0.04), (0.03, 0.04), (0.03, 0.008), (0.0, 0.008)], coll, glass_tint(), loc=(-0.55, yy, z), segs=32)
-    parts.append(holder)
-    for p in parts:
-        tag(p, bake='props')
-    return parts
+    from . import plants
+    return plants.coin_plant(name, loc, coll, size)
 
 
 def glass_tint():

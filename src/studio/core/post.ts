@@ -21,7 +21,7 @@ export class Post {
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private readonly scene = new THREE.Scene();
-  private readonly black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  private readonly black = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
   private readonly targets: THREE.WebGLRenderTarget[] = [];
   private readonly bright: THREE.ShaderMaterial;
   private readonly blur: THREE.ShaderMaterial;

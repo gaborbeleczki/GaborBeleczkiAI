@@ -474,7 +474,7 @@ export class Desk {
     const screen = phoneNode?.getObjectByName('phone_screen') as THREE.Mesh | undefined;
     if (phoneNode && screen) {
       const held = new Held('phone', phoneNode, [0.0644, 0.1392], new THREE.Vector3(0, 0.0086, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.56, 0.05);
-      screen.material = new THREE.MeshBasicMaterial({ map: this.phoneScreen.texture, toneMapped: false });
+      screen.material = new THREE.MeshBasicMaterial({ map: this.phoneScreen.texture, toneMapped: false, fog: false });
       screen.userData.phoneScreen = true;
       held.faces = [screen];
       held.hideAtRest = false;
@@ -580,7 +580,7 @@ export class Desk {
     g.roundRect(pad - 400, pad, 128 - 2 * pad, 128 - 2 * pad, 10);
     g.fill();
     const tex = new THREE.CanvasTexture(c);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, color: '#000000', transparent: true, depthWrite: false, opacity: strength, toneMapped: false });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, color: '#000000', transparent: true, depthWrite: false, opacity: strength, toneMapped: false, fog: false });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.4, d * 1.4), mat);
     plane.rotation.x = -Math.PI / 2;
     const holder = new THREE.Object3D();

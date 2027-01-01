@@ -1,0 +1,17 @@
+{
+ "piece": "pendant",
+ "parts": [
+  {
+   "file": "shades.stl",
+   "material": "white_enamel"
+  },
+  {
+   "file": "brass.stl",
+   "material": "brass"
+  },
+  {
+   "file": "diffuser.stl",
+   "material": "glass"
+  }
+ ]
+}

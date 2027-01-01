@@ -1,0 +1,17 @@
+{
+ "piece": "armchair",
+ "parts": [
+  {
+   "file": "frame.stl",
+   "material": "oak"
+  },
+  {
+   "file": "seat.stl",
+   "material": "paper_cord"
+  },
+  {
+   "file": "wedges.stl",
+   "material": "oak_dark"
+  }
+ ]
+}

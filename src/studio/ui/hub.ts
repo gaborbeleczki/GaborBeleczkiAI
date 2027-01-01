@@ -395,7 +395,7 @@ export class HubScreen {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.flipY = false;
     this.texture.anisotropy = 4;
-    mesh.material = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false });
+    mesh.material = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false, fog: false });
     this.draw();
   }
 
