@@ -82,6 +82,13 @@ class Rig:
         G[:, I['hips']] = hips; G[:, I['spine']] = slerp(low, chest, np.array(.4)); G[:, I['chest']] = chest; G[:, I['neck']] = slerp(chest, head, np.array(.5)); G[:, I['head']] = head
         for s in 'LR':
             for b_ in ('clav', 'arm', 'fore', 'hand', 'foot', 'toe'): n = b_ + s; q = turn(MAP[n], c['foot'] if b_ in ('foot', 'toe') else 0); G[:, I[n]] = qmul(q, A[n][None]) if n in A else q
+            # recorded in tight suits: arms that brushed past a slim body get room for loose clothes, hanging ones more than raised ones; forearms that crossed in front of the belly turn outwards
+            sg = 1 if s == 'L' else -1; u = qrot(G[:, I['arm' + s]], (J[I['fore' + s]] - J[I['arm' + s]])[None]); u = u / np.linalg.norm(u, axis=1, keepdims=True); hang = np.clip(-qrot(qinv(chest), u)[:, 1] / .8, 0, 1); hang = hang * hang * (3 - 2 * hang)
+            q = qmul(qmul(chest, qaxis([0, 0, 1], sg * np.radians(c.get('out', 0)) * hang)), qinv(chest)); v = qrot(q, u); t_ = sg * np.radians(c.get('turn', 0)) * hang; q2 = np.concatenate([np.cos(t_ / 2)[:, None], np.sin(t_ / 2)[:, None] * -v], 1)
+            for b_ in ('arm', 'fore', 'hand'): G[:, I[b_ + s]] = qmul(q2, qmul(q, G[:, I[b_ + s]]))
+            if c.get('open'):  # elbows folded tighter than joggers hold them
+                f = lambda n, k: (lambda v: v / np.linalg.norm(v, axis=1, keepdims=True))(qrot(G[:, I[n + s]], (J[I[k + s]] - J[I[n + s]])[None])); u, v = f('arm', 'fore'), f('fore', 'hand'); h = np.cross(u, v); h = h / np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-6); be = np.degrees(np.arccos(np.clip((u * v).sum(1), -1, 1))); t_ = -np.radians(c['open']) * np.clip((be - 30) / 50, 0, 1); q = np.concatenate([np.cos(t_ / 2)[:, None], np.sin(t_ / 2)[:, None] * h], 1)
+                for b_ in ('fore', 'hand'): G[:, I[b_ + s]] = qmul(q, G[:, I[b_ + s]])
             ax = J[I['hand' + s]] - J[I['fore' + s]]; ax = ax / np.linalg.norm(ax); q = qmul(qinv(G[:, I['fore' + s]]), G[:, I['hand' + s]]); q = np.where(q[:, :1] < 0, -q, q); tw = 2 * np.arctan2(q[:, 1:] @ ax, q[:, 0]); G[:, I['fore' + s]] = qmul(G[:, I['fore' + s]], qaxis(ax, tw * .45))  # the forearm turns along its length: it carries part of what the wrist does
         ln = lambda P, h, k: np.linalg.norm(P[h] - P[k]); sc = (ln(J, I['thighL'], I['shinL']) + ln(J, I['shinL'], I['footL'])) / (ln(P0, ix['LeftUpLeg'], ix['LeftLeg']) + ln(P0, ix['LeftLeg'], ix['LeftFoot'])); Ps = Ps * sc
         hipc = (Ps[:, ix['LeftUpLeg']] + Ps[:, ix['RightUpLeg']]) / 2 + qrot(hips, np.array([0, c['dy'], c['dz']])[None]); hj = (J[I['thighL']] + J[I['thighR']]) / 2 - J[0]; root = hipc - qrot(hips, hj[None]); fl = []

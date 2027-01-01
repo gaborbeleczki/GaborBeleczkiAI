@@ -26,7 +26,7 @@ def gauss(x, s):  # smoothing that carries straight on past the ends
 def one(seg):
     n, a, b, kind = seg; p = D / f'{int(n.split("_")[0]):03d}' / f'{n}.bvh'
     if not p.exists(): return seg, None
-    hi = FPS * SUB; k_ = n.split('_')[0]; L, r = R.retarget(load(p), hi, PERF.get(k_, PERF['*'])); L, r = untip(R, L, r, *TIP[n]) if n in TIP else (L, r); T = len(L); G, P = R.fk(L, r)
+    hi = FPS * SUB; k_ = n.split('_')[0]; L, r = R.retarget(load(p), hi, PERF.get(n, PERF.get(k_, PERF['*']))); L, r = untip(R, L, r, *TIP[n]) if n in TIP else (L, r); T = len(L); G, P = R.fk(L, r)
     # the ground track: hips without their sway, and the way hips and chest face on average
     y = np.unwrap(np.unwrap(heading(G[:, 0])) * .5 + .5 * np.unwrap(heading(G[:, ix['chest']]) - heading(G[:, 0])) + .5 * np.unwrap(heading(G[:, 0]))); yaw = gauss(y, .13 * hi); pos = np.stack([gauss(r[:, 0], .15 * hi), gauss(r[:, 2], .15 * hi)], 1)
     con = []; floor = []; sp = np.hypot(np.gradient(pos[:, 0]), np.gradient(pos[:, 1])) * hi

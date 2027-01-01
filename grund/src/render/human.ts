@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Animator, MIRROR, type RigDef } from '../anim/animator.ts';
+import { Animator, DIRS, TIPS, MIRROR, RING, SIDE, type Girth, type RigDef } from '../anim/animator.ts';
 import { parseClips, parsePack, type ClipSet } from '../anim/clips.ts';
 import { asset, binary } from '../core/asset.ts';
 import { buildMoves, type Moves } from '../anim/moves.ts';
@@ -32,11 +32,14 @@ export class HumanLib {
   rig!: RigDef; clips!: ClipSet; moves!: Moves; private head: any; private base = 0; private buf!: ArrayBuffer; private parts = new Map<string, PartDef>(); faces = 18;
   tex: Record<string, THREE.Texture> = {}; private texLoader = new THREE.TextureLoader(); private root = 'human/'; aniso = 4;
   async load(root = 'human/', onProgress?: (n: number) => void) {
-    this.root = root; const [h, a, mv] = await Promise.all([binary(root + 'human.bin'), binary(root + 'anim.bin'), binary(root + 'moves.bin')]); onProgress?.(0.5);
+    this.root = root; this.init(...(await Promise.all([binary(root + 'human.bin'), binary(root + 'anim.bin'), binary(root + 'moves.bin')]))); onProgress?.(0.5);
+    await Promise.all(['skin_light.jpg', 'skin_light2.jpg', 'skin_dark.jpg', 'skin_dark2.jpg', 'skin_asian.jpg', 'skin_d.jpg', 'cloth.jpg', 'mask.png', 'brow.png', 'hair.png'].map((f) => this.texture(f))); onProgress?.(1);
+  }
+  /** bodies and movements, without the pictures */
+  init(h: ArrayBuffer, a: ArrayBuffer, mv: ArrayBuffer) {
     const { head, base, buf } = parsePack(h); this.head = head; this.base = base; this.buf = buf; this.faces = head.faces;
     const J = new Float32Array(63); head.joints.forEach((j: number[], i: number) => J.set(j, i * 3)); this.rig = { bones: head.bones, parents: head.parents, joints: J, drop: head.drop };
     for (const p of head.parts) this.parts.set(p.name + p.lod, p); setSeams(head.seams); this.clips = parseClips(a, MIRROR); this.moves = buildMoves(mv, this.clips, this.rig.joints, this.rig.parents, MIRROR);
-    await Promise.all(['skin_light.jpg', 'skin_light2.jpg', 'skin_dark.jpg', 'skin_dark2.jpg', 'skin_asian.jpg', 'skin_d.jpg', 'cloth.jpg', 'mask.png', 'brow.png', 'hair.png'].map((f) => this.texture(f))); onProgress?.(1);
   }
   async texture(f: string) { const k = f.replace(/\..*/, ''); if (this.tex[k]) return this.tex[k]; const t = await this.texLoader.loadAsync(asset(this.root + f)); t.colorSpace = ['mask', 'brow', 'skin_d', 'cloth', 'hair'].includes(k) ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = this.aniso; if (k.startsWith('c_')) t.wrapS = t.wrapT = THREE.RepeatWrapping; this.tex[k] = t; return t; }
 
@@ -45,6 +48,34 @@ export class HumanLib {
     for (let i = 0; i < this.faces; i++) w['f' + i] = clamp(r.gauss() * 0.34, -0.75, 0.75) * (l.female ? 0.5 : 1) * (i < 4 ? 0.42 : i > 17 && i < 23 ? 0.6 : 1); return w;
   }
   joints(w: Record<string, number>) { const J = this.rig.joints.slice(); for (const k in this.head.jmorph) { const a = w[k] ?? 0; if (a) this.head.jmorph[k].forEach((d: number[], i: number) => { J[i * 3] += d[0] * a; J[i * 3 + 1] += d[1] * a; J[i * 3 + 2] += d[2] * a; }); } return J; }
+
+  private palms: Float32Array | null = null;
+  /** points spread over the skin of both hands, where they go when a hand closes and opens */
+  private hands(): Float32Array {
+    if (this.palms) return this.palms; const c = this.part('skin', 0, {}), at = (k: string) => c.getAttribute(k).array, p = at('position'), si = at('skinIndex'), sw = at('skinWeight'), fi = at('aFist'), op = at('aOpen'), J = this.rig.joints, out = (this.palms = new Float32Array(2 * TIPS * 9));
+    for (const s of [0, 1]) { const bone = s ? 16 : 8, V: number[][] = []; for (let i = 0; i < p.length / 3; i++) { let f = 0; for (let q = 0; q < 4; q++) if (si[i * 4 + q] === bone) f += sw[i * 4 + q]; if (f > 200) V.push([0, 1, 2].map((j) => p[i * 3 + j] - J[bone * 3 + j]).concat([0, 1, 2].map((j) => fi[i * 4 + j] * 0.00005), [0, 1, 2].map((j) => op[i * 4 + j] * 0.00005))); }
+      const d = V.map((v) => 1 / Math.hypot(v[0], v[1], v[2])), far = (a: number[], b: number[]) => { let q = 0; for (let j = 0; j < 3; j++) q += (a[j] - b[j]) ** 2 + (a[j] + a[j + 3] - b[j] - b[j + 3]) ** 2 + 0.5 * (a[j] + a[j + 6] - b[j] - b[j + 6]) ** 2; return q; }; let k = d.indexOf(Math.min(...d)); d.fill(Infinity);
+      for (let n = 0; n < TIPS; n++) { const v = V[k]; out.set(v, (s * TIPS + n) * 9); let m = 0; for (let i = 0; i < V.length; i++) { d[i] = Math.min(d[i], far(V[i], v)); if (d[i] > d[m]) m = i; } k = m; } }
+    return out;
+  }
+  private girths = new Map<string, Girth>();
+  /** outline of the clothes of this build, sleeves left out: slices through trunk and thighs, stretched tight like a band around them */
+  girth(outfit: Outfit, w: Record<string, number>): Girth {
+    const kit = outfit === 'kit' || outfit === 'keeper', B = ['bulk', 'slim', 'heavy', 'female'], v: Record<string, number> = {}; for (const k of B) v[k] = Math.round((w[k] ?? 0) * 5) / 5; const id = (kit ? 'kit' : outfit) + B.map((k) => v[k]).join(); let g = this.girths.get(id); if (g) return g;
+    const J = this.joints(v), hip = J[28], n = 13, tn = 11; g = { y: hip - 0.12, n, r: new Float32Array(n * DIRS), z: new Float32Array(n), ty: hip - 0.02, tn, leg: new Float32Array(tn * DIRS), hand: this.hands() }; const body: number[][] = Array.from({ length: n }, () => []), legs: number[][] = Array.from({ length: tn }, () => []);
+    for (const nm of kit ? ['shirt', 'shorts'] : outfit === 'c_fem2' ? [outfit, 'shirt'] : [outfit]) {
+      const c = this.part(nm, 1, v), p = c.getAttribute('position').array, si = c.getAttribute('skinIndex').array, sw = c.getAttribute('skinWeight').array, ix = c.getIndex()!.array, arm = (i: number) => { let s = 0; for (let q = 0; q < 4; q++) { const b = si[i * 4 + q]; if ((b > 5 && b < 9) || (b > 13 && b < 17)) s += sw[i * 4 + q]; } return s > 90; };
+      const slice = (t: number, y: number, out: number[]) => { for (let e = 0; e < 3; e++) { const a = ix[t + e] * 3, b = ix[t + ((e + 1) % 3)] * 3, ya = p[a + 1] - y, yb = p[b + 1] - y; if (ya < 0 === yb < 0) continue; const u = ya / (ya - yb); out.push(p[a] + (p[b] - p[a]) * u, p[a + 2] + (p[b + 2] - p[a + 2]) * u); } };
+      for (let t = 0; t < ix.length; t += 3) {
+        if (arm(ix[t]) || arm(ix[t + 1]) || arm(ix[t + 2])) continue; const a = p[ix[t] * 3 + 1], b = p[ix[t + 1] * 3 + 1], d = p[ix[t + 2] * 3 + 1], y0 = Math.min(a, b, d), y1 = Math.max(a, b, d);
+        for (let k = Math.max(0, Math.ceil((y0 - g.y) / RING)); k < n && g.y + k * RING <= y1; k++) slice(t, g.y + k * RING, body[k]);
+        if (nm !== 'shirt') for (let k = Math.max(0, Math.ceil((g.ty - y1) / RING)); k < tn && g.ty - k * RING >= y0; k++) slice(t, g.ty - k * RING, legs[k]);
+      }
+    }
+    body.forEach((P, k) => { let lo = 9, hi = -9; for (let i = 0; i < P.length; i += 2) if (Math.abs(P[i]) < 0.06) { lo = Math.min(lo, P[i + 1]); hi = Math.max(hi, P[i + 1]); } g!.z[k] = lo < hi ? (lo + hi) / 2 : k ? g!.z[k - 1] : 0; band(g!.r, k * DIRS, P, SIDE, g!.z[k]); });
+    legs.forEach((P, k) => band(g!.leg, k * DIRS, P, 0, J[29] + ((J[32] - J[29]) * (J[28] - (g!.ty - k * RING))) / (J[28] - J[31])));
+    for (const [T, m] of [[g.r, n], [g.leg, tn]] as const) for (let o = DIRS; o < m * DIRS; o++) if (!T[o]) T[o] = T[o - DIRS] * (T === g.r ? 1 : 0.9); /* bare skin below the hem */ this.girths.set(id, g); return g;
+  }
 
   /** mixes the morph targets on the CPU and returns a ready skinned geometry */
   part(name: string, lod: number, w: Record<string, number>): THREE.BufferGeometry {
@@ -116,7 +147,7 @@ function skinMaterial(lib: HumanLib, l: Look, sleeve: THREE.Color | null, cloth 
       ${HAND} ${ARM}
       vRest=position; vRN=normal; vArm=0.; for(int i=0;i<4;i++){ float b=skinIndex[i]; if((b>5.5&&b<7.5)||(b>13.5&&b<15.5)) vArm+=skinWeight[i]; } transformed+=normal*uSl*.0045*smoothstep(.4,.6,vArm);
       { float ax=abs(position.x), t=dot(vec2(ax,position.y)-uJa.xy,uJa.zw), leg=(position.y-uJb.w)/(uJb.z-uJb.w); vHy=position.y-uJb.y;
-        if(ax>uJa.x-.016) transformed-=normal*uCov*.014*smoothstep(.80,.68,t); else if(leg>1.02) transformed-=normal*uTor*smoothstep(uJb.x-.04,uJb.x-.12,position.y); else transformed-=normal*uCov*(.020*smoothstep(.235,.315,leg)+.010*smoothstep(.40,.47,leg)+.009*smoothstep(-.055,-.10,leg)); }`);
+        if(ax>uJa.x-.016&&leg>1.) transformed-=normal*uCov*.014*smoothstep(.80,.68,t); else if(leg>1.02) transformed-=normal*uTor*smoothstep(uJb.x-.04,uJb.x-.12,position.y); else transformed-=normal*uCov*(.020*smoothstep(.235,.315,leg)+.010*smoothstep(.40,.47,leg)+.009*smoothstep(-.055,-.10,leg)); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vArm,vHy; varying vec3 vRest,vRN; uniform sampler2D uMask,uBrow,uGrain; uniform vec3 uHair,uSleeve; uniform vec4 uAmt; uniform float uSl,uWet,uSh,uBr;').replace('#include <map_fragment>', `#include <map_fragment>
       float eye=step(vMapUv.x,.385)*step(vMapUv.y,.1315); vec3 mk=texture2D(uMask,vMapUv).rgb*(1.-eye); float gr=texture2D(uGrain,vMapUv*7.).r, far=smoothstep(.25,1.6,length(fwidth(vMapUv*7.*256.))*.5); gr=mix(gr,.42,far);
       float cov=step(.93,uAmt.x), fade=mix(1.,smoothstep(-.004,.096,vHy),uAmt.w); float gs=mix(texture2D(uGrain,vMapUv*11.).r,.42,smoothstep(.2,1.3,length(fwidth(vMapUv*11.*256.))*.5)); float sc=mix(smoothstep(.16,.86,mk.r+(gs-.42)*.55*smoothstep(1.,.3,mk.r))*(.62+.55*gs),smoothstep(.14,.52,mk.r+(gs-.42)*.4)*1.02,cov)*uAmt.x*fade; float bm=smoothstep(.04,.85,mk.g); float bd=mix(smoothstep(.40,.95,bm+(min(gr*1.5,1.)-.45)*.8),bm,far)*uAmt.y; float br=max(mk.b,uBr*texture2D(uBrow,vMapUv).r*(1.-eye)); br=smoothstep(.08,.85,br+(gr-.5)*.5*step(.03,br))*uAmt.z;
@@ -131,7 +162,7 @@ function skinMaterial(lib: HumanLib, l: Look, sleeve: THREE.Color | null, cloth 
       { float nl=dot(nonPerturbedNormal,directionalLights[0].direction); float k=smoothstep(-.32,.06,nl)*(1.-smoothstep(.06,.42,nl)); reflectedLight.directDiffuse+=diffuseColor.rgb*directionalLights[0].color*vec3(.075,.018,.008)*k*(1.-slv)*(1.-eye)*ao; }
       #endif
       reflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;`);
-  }; m.customProgramCacheKey = () => 'skin13'; return m;
+  }; m.customProgramCacheKey = () => 'skin14'; return m;
 }
 const rectV = (r: readonly number[]) => `vec4(${r.map((v) => v.toFixed(1)).join(',')})`;
 const PRINTS = Object.values(PRINT).map((r) => `{ vec2 p=(au-${rectV(r.slice(0, 4))}.xy)/${rectV(r.slice(0, 4))}.zw; if(p.x>0.&&p.y>0.&&p.x<1.&&p.y<1.){ vec4 r=${rectV(r.slice(4))}/512.; vec2 q=r.xy+p*r.zw; q.y=1.-q.y; vec2 k=r.zw/${rectV(r.slice(0, 4))}.zw*1024.; vec4 d=textureGrad(uPrint,q,dFdx(vMapUv)*k,dFdy(vMapUv)*k); diffuseColor.rgb=diffuseColor.rgb*(1.-d.a)+d.rgb; } }`).join('\n');
@@ -184,6 +215,11 @@ class PoseSkeleton { boneMatrices: Float32Array; boneTexture: THREE.DataTexture;
   constructor(m: Float32Array) { this.boneMatrices = new Float32Array(12 * 12 * 4); this.boneTexture = new THREE.DataTexture(this.boneMatrices, 12, 12, THREE.RGBAFormat, THREE.FloatType); this.src = m; }
   private src: Float32Array; init() {} calculateInverses() {} pose() {} computeBoneTexture() { return this; } update() { this.onDraw?.(); this.boneMatrices.set(this.src); this.boneTexture.needsUpdate = true; } dispose() { this.boneTexture.dispose(); } }
 
+/** how far a tight band around the points (x, z, ...) and their mirror image reaches in every direction, seen from a place `side` metres to the right of the middle and at depth zc */
+function band(T: Float32Array, o: number, P: number[], side: number, zc: number) {
+  if (P.length < 6) return; const N = 48, far = new Float32Array(N); for (let f = 0; f < N; f++) { const a = (f / N) * 2 * Math.PI, sx = Math.sin(a), sz = Math.cos(a); let m = -9; for (let i = 0; i < P.length; i += 2) m = Math.max(m, Math.abs(P[i]) * Math.abs(sx) + side * sx + (P[i + 1] - zc) * sz); far[f] = m; }
+  for (let d = 0; d < DIRS; d++) { let r = 9; for (let f = 0; f < N; f++) { const c = Math.cos((f / N - d / DIRS) * 2 * Math.PI); if (c > 0.05) r = Math.min(r, far[f] / c); } T[o + d] = Math.max(0.01, r); }
+}
 /** drops triangles whose corners are all hidden (skin under trousers, a top under a looser one) */
 function cutaway(g: THREE.BufferGeometry, hidden: (x: number, y: number) => boolean) { const p = g.getAttribute('position'), ix = g.getIndex(), n = ix ? ix.count : p.count, out: number[] = []; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k)); if (!t.every((v) => hidden(Math.abs(p.getX(v)), p.getY(v)))) out.push(...t); } g.setIndex(out); return g; }
 /** a little ease in the sleeves and hem so skin does not show through */
@@ -204,7 +240,7 @@ export interface HumanOpts { /** colour of a plain top, brightness of the trouse
 export class Human {
   group = new THREE.Group(); anim: Animator; skel: PoseSkeleton; private lod0: THREE.Object3D[] = []; private lod1: THREE.Object3D[] = []; mats: THREE.Material[] = []; look: Look; kit?: KitTex; clothU: any; skinU: any; hairU: any = null;
   constructor(lib: HumanLib, o: HumanOpts) {
-    const l = o.look, w = lib.weights(l); this.look = l; this.kit = o.kitTex; this.anim = new Animator(lib.rig, lib.clips, lib.joints(w)); this.anim.moves = lib.moves; this.anim.scale = l.height / (l.female ? 1.72 : 1.82); this.skel = new PoseSkeleton(this.anim.mats); const kit = o.outfit === 'kit' || o.outfit === 'keeper';
+    const l = o.look, w = lib.weights(l); this.look = l; this.kit = o.kitTex; this.anim = new Animator(lib.rig, lib.clips, lib.joints(w)); this.anim.moves = lib.moves; this.anim.girth = lib.girth(o.outfit, w); this.anim.scale = l.height / (l.female ? 1.72 : 1.82); this.skel = new PoseSkeleton(this.anim.mats); const kit = o.outfit === 'kit' || o.outfit === 'keeper';
     const skin = skinMaterial(lib, l, o.sleeve ?? null, !!o.kitTex); this.skinU = skin.userData.u; this.mats.push(skin); const hv = this.skinU.uHand.value as THREE.Vector4; const dn = this.skinU.uDown as { value: THREE.Vector2 }; this.skel.onDraw = () => { hv.fromArray(this.anim.grip); dn.value.set(this.anim.down[0], this.anim.down[1]); };
     const blue = l.skin >= 0 && l.skin < 0.3 && l.hairColor !== 'black' && l.seed % 3 !== 0, light = l.skin >= 0 && l.skin < 0.45 && l.seed % 7 < 3, cell = [blue ? 138.2 : light ? 266.2 : 10.2, 892.9, 117.8, 117.8];
     const cloth = kit ? clothMaterial(o.kitTex!.map, 0.78, 1, undefined, o.kitTex, lib.tex.cloth, o.outfit === 'keeper' ? this.skinU.uHand : undefined, dn) : null; if (cloth) { this.clothU = cloth.userData.u; this.mats.push(cloth); }

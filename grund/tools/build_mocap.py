@@ -4,7 +4,7 @@ usage: python build_mocap.py <cmu-mocap/data> <human.bin> <out dir>"""
 import sys, json, gzip; from pathlib import Path; sys.path.insert(0, str(Path(__file__).parent))
 from bvhlib import *; from scipy.interpolate import PchipInterpolator
 D, R, OUT = Path(sys.argv[1]), Rig(sys.argv[2]), Path(sys.argv[3]); OUT.mkdir(parents=True, exist_ok=True); FPS = 30; ix = R.ix; J = R.J
-def clip(n, fps=FPS): k = n.split('_')[0]; return R.retarget(load(D / f'{int(k):03d}' / f'{n}.bvh'), fps, PERF.get(k, PERF['*']))
+def clip(n, fps=FPS): k = n.split('_')[0]; return R.retarget(load(D / f'{int(k):03d}' / f'{n}.bvh'), fps, PERF.get(n, PERF.get(k, PERF['*'])))
 def unyaw(L, r, yaw, o):  # remove a heading (scalar or per-frame) and an origin
     q = qaxis([0, 1, 0], -np.broadcast_to(yaw, (len(L),))); L = L.copy(); L[:, 0] = qmul(q, L[:, 0]); return L, qrot(q, r - o)
 clips = {}
@@ -154,10 +154,13 @@ set_ = sway('ready', *piece('140_06', 2.9, 5.0), slow=1.6)
 L_, r_ = piece('140_06', 2.9, 5.0); L_ = grounded(L_, r_, .50); w_ = np.sin(np.arange(len(L_)) / len(L_) * np.pi)[:, None]; gks = sway('gkready', hands(L_, r_, np.array([.335, .93, .40]) + w_ * [.02, .03, -.02], (.75, -.55, -.5), (.28, .22, .93), (-.45, -.10, .55)), r_, slow=1.6)
 L_, r_ = between(rel[1], gks, .5); L_ = grounded(L_, r_); store('gkalert', level(L_, r_), r_, loop=1, dur=len(L_) / SLOW, speed=0, dir=0)
 for i_, (a_, w_) in enumerate([(rel[1], .5), (rel[5], .42), (rel[3], .55)]): L_, r_ = between(a_, set_, w_); L_ = grounded(L_, r_); store('alert' + (str(i_ + 1) if i_ else ''), level(L_, r_), r_, loop=1, dur=len(L_) / SLOW, speed=0, dir=0)
-def still(name, src, a, b, blend=12, keep=1., **k):
+def still(name, src, a, b, blend=12, keep=1., palms=0, **k):
     L, r = clip(src); b = min(b, len(L) - 1); L, r = L[a:b + 1], r[a:b + 1].copy(); L, r = unyaw(L, r, heading(L[:, 0]).mean(), np.array([r[:, 0].mean(), 0, r[:, 2].mean()])); n = len(L) - blend
-    w = np.linspace(0, 1, blend); L[:blend] = np.stack([slerp(L[n + i], L[i], np.array(w[i])) for i in range(blend)]); r[:blend] = r[n:n + blend] * (1 - w[:, None]) + r[:blend] * w[:, None]; store(name, L[:n], r[:n], loop=1, dur=n / FPS, speed=0, dir=0, **k); print(name, src, f'{n/FPS:.1f}s')
-still('talk', '139_25', 20, 150); still('stretch', '141_13', 5, 88); still('wave', '141_16', 5, 70); still('dance', '143_34', 20, 180); still('dance2', '143_35', 30, 200)
+    w = np.linspace(0, 1, blend); L[:blend] = np.stack([slerp(L[n + i], L[i], np.array(w[i])) for i in range(blend)]); r[:blend] = r[n:n + blend] * (1 - w[:, None]) + r[:blend] * w[:, None]
+    if palms:  # talking hands: palms turned to each other instead of hanging down from a limp wrist
+        for sd, sg in (('L', 1), ('R', -1)): h, f = ix['hand' + sd], ix['fore' + sd]; L[:, h] = qmul(qaxis(J[h] - J[f], np.full(len(L), -np.radians(palms) * sg)), slerp(np.broadcast_to(np.array([1., 0, 0, 0]), L[:, h].shape), L[:, h], np.array(.25)))
+    store(name, L[:n], r[:n], loop=1, dur=n / FPS, speed=0, dir=0, **k); print(name, src, f'{n/FPS:.1f}s')
+still('talk', '40_12', 639, 819, palms=45); still('talk2', '40_12', 1344, 1521, palms=45); still('stretch', '141_13', 5, 88); still('wave', '141_16', 5, 70); still('dance', '143_34', 20, 180); still('dance2', '143_35', 30, 200)
 def action(name, src, a, b, key=None, mirror=False, yaw_at=None, inplace=False, foot=None):
     L, r = clip(src); L, r = (R.mirror(L, r) if mirror else (L, r)); b = min(b, len(L) - 1); k = key if key is not None else a; y = heading(L[max(a, k - 10):k + 1, 0]) if yaw_at is None else heading(L[yaw_at:yaw_at + 1, 0]); yaw = np.angle(np.exp(1j * y).mean())
     o = np.array([r[k, 0], 0, r[k, 2]]); L, r = unyaw(L[a:b + 1], r[a:b + 1], yaw, o)

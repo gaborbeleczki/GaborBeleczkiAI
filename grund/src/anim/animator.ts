@@ -4,6 +4,9 @@ import { costOf, FEATURES, FPS, joints, offBeat, predict, search, type Moves } f
 import { qaxis, qbetween, qblend, qmul, qnorm, rotv, type F } from './quat.ts';
 
 export interface RigDef { bones: string[]; parents: number[]; joints: Float32Array; /** how far hanging arms let the collarbones sink, radians */ drop?: number }
+/** outline of the clothes in the rest pose, the way the left arm passes it (the right one sees the mirror image): how far they reach in DIRS directions (the first to the front, turning to the left) at evenly spaced heights. The trunk is seen from a point SIDE metres beyond its middle, the thigh from the middle of the body, so the way out is always past the outside */
+export interface Girth { y: number; n: number; r: Float32Array; /** middle of the trunk, front to back */ z: Float32Array; ty: number; tn: number; leg: Float32Array; /** TIPS points on the skin of the left hand, then of the right one, seen from the wrist: hanging relaxed, and how far they move when it closes and when it spreads */ hand: Float32Array }
+export const DIRS = 16, RING = 0.04, TIPS = 10, SIDE = 0.05;
 export interface MoveState { speed: number; dir: number; turn: number; accF: number; accS: number; idle?: string; /** place in the world, for feet that stay where they are put */ at?: { x: number; z: number; h: number }; /** velocity now, velocity wanted, distance left, facing wanted: feeds motion matching */ plan?: { vx: number; vz: number; ux: number; uz: number; rem: number; want: number; low: boolean } }
 /** a kick. Its recording is laid out around the ball: struck at (x, y, z), sent off along `dir`, with the hips (ox, oz) away from it. `run`: on the run only one leg and the upper body kick, the other leg runs on */
 export interface KickState { x: number; y: number; z: number; dir: number; ox: number; oz: number; run: boolean }
@@ -17,6 +20,9 @@ export const MIRROR = [0, 1, 2, 3, 4, 13, 14, 15, 16, 17, 18, 19, 20, 5, 6, 7, 8
 const clipP = new Float32Array(NB * 3), clipG = new Float32Array(NB * 4), kq = new Float32Array(24);
 const tq = new Float32Array(16), tv = new Float32Array(12), acc = new Float32Array(NB * 4), pose2 = new Float32Array(NB * 4), root2 = new Float32Array(3);
 
+/** room between cloth and the line through elbow, middle of the forearm and wrist, metres: arms may press loose cloth in a little. Room between cloth and skin of the hand; how far a hand turns at the wrist before the arm gives way */
+const ROOM = [0.036, 0.033, 0.022], SKIN = 0.002, WRIST = 0.35;
+const tp = new Float32Array(9), pt = new Float32Array(3), fr = new Float32Array(60);
 const saveQ = new Float32Array(NB * 4), full = (a: ActionState | null) => !!a && !a.upper && !a.kick?.run && !a.over, seg = (J: Float32Array, a: number, b: number) => Math.hypot(J[a * 3] - J[b * 3], J[a * 3 + 1] - J[b * 3 + 1], J[a * 3 + 2] - J[b * 3 + 2]);
 /** actions in which the feet are not on the ground, or slide over it */
 const LOOSE = new Set(['slide', 'divehigh', 'divemid', 'divelow', 'tumble', 'fallback', 'kneeslide', 'jump']);
@@ -62,7 +68,7 @@ export class Animator {
   /** how hard somebody breathes: 0 rested, 1 out of breath */ effort = 0; private air = Math.random() * 6;
   look: { x: number; y: number; z: number } | null = null; /** foot (or hand) goal in model space for the strike */
   strike: { bone: 'L' | 'R'; x: number; y: number; z: number; w: number } | null = null;
-  hands: { x: number; y: number; z: number; w: number } | null = null;
+  hands: { x: number; y: number; z: number; w: number } | null = null; /** clothes that arms must not sink into, and whether anybody is near enough to see it */ girth: Girth | null = null; near = true;
   constructor(rig: RigDef, clips: ClipSet, joints = rig.joints) { this.rig = rig; this.clips = clips; this.joints = joints; for (let i = 0; i < NB; i++) this.q[i * 4 + 3] = 1; this.idleT = Math.random() * 5; }
 
   private sample(c: Clip, phase: number, out: F, oroot: F) { // phase 0..1 for loops, 0..1 clamped for actions
@@ -207,7 +213,7 @@ export class Animator {
     const k = lib ? 0.55 : 1, w = 1 - this.actW; this.leanS = damp(this.leanS, clamp(m.accS * 0.035 * k, -0.34, 0.34) * w, 9, dt); this.leanF = damp(this.leanF, clamp(m.accF * 0.022 * k, -0.2, 0.18) * w, 8, dt);
     if (Math.abs(this.leanS) + Math.abs(this.leanF) > 0.004) { qaxis(tq, 0, 0, 0, 1, -this.leanS); qaxis(tq, 4, 1, 0, 0, this.leanF); qmul(tq, 8, tq, 0, tq, 4); qmul(tq, 0, tq, 8, this.q, 0); this.q.set(tq.subarray(0, 4), 0); }
     this.fk(); if (lib && !full && Math.abs(this.warp) > 0.01) { for (const b of [SPINE, CHEST]) { qaxis(tq, 0, 0, 1, 0, -this.warp * 0.5); this.preRotate(b, tq, 0); this.fk(b); } }
-    this.breathe(dt); this.head(dt); this.shoulders(); this.fingers(dt, m, act); if (m.at) this.plant(dt, m, act, lib && !full); if (act?.kick && m.at) this.swing(act, m); else if (act?.meet) this.touchBall(act); this.ik(); this.measure(dt, m); this.finish(); this.fresh = false; if (m.at) { this.lastAt.x = m.at.x; this.lastAt.z = m.at.z; this.lastAt.h = m.at.h; }
+    this.breathe(dt); this.head(dt); this.shoulders(); this.fingers(dt, m, act); if (m.at) this.plant(dt, m, act, lib && !full); if (act?.kick && m.at) this.swing(act, m); else if (act?.meet) this.touchBall(act); this.ik(); if (this.girth && this.near) this.clear(this.girth); this.measure(dt, m); this.finish(); this.fresh = false; if (m.at) { this.lastAt.x = m.at.x; this.lastAt.z = m.at.z; this.lastAt.h = m.at.h; }
   }
   private dt1 = 1 / 60; private lastLib = false;
   /** carry pose and momentum of the old movement into the new one */
@@ -252,9 +258,9 @@ export class Animator {
     for (let f = 0; f < 2; f++) { const b = f ? Rr : L; if (!wt[f]) { if (this.drop < 0.001 || loose) continue; } if (Math.abs(this.twF[f]) > 0.01) { qaxis(tq, 0, 0, 1, 0, this.twF[f]); this.preRotate(b.foot, tq, 0); this.fk(b.foot); } this.limb(b.thigh, b.shin, b.foot, goal[f * 3], goal[f * 3 + 1], goal[f * 3 + 2], 1, true); }
   }
   private goalF = new Float32Array(6); private wF = [0, 0]; private twF = [0, 0];
-  private fk(from = 0) {
+  private fk(from = 0, to = NB) {
     const J = this.joints, par = this.rig.parents;
-    for (let i = from; i < NB; i++) {
+    for (let i = from; i < to; i++) {
       const p = par[i]; if (p < 0) { this.G.set(this.q.subarray(0, 4), 0); this.P[0] = this.root[0]; this.P[1] = this.root[1] + (J[1] - this.rig.joints[1]); this.P[2] = this.root[2]; continue; }
       qmul(this.G, i * 4, this.G, p * 4, this.q, i * 4); rotv(tv, 0, this.G, p * 4, J[i * 3] - J[p * 3], J[i * 3 + 1] - J[p * 3 + 1], J[i * 3 + 2] - J[p * 3 + 2]); this.P[i * 3] = this.P[p * 3] + tv[0]; this.P[i * 3 + 1] = this.P[p * 3 + 1] + tv[1]; this.P[i * 3 + 2] = this.P[p * 3 + 2] + tv[2];
     }
@@ -301,6 +307,47 @@ export class Animator {
     const h = this.hands; if (h && h.w > 0.01) { this.limb(L.arm, L.fore, L.hand, h.x + 0.11, h.y, h.z, h.w); this.limb(Rr.arm, Rr.fore, Rr.hand, h.x - 0.11, h.y, h.z, h.w); }
     // never sink into the turf
     const ankle = this.joints[L.foot * 3 + 1], toe = this.joints[L.toe * 3 + 1]; let low = 1; for (const b of [L, Rr]) low = Math.min(low, P[b.foot * 3 + 1] - ankle * 0.9, P[b.toe * 3 + 1] - toe); if (low < 0) for (let i = 0; i < NB; i++) P[i * 3 + 1] -= low;
+  }
+  /** from model space into the rest pose, for hips, loins, chest and both thighs: where a point would be if the body stood at rest */
+  private frame(b: number, o: number) { const G = this.G, P = this.P, J = this.joints, i = b * 4, x = G[i], y = G[i + 1], z = G[i + 2], w = G[i + 3], k = b * 3, M = fr; M[o] = 1 - 2 * (y * y + z * z); M[o + 1] = 2 * (x * y + z * w); M[o + 2] = 2 * (x * z - y * w); M[o + 3] = 2 * (x * y - z * w); M[o + 4] = 1 - 2 * (x * x + z * z); M[o + 5] = 2 * (y * z + x * w); M[o + 6] = 2 * (x * z + y * w); M[o + 7] = 2 * (y * z - x * w); M[o + 8] = 1 - 2 * (x * x + y * y); for (let r = 0; r < 3; r++) M[o + 9 + r] = J[k + r] - M[o + r * 3] * P[k] - M[o + r * 3 + 1] * P[k + 1] - M[o + r * 3 + 2] * P[k + 2]; }
+  /** how far a point (model space) has to move to lie `room` outside the clothes, and in which direction (tp); starts softly just before they touch */
+  private into(g: Girth, x: number, y: number, z: number, room: number, left: boolean): number {
+    const J = this.joints, M = fr, soft = 0.012; let best = 0;
+    const look = (T: Float32Array, o: number, h: number, n: number, dx: number, dz: number, d: number) => { const k = Math.min(n - 1, h | 0), l = Math.min(n - 1, k + 1), u = h - k, a = ((Math.atan2(dx, dz) / (2 * Math.PI)) * DIRS + DIRS) % DIRS, i = a | 0, j = (i + 1) % DIRS, v = a - i, K = o + k * DIRS, N = o + l * DIRS, e = (T[K + i] * (1 - v) + T[K + j] * v) * (1 - u) + (T[N + i] * (1 - v) + T[N + j] * v) * u + room - d; return e <= -soft ? 0 : e < soft ? ((e + soft) * (e + soft)) / (4 * soft) : e; };
+    // the trunk, seen from hips, loins and chest
+    const sg = left ? 1 : -1, ys = M[15] * x + M[16] * y + M[17] * z + M[22], yh = J[L.thigh * 3 + 1]; if (ys > g.y - 0.08 && ys < g.y + g.n * RING + 0.05) {
+      const c = smooth(yh + 0.14, yh + 0.26, ys), h = 1 - smooth(yh - 0.02, yh + 0.1, ys), m = 1 - c - h; let X = 0, Y = 0, Z = 0; for (let k = 0; k < 3; k++) { const f = k === 0 ? h : k === 1 ? m : c, o = k * 12; if (f <= 0) continue; X += f * (M[o] * x + M[o + 1] * y + M[o + 2] * z + M[o + 9]); Y += f * (M[o + 3] * x + M[o + 4] * y + M[o + 5] * z + M[o + 10]); Z += f * (M[o + 6] * x + M[o + 7] * y + M[o + 8] * z + M[o + 11]); }
+      const f = (Y - g.y) / RING; if (f > -1 && f < g.n && X * X + Z * Z < 0.09) { const q = clamp(f, 0, g.n - 1), k = Math.min(g.n - 1, q | 0), zc = g.z[k] + (g.z[Math.min(g.n - 1, k + 1)] - g.z[k]) * (q - k); let dx = X * sg + SIDE, dz = Z - zc; const d = Math.hypot(dx, dz) || 1e-3, e = look(g.r, 0, q, g.n, dx, dz, d) * (f < 0 ? 1 + f : f > g.n - 1 ? g.n - f : 1); if (e > 0) { dx *= sg / d; dz /= d; best = e; for (let j = 0; j < 3; j++) tp[6 + j] = h * (M[j] * dx + M[6 + j] * dz) + m * (M[12 + j] * dx + M[18 + j] * dz) + c * (M[24 + j] * dx + M[30 + j] * dz); const l = Math.hypot(tp[6], tp[7], tp[8]); for (let j = 6; j < 9; j++) tp[j] /= l; } }
+    }
+    for (let s = 0; s < 2; s++) { // and the thighs
+      const o = 36 + s * 12, Y = M[o + 3] * x + M[o + 4] * y + M[o + 5] * z + M[o + 10], v = (g.ty - Y) / RING; if (v < -0.5 || v > g.tn) continue; const sd = s ? -1 : 1, t = (s ? Rr.thigh : L.thigh) * 3, k = (s ? Rr.shin : L.shin) * 3, u = (J[t + 1] - Y) / (J[t + 1] - J[k + 1]), dx = (M[o] * x + M[o + 1] * y + M[o + 2] * z + M[o + 9]) * sd, dz = M[o + 6] * x + M[o + 7] * y + M[o + 8] * z + M[o + 11] - (J[t + 2] + (J[k + 2] - J[t + 2]) * u), d = Math.hypot(dx, dz) || 1e-3; if (dx < 0 || d > 0.34) continue;
+      const e = look(g.leg, 0, clamp(v, 0, g.tn - 1), g.tn, dx, dz, d) * (v < 0 ? 1 + 2 * v : v > g.tn - 1 ? g.tn - v : 1); if (e > best) { best = e; for (let j = 0; j < 3; j++) tp[6 + j] = (M[o + j] * dx * sd + M[o + 6 + j] * dz) / d; }
+    }
+    return best;
+  }
+  /** arms lie against the clothes and never sink in: a bent arm turns its forearm aside, a hand turns at the wrist, and the whole arm gives way at the shoulder */
+  private clear(g: Girth) {
+    rotv(tv, 0, this.G, CHEST * 4, 0, 1, 0); const w = smooth(0.25, 0.6, tv[1]); if (w < 0.01) return; const P = this.P; this.frame(HIPS, 0); this.frame(SPINE, 12); this.frame(CHEST, 24); this.frame(L.thigh, 36); this.frame(Rr.thigh, 48);
+    for (const b of [L, Rr]) {
+      const left = b === L, a = b.arm * 3, e = b.fore * 3, h = b.hand * 3, shut = this.grip[left ? 0 : 1], fist = Math.max(shut, 0), open = Math.max(-shut, 0), H0 = left ? 0 : TIPS * 9; let bent = 0, moved = false;
+      const away = (d: number) => { moved = true; /* the arm swings at the shoulder until the point has moved by d */ const x = pt[0] - P[a], y = pt[1] - P[a + 1], z = pt[2] - P[a + 2], l = Math.hypot(x, y, z), nx = x + tp[6] * d, ny = y + tp[7] * d, nz = z + tp[8] * d, n = Math.hypot(nx, ny, nz); qbetween(tq, 0, x / l, y / l, z / l, nx / n, ny / n, nz / n); this.preRotate(b.arm, tq, 0); this.fk(b.arm, b.hand + 1); };
+      const line = (k: number) => { const u = k / 2; for (let j = 0; j < 3; j++) pt[j] = P[e + j] + (P[h + j] - P[e + j]) * u; return this.into(g, pt[0], pt[1], pt[2], ROOM[k], left) * w; };
+      const skin = (k: number) => { const H = g.hand, o = H0 + k * 9; rotv(pt, 0, this.G, b.hand * 4, H[o] + H[o + 3] * fist + H[o + 6] * open, H[o + 1] + H[o + 4] * fist + H[o + 7] * open, H[o + 2] + H[o + 5] * fist + H[o + 8] * open); for (let j = 0; j < 3; j++) pt[j] += P[h + j]; return this.into(g, pt[0], pt[1], pt[2], SKIN, left) * w; };
+      for (let pass = 0; pass < 2 && (!pass || moved); pass++) {
+        for (let k = 0; k < 3; k++) {
+          let d = line(k); if (d < 2e-4) continue;
+          if (k) { // turn about the length of the upper arm
+            const ux = P[e] - P[a], uy = P[e + 1] - P[a + 1], uz = P[e + 2] - P[a + 2], ul = Math.hypot(ux, uy, uz), x = pt[0] - P[e], y = pt[1] - P[e + 1], z = pt[2] - P[e + 2], tx = (uy * z - uz * y) / ul, ty = (uz * x - ux * z) / ul, tz = (ux * y - uy * x) / ul, r2 = tx * tx + ty * ty + tz * tz, share = smooth(0.05, 0.14, Math.sqrt(r2));
+            if (share > 0) { const o = clamp(((tp[6] * tx + tp[7] * ty + tp[8] * tz) * d) / r2, -0.3, 0.3) * share; if (Math.abs(o) > 1e-3) { qaxis(tq, 0, ux / ul, uy / ul, uz / ul, o); this.preRotate(b.arm, tq, 0); this.fk(b.arm, b.hand + 1); d = line(k); if (d < 2e-4) continue; } }
+          }
+          away(d);
+        }
+        for (let j = 0; j < 3; j++) pt[j] = P[h + j] + (P[h + j] - P[e + j]) * 0.36; if (this.into(g, pt[0], pt[1], pt[2], 0.12, left) > 0) for (let n = 0; n < 3; n++) { // the deepest point of the hand leads
+          let d = 0, k = 0; for (let i = 0; i < TIPS; i++) { const x = skin(i); if (x > d) { d = x; k = i; } } if (d < 5e-4) break; d = skin(k);
+          const x = pt[0] - P[h], y = pt[1] - P[h + 1], z = pt[2] - P[h + 2], ax = y * tp[8] - z * tp[7], ay = z * tp[6] - x * tp[8], az = x * tp[7] - y * tp[6], al = Math.hypot(ax, ay, az), o = Math.min(WRIST - bent, (al * d * 0.6) / (x * x + y * y + z * z + 1e-4)); if (o > 2e-3 && al > 1e-3) { bent += o; qaxis(tq, 0, ax / al, ay / al, az / al, o); this.preRotate(b.hand, tq, 0); this.fk(b.hand, b.hand + 1); d = skin(k); } if (d > 2e-4) away(d);
+        }
+      }
+    }
   }
   private finish() { // column-major 4x4: scale * (R, P - R*J)
     const { G, P, joints: J, mats: M, scale: s } = this;
