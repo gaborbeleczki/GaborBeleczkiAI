@@ -17,14 +17,16 @@ def untwist(L):
             rest = qaxis(ax, keep - ang); L[:, i] = qmul(q, rest); L[:, j] = qmul(qinv(rest), L[:, j])
     return L
 worst = {}
+from gait import closed, Stride, take as grow, slower, untip, level, turned, stanced, grounded as prints
 def store(name, L, r, **meta): worst.clear(); L = untwist(L); clips[name] = dict(L=qnorm(L), r=r, **meta); print('  twist', name, {k: int(v) for k, v in worst.items()})
 def resample(L, r, t):
     a = np.clip(np.floor(t).astype(int), 0, len(L) - 1); b = np.minimum(a + 1, len(L) - 1); f = (t - a)[:, None]; return slerp(L[a], L[b], f[:, :, None]), r[a] * (1 - f) + r[b] * f
 
-def loop(name, src, n=32, mirror=False, back=False, minT=.55, maxT=1.35, seg=None, yaw_free=True):
+def loop(name, src, n=32, mirror=False, back=False, minT=.55, maxT=1.35, seg=None, yaw_free=True, tip=None, grip=None):
     """best cycle of a steady gait -> n frames, phase 0 = left foot furthest forward, .5 = right"""
     L, r = clip(src)
     if seg: L, r = L[seg[0]:seg[1]], r[seg[0]:seg[1]]
+    if tip: L, r = untip(R, L, r, *tip)
     if mirror: L, r = R.mirror(L, r)
     v = np.gradient(r, axis=0) * FPS; G, P = R.fk(L, r); rel = P - r[:, None]; h = np.unwrap(heading(L[:, 0])); hq = qaxis([0, 1, 0], -h); rl = qrot(hq[:, None], rel); vel = np.gradient(rl, axis=0) * 8
     best = (1e9, 0, 0)
@@ -45,7 +47,8 @@ def loop(name, src, n=32, mirror=False, back=False, minT=.55, maxT=1.35, seg=Non
     _, P = R.fk(L[:-1], r[:-1]); sm = lambda x: np.convolve(np.concatenate([x[-3:], x, x[:3]]), np.ones(3) / 3, 'same')[3:-3]
     m = np.array([np.sin(md - yaw.mean()), 0, np.cos(md - yaw.mean())]); fl, fr = sm((P[:, ix['footL']] - P[:, 0]) @ m), sm((P[:, ix['footR']] - P[:, 0]) @ m); a, b = int(fl.argmax()), int(fr.argmax()); half = (b - a) % T; half = half if .3 < half / T < .7 else T / 2
     ph = np.arange(n) / n; tt = np.where(ph < .5, a + ph * 2 * half, a + half + (ph - .5) * 2 * (T - half)) % T; Lo, ro = resample(L, r, tt)
-    store(name, Lo, ro, loop=1, dur=T / FPS, speed=disp / (T / FPS), dir=float(np.degrees(np.angle(np.exp(1j * (md - yaw.mean())))))); print(f'{name:10s} {src} err {e:.3f} dur {T/FPS:.2f}s speed {disp/(T/FPS):.2f} stride {disp:.2f} dir {clips[name]["dir"]:.0f}')
+    dr = float(np.angle(np.exp(1j * (md - yaw.mean())))); N = int(round(T / FPS * 120)); Lh, rh = resample(np.concatenate([Lo, Lo[:1]]), np.concatenate([ro, ro[:1]]), np.arange(N) / N * n); c = prints(R, dict(L=Lh, r=rh, dur=T / FPS, speed=disp / (T / FPS), stride=disp, src=src, err=e, dirn=dr), dirn=dr, **(grip or {})); GAIT[name] = c; Lo, ro = resample(np.concatenate([c['L'], c['L'][:1]]), np.concatenate([c['r'], c['r'][:1]]), np.arange(n) / n * N)
+    store(name, Lo, ro, loop=1, dur=T / FPS, speed=disp / (T / FPS), dir=float(np.degrees(dr)), on=marks(c['on'], n)); print(f'{name:10s} {src} err {e:.3f} dur {T/FPS:.2f}s speed {disp/(T/FPS):.2f} stride {disp:.2f} dir {clips[name]["dir"]:.0f}')
 def symloop(name, srcs, n=24, lo=.2, hi=.34, dirn=0.):
     """gait cycle built from the best half-cycle and its mirror image: perfectly closed even from a very short capture"""
     fps, best = 120, (1e9,)
@@ -65,17 +68,41 @@ def symloop(name, srcs, n=24, lo=.2, hi=.34, dirn=0.):
     dq2 = qnorm(qmul(L[0], qinv(M[-1]))); H = [qmul(slerp(idq, dq, np.array(.5 * k / T)), qmul(slerp(idq, qnorm(qmul(L[0], qinv(M[-1]))), np.array(.5 * (1 - k / T))), L[k])) for k in range(T + 1)]
     H = np.stack(H); Hm, _ = R.mirror(H, r); full = np.concatenate([H[:-1], Hm[:-1]]); fr = np.concatenate([r[:-1], rm[:-1]]); N = len(full); _, P = R.fk(full, fr); a = int((P[:, ix['footL'], 2] - P[:, 0, 2]).argmax())
     tt = (a + np.arange(n) / n * N) % N; Lo, ro = resample(np.concatenate([full, full[:1]]), np.concatenate([fr, fr[:1]]), tt); store(name, Lo, ro, loop=1, dur=N / fps, speed=sp, dir=0.); print(f'{name:10s} {src} sym err {e:.3f} dur {N/fps:.2f}s speed {sp:.2f} stride {disp*2:.2f}')
-loop('walk', '35_01', minT=.9, maxT=1.3); loop('jog', '16_35'); loop('run', '16_45', minT=.5); 
-from gait import closed, Stride, take as grow
+
+GAIT = {}
+def marks(on, n):
+    """which foot carries, four times per frame: left in the low bits, right in the high ones"""
+    N = len(on); return [int(sum(int(on[int((f + j / 4) / n * N) % N, s]) << (j + 4 * s) for j in range(4) for s in (0, 1))) for f in range(n)]
+def steady(name, c, n=None):
+    dr = c.get('dirn', 0.); c = prints(R, c, fast=.42 if c['speed'] < 2.2 else .6, dirn=dr)
+    n = n or max(12, int(round(c['dur'] * FPS / 2)) * 2); N = len(c['L']); tt = np.arange(n) / n * N; Lo, ro = resample(np.concatenate([c['L'], c['L'][:1]]), np.concatenate([c['r'], c['r'][:1]]), tt); store(name, Lo, ro, loop=1, dur=c['dur'], speed=c['speed'], dir=float(np.degrees(dr)), on=marks(c['on'], n)); print(f"{name:7s} {c['src']} err {c['err']:.3f} dur {c['dur']:.2f} speed {c['speed']:.2f} steps/min {120 / c['dur']:.0f}")
+def best(src, t0, t1, lo, hi, vmin=0.): L, r = clip(src, 120); return closed(R, [(src, *level(R, L[int(t0 * 120):int(t1 * 120)], r[int(t0 * 120):int(t1 * 120)]))], lo, hi, vmin)
+# people walk and jog in their own way: several of each, every player has his favourites
+steady('walk', best('104_25', 16.2, 17.75, .42, .68)); steady('walk2', best('09_12', 0, 1.4, .42, .66)); steady('walk3', best('142_08', 3.3, 5.4, .42, .68)); steady('walk4', best('137_26', 2.7, 5.4, .42, .68))
+slow_ = best('16_36', 0, 1.6, .28, .48); steady('trot', slower(R, slow_, 1.95)); steady('trot2', slower(R, slow_, 2.4)); steady('jog', slow_); steady('jog2', best('104_10', 0, 1.3, .28, .45)); steady('jog3', best('104_04', 0, 1.7, .28, .45)); steady('jog4', best('09_01', 0, 1.25, .28, .42)); steady('jog5', best('09_11', 0, 1.3, .28, .42)); steady('run', best('104_37', 0, 1.2, .28, .42))
 def paces():
     """steady running from a brisk 5.3 m/s to a full sprint, grown from the best recorded stride"""
     L, r = R.retarget(load(D / '102' / '102_10.bvh'), 120, PERF['102']); st = Stride(R, closed(R, [('102_10', L[:114], r[:114])], .25, .42, 4.6)); k = 0
-    for v in (5.3, 6., 6.8, 7.6, 8.4, 9.2):
+    for v in (4.7, 5.3, 6., 6.8, 7.6, 8.4, 9.2):
         L, r, tr, on, _ = grow(R, st, [(0, v), (2.2, v)]); P = R.fk(L, r)[1]; x = P[:, ix['footL'], 2] - P[:, 0, 2]; pk = [i for i in range(40, len(x) - 2) if x[i] == x[max(0, i - 25):i + 26].max()]; a, b = pk[0], pk[1]; n = max(12, int(round((b - a) / 120 * 30)) * 2); tt = a + np.arange(n) / n * (b - a); Lo, ro = resample(L, r, tt)
-        k += 1; store(f'pace{k}', Lo, ro, loop=1, dur=(b - a) / 120, speed=v, dir=0.); print(f'pace{k} speed {v} dur {(b-a)/120:.3f}s')
+        k += 1; store(f'pace{k}', Lo, ro, loop=1, dur=(b - a) / 120, speed=v, dir=0., on=marks(on[a:b], n)); print(f'pace{k} speed {v} dur {(b-a)/120:.3f}s')
         if v == 7.6: store('sprint', Lo, ro, loop=1, dur=(b - a) / 120, speed=v, dir=0.)
 paces()
-loop('back', '141_31', minT=.5, maxT=1.1, seg=(25, 95)); loop('sideL', '102_27', minT=.4, maxT=1.0); loop('shuffL', '143_40', minT=.5, maxT=1.3)
+loop('back', '141_31', minT=.5, maxT=1.1, seg=(25, 95), tip=(.045, 9)); loop('sideL', '102_27', minT=.4, maxT=1.0); loop('shuffL', '143_40', minT=.5, maxT=1.3, tip=(.06, 7))
+# every direction at a trot, upright and in the defending stance: grown from the recorded forward, sideways and backward steps
+T_, B_, S_, H_, W_ = slower(R, slow_, 2.4), GAIT['back'], GAIT['sideL'], GAIT['shuffL'], best('09_12', 0, 1.4, .42, .66)
+for d in (28, 55): steady(f'trot{d}', turned(R, T_, d)); steady(f'step{d}', turned(R, W_, d))
+steady('jog24', turned(R, best('104_10', 0, 1.3, .28, .45), 24))
+bd, sd, hd = (float(np.degrees(q['dirn'])) for q in (B_, S_, H_))
+steady('back16', turned(R, B_, 180 - bd, bd, pace=.62)); steady('back26', turned(R, B_, 180 - bd, bd))
+for d in (150, 122): steady(f'back{d}', turned(R, B_, (d if bd > 0 else -d) - bd, bd, pace=.85))
+for d, k in ((-78, .72), (-100, .72)): steady(f'low{-d}', turned(R, S_, d - sd, sd, pace=k))
+for d in (82, 104): steady(f'trot{d}', turned(R, T_, d, hips=.72, feet=.78))
+J_ = stanced(R, T_, .075, 13, .03); K_ = stanced(R, B_, .05, 8, .04); H2 = stanced(R, H_, .05, 8, .03)
+for d in (0, 30, 58): steady(f'low{d}', turned(R, J_, d, hips=.7, feet=.75))
+steady('low180', turned(R, K_, 180 - bd, bd, pace=.9)); steady('low180b', turned(R, K_, 180 - bd, bd, pace=.6))
+for d in (152, 125): steady(f'low{d}', turned(R, K_, (d if bd > 0 else -d) - bd, bd, hips=.7, feet=.75, pace=.85))
+for d, k in ((-90, 1.), (-90, .6), (-70, 1.), (-112, 1.)): steady(f"low{-d}{'b' if k < 1 else ''}", turned(R, H2, d - hd, hd, pace=k))
 # ---- ways of standing, from recordings of people who just stood there
 def gauss(x, sg):
     n = int(3 * sg) + 1; k = np.exp(-.5 * (np.arange(-n, n + 1) / sg) ** 2); k /= k.sum(); p = np.pad(x, [(n, n)] + [(0, 0)] * (x.ndim - 1), 'edge'); return np.stack([np.convolve(c, k, 'valid') for c in p.reshape(len(p), -1).T], 1).reshape(x.shape)

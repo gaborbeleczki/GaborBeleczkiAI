@@ -3,15 +3,15 @@ import { Animator, MIRROR, type MoveState, type RigDef } from '../src/anim/anima
 
 const rd = (f: string) => { const b = readFileSync(new URL('../public/human/' + f, import.meta.url)), u = b[0] === 0x1f ? gunzipSync(b) : b; return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
 const hp = parsePack(rd('human.bin')).head, rig: RigDef = { bones: hp.bones, parents: hp.parents, joints: new Float32Array(hp.joints.flat()) }, clips = parseClips(rd('anim.bin'), MIRROR), moves = buildMoves(rd('moves.bin'), clips, rig.joints, rig.parents, MIRROR);
-/** moves somebody at a steady velocity (left, forward) while facing +z; returns how fast the supporting foot slides, in m/s */
+/** moves somebody at a steady velocity (left, forward) while facing +z; returns how fast the supporting foot slides, in m/s; a foot that is only just coming down does not support yet */
 function slip(vx: number, vz: number, matched: boolean, planted = true) {
   let r = 7; const rnd = Math.random; Math.random = () => (r = (r * 16807) % 2147483647) / 2147483647; try { return measure(vx, vz, matched, planted); } finally { Math.random = rnd; }
 }
 function measure(vx: number, vz: number, matched: boolean, planted: boolean) {
-  const a = new Animator(rig, clips); if (!planted) (a as unknown as { plant: () => void }).plant = () => {}; if (matched) a.moves = moves; let x = 0, z = 0, sum = 0, n = 0; const last = [0, 0, 0, 0], sp = Math.hypot(vx, vz);
+  const a = new Animator(rig, clips); if (!planted) (a as unknown as { plant: () => void }).plant = () => {}; if (matched) a.moves = moves; let x = 0, z = 0, sum = 0, n = 0; const last = [0, 0, 0, 0], was = [false, false], sp = Math.hypot(vx, vz);
   for (let f = 0; f < 360; f++) {
     x += vx / 60; z += vz / 60; const mv: MoveState = { speed: sp, dir: Math.atan2(vx, vz), turn: 0, accF: 0, accS: 0, at: { x, z, h: 0 } }; if (matched) mv.plan = { vx, vz, ux: vx, uz: vz, rem: 99, want: 0, low: false };
-    a.update(1 / 60, mv, null); let best = 99; for (const [k, b] of [[0, 12], [2, 20]]) { const px = x + a.P[b * 3], pz = z + a.P[b * 3 + 2], low = a.P[b * 3 + 1] - rig.joints[b * 3 + 1] < 0.02; if (f > 90 && low) best = Math.min(best, Math.hypot(px - last[k], pz - last[k + 1]) * 60); last[k] = px; last[k + 1] = pz; } if (best < 99) { sum += best; n++; }
+    a.update(1 / 60, mv, null); let best = 99; for (const [k, b] of [[0, 12], [2, 20]]) { const px = x + a.P[b * 3], pz = z + a.P[b * 3 + 2], low = a.P[b * 3 + 1] - rig.joints[b * 3 + 1] < 0.02; if (f > 90 && low && was[k >> 1]) best = Math.min(best, Math.hypot(px - last[k], pz - last[k + 1]) * 60); was[k >> 1] = low; last[k] = px; last[k + 1] = pz; } if (best < 99) { sum += best; n++; }
   } return sum / Math.max(1, n);
 }
 test('feet stay where they are put, in every direction and at every speed', () => {
