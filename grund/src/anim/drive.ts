@@ -21,7 +21,7 @@ export function actClip(p: P, m: Match, C: ClipSet, sideOf: Record<string, numbe
     case 'gkcatch': { const c = a.y > 1.75 ? 'gkhigh' : a.y < 0.5 ? 'gkscoop' : 'gkcatch'; return [CI[c], at(c), 0]; } case 'gkhold': return [CI.gkhold, a.t, UPPER]; case 'gkthrow': case 'gkroll': case 'punt': return [CI[a.k], at(a.k), L];
     case 'fall': case 'getup': { const c = a.clip === 'tumble' ? 'tumble' : 'fallback'; return [CI[c], (a.t + (a.k === 'getup' ? 1.25 : 0)) * (C[c].dur / 2.15), p.i % 2]; }
     case 'chest': return [CI.chest, at('chest'), 0]; case 'thigh': return [CI.thighup, at('thighup'), L]; case 'despair': return [CI.despair, Math.min(a.t, C.despair.dur - 0.01), 0];
-    case 'celebrate': { const c = a.clip ?? 'armsup'; if (c === 'kneeslide') return a.t < 1.35 ? [CI.armsup, a.t, UPPER] : [CI.kneeslide, a.t - 1.35, 0]; if (c === 'plane') return [CI.plane, a.t % 4.4, UPPER]; if (CI[c] !== undefined) return [CI[c], a.t, c === 'armsup' ? UPPER : 0]; return [CI.armsup, a.t, UPPER]; }
+    case 'celebrate': { const c = a.clip ?? 'armsup'; if (c === 'kneeslide') return a.t < 1.35 ? [CI.armsup, a.t, UPPER] : [CI.kneeslide, a.t - 1.35, 0]; if (c === 'plane') return [CI.plane, a.t % 4.4, UPPER]; if (CI[c] !== undefined) return [CI[c], a.t, c === 'armsup' ? UPPER : c === 'juggle' && a.foot === 'R' ? MIR : 0]; return [CI.armsup, a.t, UPPER]; }
     case 'skill': return [CI.skill, a.t * 1.15, L];
   } return [0, 0, 0];
 }

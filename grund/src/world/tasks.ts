@@ -4,6 +4,7 @@ import { sound } from '../audio/audio.ts';
 import { L } from '../ui/i18n.ts';
 import { box, cyl, type Solid } from '../sim/solids.ts';
 import { sceneryMaterial } from './surfaces.ts';
+import { JUG } from './people.ts';
 import { coneGeo } from './things.ts';
 import type { LS } from './city.ts';
 import type { Roam } from './roam.ts';
@@ -79,14 +80,24 @@ export class TalkTask extends Task {
 }
 /** keepy-uppy: strike when the ring closes */
 export class JuggleTask extends Task {
-  n = 0; need: number; u = 0; T = 1.05; h = 1.15; phase: 'go' | 'drop' = 'go'; foot = 1; acc = 0; ang: number; lives = 3; pressed = false; dropT = 0; side = 0;
-  constructor(R: Roam, d: Extract<TaskDef, { k: 'jug' }>) { super(R); this.need = d.n; this.title = L('Dekázz! Akkor nyomd meg a passzt, amikor a gyűrű összeér.', 'Keepy-uppies! Press pass when the ring closes.'); this.ang = R.hero.h; this.count = `0/${this.need}`; R.hero.vx = R.hero.vz = 0; R.juggling = true; this.u = 0; }
+  n = 0; need: number; u = 0; T = 1.05; h = 1.15; phase: 'go' | 'drop' = 'go'; foot = 1; lives = 3; private ok1 = false; private pressT = 0; private dropT = 0; private side = 0; private x0 = -JUG.x; private y0 = JUG.y; private q = 1;
+  constructor(R: Roam, d: Extract<TaskDef, { k: 'jug' }>) { super(R); this.need = d.n; this.title = L('Dekázz! Akkor nyomd meg a passzt, amikor a gyűrű összeér.', 'Keepy-uppies! Press pass when the ring closes.'); this.count = `0/${this.need}`; R.hero.vx = R.hero.vz = 0; R.juggling = true; this.u = 0; }
   /** 0..1: how close the ball is to the boot */
   get ring() { return this.u; }
-  press() { if (this.phase !== 'go' || this.pressed) return; const late = (this.u - 1) * this.T; const win = 0.14 - Math.min(0.045, this.n * 0.0018); if (Math.abs(late) < win) { this.pressed = true; this.n++; this.count = `${this.n}/${this.need}`; sound.touch(); if (this.n % 10 === 0) this.R.people.cheer(0.6); const q = 1 - Math.abs(late) / win; this.T = clamp(1.05 - this.n * 0.012 + (Math.random() - 0.5) * 0.12, 0.66, 1.1); this.h = 0.45 + this.T * this.T * 0.9; this.u = 0; this.pressed = false; this.foot = -this.foot; this.side = (Math.random() - 0.5) * 0.16 * (1.4 - q); this.R.T.st.jug = Math.max(this.R.T.st.jug, this.n); if (this.n >= this.need) this.ok(); } else if (late < -0.16) { /* far too early: ignored once per ball */ this.pressed = true; setTimeout(() => (this.pressed = false), 180); } }
+  /** a press a moment too early still counts: the boot then meets the ball on time */
+  press() { if (this.phase !== 'go' || this.ok1 || this.pressT > 0) return; const late = (this.u - 1) * this.T, win = 0.14 - Math.min(0.045, this.n * 0.0018); if (Math.abs(late) < win) { this.ok1 = true; this.q = 1 - Math.abs(late) / win; if (late >= 0) this.touch(); } else if (late < -0.16) this.pressT = 0.18; /* far too early: ignored once per ball */ }
+  private touch() {
+    const [x, y] = this.at(); this.ok1 = false; this.n++; this.count = `${this.n}/${this.need}`; sound.touch(); if (this.n % 10 === 0) this.R.people.cheer(0.6); this.T = clamp(1.05 - this.n * 0.012 + (Math.random() - 0.5) * 0.12, 0.66, 1.1); this.h = 0.45 + this.T * this.T * 0.75; this.x0 = x; this.y0 = y; this.u = 0; this.foot = -this.foot; this.side = (Math.random() - 0.5) * 0.12 * (1.4 - this.q); this.R.T.st.jug = Math.max(this.R.T.st.jug, this.n); if (this.n >= this.need) this.ok();
+  }
+  /** the ball beside and above the player's standing point */
+  private at(): [number, number, number] { const u = Math.min(1.25, this.u); return [this.x0 + (this.foot * JUG.x + this.side - this.x0) * u, Math.max(0.11, this.y0 + (JUG.y - this.y0) * u + 4 * this.h * u * (1 - u)), JUG.z + JUG.out * 4 * u * Math.max(0, 1 - u)]; }
   update(dt: number) {
-    super.update(dt); const R = this.R, h = R.hero, b = R.m.ball; if (this.state !== 'run') return; h.vx = h.vz = 0; const fx = Math.sin(h.h), fz = Math.cos(h.h), rx = fz, rz = -fx; if (this.phase === 'drop') { this.dropT -= dt; b.p.y = Math.max(0.11, b.p.y - dt * 3.5); b.p.x += fx * dt * 1.4; b.p.z += fz * dt * 1.4; if (this.dropT <= 0) { if (--this.lives <= 0) { this.fail(L('Háromszor leesett.', 'You dropped it three times.')); return; } this.phase = 'go'; this.u = 0; this.T = 1.05; this.h = 1.15; this.n = Math.max(0, this.n - 5); this.count = `${this.n}/${this.need}`; } h.act && (h.act.t += dt); return; }
-    this.u += dt / this.T; const y0 = 0.36, u = Math.min(1.25, this.u), d = 0.42, s = this.foot * 0.12 + this.side * u; b.p.x = h.x + fx * d + rx * s; b.p.z = h.z + fz * d + rz * s; b.p.y = y0 + 4 * this.h * u * (1 - u); b.v.x = b.v.y = b.v.z = 0; b.w.x = 3; const lead = 0.2; if (!h.act && this.u > 1 - lead / this.T) { h.act = R.m.mk(h, 'thigh', lead, 0.46, 0, 0); h.act.foot = this.foot > 0 ? 'L' : 'R'; h.act.done = true; } if (h.act) { h.act.t += dt; if (h.act.t > h.act.dur) h.act = null; } if (this.u > 1.14) { this.phase = 'drop'; this.dropT = 1.0; sound.bounce(4); } }
+    super.update(dt); const R = this.R, h = R.hero, b = R.m.ball; if (this.state !== 'run') return; h.vx = h.vz = 0; this.pressT -= dt; const fx = Math.sin(h.h), fz = Math.cos(h.h), rx = fz, rz = -fx, S = R.v.hum[0]!.anim.scale;
+    const a = (h.act ??= Object.assign(R.m.mk(h, 'celebrate', 0, 99, 0, 0), { clip: 'juggle', done: true })), pose = (foot: number, t: number) => { a.foot = foot > 0 ? 'L' : 'R'; a.t = clamp(t, JUG.left - 0.25, JUG.left + 0.3); };
+    if (this.phase === 'drop') { this.dropT -= dt; a.t = Math.min(JUG.left + 0.3, a.t + dt); b.p.y = Math.max(0.11, b.p.y - dt * 3.5); b.p.x += fx * dt * 1.4; b.p.z += fz * dt * 1.4; if (this.dropT <= 0) { if (--this.lives <= 0) { this.fail(L('Háromszor leesett.', 'You dropped it three times.')); return; } this.phase = 'go'; this.u = 0; this.T = 1.05; this.h = 1.15; this.x0 = -this.foot * JUG.x; this.y0 = JUG.y; this.side = 0; this.n = Math.max(0, this.n - 5); this.count = `${this.n}/${this.need}`; } return; }
+    this.u += dt / this.T; if (this.ok1 && this.u >= 1) { this.touch(); if (this.state !== 'run') return; } const to = (1 - this.u) * this.T, [x, y, z] = this.at(); if (to < 0.25) pose(this.foot, JUG.left - to); else pose(-this.foot, JUG.left + this.u * this.T);
+    b.p.x = h.x + (fx * z + rx * x) * S; b.p.z = h.z + (fz * z + rz * x) * S; b.p.y = Math.max(0.11, y * S); b.v.x = b.v.y = b.v.z = 0; b.w.x = -rx * 6; b.w.y = 0; b.w.z = -rz * 6; if (this.u > 1.14) { this.ok1 = false; this.phase = 'drop'; this.dropT = 1.0; sound.bounce(4); }
+  }
   end() { this.R.juggling = false; this.R.hero.act = null; super.end(); }
 }
 export function makeTask(R: Roam, d: TaskDef): Task { switch (d.k) { case 'run': return new RunTask(R, d); case 'hit': return new HitTask(R, d); case 'bar': case 'fk': return new ShotTask(R, d); case 'jug': return new JuggleTask(R, d); case 'find': return new FindTask(R, d); case 'talk': return new TalkTask(R, d); default: throw new Error('played on the pitch'); } }
