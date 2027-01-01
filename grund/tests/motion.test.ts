@@ -15,7 +15,7 @@ function measure(vx: number, vz: number, matched: boolean, planted: boolean) {
   } return sum / Math.max(1, n);
 }
 test('feet stay where they are put, in every direction and at every speed', () => {
-  for (const [vx, vz, most] of [[0, 1.4, 0.1], [0, 3.6, 0.12], [0, 6.5, 0.25], [0, 8, 0.9], [1.6, 0, 0.3], [-1.6, 0, 0.3], [0, -2.6, 0.15]]) { const s = slip(vx, vz, true); assert.ok(s < most, `moving ${vx}/${vz}: supporting foot slides ${s.toFixed(2)} m/s`); }
+  for (const [vx, vz, most] of [[0, 1.4, 0.06], [0, 3.6, 0.08], [0, 4.4, 0.08], [0, 6.5, 0.15], [0, 8, 0.3], [1.6, 0, 0.2], [-1.6, 0, 0.2], [3, 0, 0.15], [-3, 0, 0.15], [2.2, 2.2, 0.12], [-2.2, 2.2, 0.12], [0, -2.6, 0.1]]) { const s = slip(vx, vz, true); assert.ok(s < most, `moving ${vx}/${vz}: supporting foot slides ${s.toFixed(2)} m/s`); }
 });
 test('the measure notices sliding: without planting the same runs slide', () => { assert.ok(slip(0, 3.6, true, false) > slip(0, 3.6, true) * 2); assert.ok(slip(1.6, 0, true, false) > slip(1.6, 0, true) * 1.5); });
 test('passers-by walk without sliding', () => { for (const v of [1.1, 1.4]) { const s = slip(0, v, false); assert.ok(s < 0.1, `walking ${v}: ${s.toFixed(2)} m/s`); } });

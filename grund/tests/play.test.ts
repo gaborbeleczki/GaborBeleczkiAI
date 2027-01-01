@@ -33,3 +33,10 @@ test('corners and throw-ins can only be aimed into the pitch', () => {
     for (let i = 0; i < 100 && m.restart && !m.restart.kicked; i++) { Object.assign(m.input, emptyInput(), { mx, mz }); m.step(); const r = m.restart; if (!r) break; const nx = r.x + Math.sin(r.aim) * 0.5, nz = r.z + Math.cos(r.aim) * 0.5; assert.ok(Math.abs(nx) <= m.L2 + 0.001 && Math.abs(nz) <= m.W2 + 0.001, `${type} aimed off the pitch: ${nx.toFixed(1)}, ${nz.toFixed(1)}`); }
   }
 });
+test('two men go up for the same ball: only one of them heads it', () => {
+  let heads = 0; for (const seed of [2, 6, 9]) { const m = game(-1, seed), seen = new Set<unknown>(); let last = -9; for (let f = 0; f < 9000 && m.phase !== 'full'; f++) { m.step(); m.events.length = 0; for (const p of m.ps) { const a = p.act; if (!a || a.k !== 'header' || !a.done || a.px === undefined || seen.has(a)) continue; seen.add(a); heads++; assert.ok(m.time - last > 0.15, `two headers ${(m.time - last).toFixed(2)} s apart in match ${seed} at ${m.time.toFixed(0)} s`); last = m.time; } } } assert.ok(heads > 5, `only ${heads} headers seen`);
+});
+test('a player who is sent off waits for the card and then walks to the touchline', () => {
+  const m = game(); open(m); const p = m.ps.find((q) => !q.team && !q.gk)!, o = m.ps.find((q) => q.team && !q.gk)!; p.x = 10; p.z = o.z = 5; o.x = 10.6; p.yellow = 1; for (let i = 0; i < 60 && !p.off; i++) { m.phase = 'play'; m.foul(p, o, 1); } assert.ok(p.off, 'second yellow'); const x = p.x, z = p.z;
+  for (let f = 0; f < 180; f++) m.step(); assert.ok(Math.hypot(p.x - x, p.z - z) < 1, 'stands there while the card is shown'); let fast = 0; for (let f = 0; f < 3000 && p.leave; f++) { m.step(); fast = Math.max(fast, p.speed); } assert.equal(p.leave, 0); assert.ok(Math.abs(p.z) > m.W2 + 2, 'over the touchline'); assert.ok(fast > 1 && fast < 3, `walks, ${fast.toFixed(1)} m/s`);
+});
