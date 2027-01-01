@@ -4,7 +4,7 @@ usage: python build_mocap.py <cmu-mocap/data> <human.bin> <out dir>"""
 import sys, json, gzip; from pathlib import Path; sys.path.insert(0, str(Path(__file__).parent))
 from bvhlib import *; from scipy.interpolate import PchipInterpolator
 D, R, OUT = Path(sys.argv[1]), Rig(sys.argv[2]), Path(sys.argv[3]); OUT.mkdir(parents=True, exist_ok=True); FPS = 30; ix = R.ix; J = R.J
-def clip(n): return R.retarget(load(D / f'{int(n.split("_")[0]):03d}' / f'{n}.bvh'), FPS)
+def clip(n, fps=FPS): k = n.split('_')[0]; return R.retarget(load(D / f'{int(k):03d}' / f'{n}.bvh'), fps, PERF.get(k, PERF['*']))
 def unyaw(L, r, yaw, o):  # remove a heading (scalar or per-frame) and an origin
     q = qaxis([0, 1, 0], -np.broadcast_to(yaw, (len(L),))); L = L.copy(); L[:, 0] = qmul(q, L[:, 0]); return L, qrot(q, r - o)
 clips = {}
@@ -50,7 +50,7 @@ def symloop(name, srcs, n=24, lo=.2, hi=.34, dirn=0.):
     """gait cycle built from the best half-cycle and its mirror image: perfectly closed even from a very short capture"""
     fps, best = 120, (1e9,)
     for src in srcs:
-        L, r = R.retarget(load(D / f'{int(src.split("_")[0]):03d}' / f'{src}.bvh'), fps); v = np.gradient(r, axis=0) * fps; h = np.unwrap(heading(L[:, 0])); md = np.arctan2(v[:, 0], v[:, 2]).mean(); G, P = R.fk(L, r)
+        L, r = clip(src, fps); v = np.gradient(r, axis=0) * fps; h = np.unwrap(heading(L[:, 0])); md = np.arctan2(v[:, 0], v[:, 2]).mean(); G, P = R.fk(L, r)
         rl = qrot(qaxis([0, 1, 0], -np.full(len(L), md))[:, None], P - r[:, None]); mi = [ix[b[:-1] + ('R' if b[-1] == 'L' else 'L')] if b[-1] in 'LR' else ix[b] for b in R.bones]; rm = rl[:, mi] * np.array([-1, 1, 1]); vel, vm = np.gradient(rl, axis=0) * 24, np.gradient(rm, axis=0) * 24
         for i in range(2, len(L) - int(lo * fps) - 2):
             for T in range(int(lo * fps), int(hi * fps)):
@@ -59,29 +59,78 @@ def symloop(name, srcs, n=24, lo=.2, hi=.34, dirn=0.):
                 if np.hypot(*(r[j] - r[i])[[0, 2]]) * fps / T < 6.8: continue
                 d = np.square(rl[j] - rm[i]).sum() + np.square(vel[j] - vm[i]).sum() * .3
                 if d < best[0]: best = (d, src, i, j, md)
-    e, src, i, j, md = best; L, r = R.retarget(load(D / f'{int(src.split("_")[0]):03d}' / f'{src}.bvh'), fps); T = j - i; disp = np.hypot(*(r[j] - r[i])[[0, 2]]); sp = disp / (T / fps)
+    e, src, i, j, md = best; L, r = clip(src, fps); T = j - i; disp = np.hypot(*(r[j] - r[i])[[0, 2]]); sp = disp / (T / fps)
     L, r = unyaw(L[i:j + 1], r[i:j + 1].copy(), md, 0 * r[0]); r -= np.linspace(0, 1, T + 1)[:, None] * (r[-1] - r[0]) * np.array([1, 0, 1]); r[:, [0, 2]] -= r[:, [0, 2]].mean(0); r[:, 1] -= np.linspace(-.5, .5, T + 1) * (r[-1, 1] - r[0, 1])
     M, rm = R.mirror(L, r); dq = qnorm(qmul(M[0], qinv(L[-1]))); idq = np.zeros_like(dq); idq[..., 0] = 1
     dq2 = qnorm(qmul(L[0], qinv(M[-1]))); H = [qmul(slerp(idq, dq, np.array(.5 * k / T)), qmul(slerp(idq, qnorm(qmul(L[0], qinv(M[-1]))), np.array(.5 * (1 - k / T))), L[k])) for k in range(T + 1)]
     H = np.stack(H); Hm, _ = R.mirror(H, r); full = np.concatenate([H[:-1], Hm[:-1]]); fr = np.concatenate([r[:-1], rm[:-1]]); N = len(full); _, P = R.fk(full, fr); a = int((P[:, ix['footL'], 2] - P[:, 0, 2]).argmax())
     tt = (a + np.arange(n) / n * N) % N; Lo, ro = resample(np.concatenate([full, full[:1]]), np.concatenate([fr, fr[:1]]), tt); store(name, Lo, ro, loop=1, dur=N / fps, speed=sp, dir=0.); print(f'{name:10s} {src} sym err {e:.3f} dur {N/fps:.2f}s speed {sp:.2f} stride {disp*2:.2f}')
-loop('walk', '35_01', minT=.9, maxT=1.3); loop('jog', '16_35'); loop('run', '16_45', minT=.5); symloop('sprint', ['143_01', '141_01', '141_02'])
+loop('walk', '35_01', minT=.9, maxT=1.3); loop('jog', '16_35'); loop('run', '16_45', minT=.5); 
+from gait import closed, Stride, take as grow
+def paces():
+    """steady running from a brisk 5.3 m/s to a full sprint, grown from the best recorded stride"""
+    L, r = R.retarget(load(D / '102' / '102_10.bvh'), 120, PERF['102']); st = Stride(R, closed(R, [('102_10', L[:114], r[:114])], .25, .42, 4.6)); k = 0
+    for v in (5.3, 6., 6.8, 7.6, 8.4, 9.2):
+        L, r, tr, on, _ = grow(R, st, [(0, v), (2.2, v)]); P = R.fk(L, r)[1]; x = P[:, ix['footL'], 2] - P[:, 0, 2]; pk = [i for i in range(40, len(x) - 2) if x[i] == x[max(0, i - 25):i + 26].max()]; a, b = pk[0], pk[1]; n = max(12, int(round((b - a) / 120 * 30)) * 2); tt = a + np.arange(n) / n * (b - a); Lo, ro = resample(L, r, tt)
+        k += 1; store(f'pace{k}', Lo, ro, loop=1, dur=(b - a) / 120, speed=v, dir=0.); print(f'pace{k} speed {v} dur {(b-a)/120:.3f}s')
+        if v == 7.6: store('sprint', Lo, ro, loop=1, dur=(b - a) / 120, speed=v, dir=0.)
+paces()
 loop('back', '141_31', minT=.5, maxT=1.1, seg=(25, 95)); loop('sideL', '102_27', minT=.4, maxT=1.0); loop('shuffL', '143_40', minT=.5, maxT=1.3)
-def upright(L, r, deg):
-    """tilt a body that hangs forward back over its feet; the soles stay flat"""
-    G, _ = R.fk(L, r); q = qaxis([1, 0, 0], np.radians(-deg)); L = L.copy(); L[:, 0] = qmul(q, L[:, 0]); N, _ = R.fk(L, r)
-    for s_ in 'LR': L[:, ix['foot' + s_]] = qmul(qinv(N[:, ix['shin' + s_]]), G[:, ix['foot' + s_]])
+# ---- ways of standing, from recordings of people who just stood there
+def gauss(x, sg):
+    n = int(3 * sg) + 1; k = np.exp(-.5 * (np.arange(-n, n + 1) / sg) ** 2); k /= k.sum(); p = np.pad(x, [(n, n)] + [(0, 0)] * (x.ndim - 1), 'edge'); return np.stack([np.convolve(c, k, 'valid') for c in p.reshape(len(p), -1).T], 1).reshape(x.shape)
+def smoothq(L, sg): return qnorm(np.stack([gauss(qcont(L[:, i][:, None])[:, 0], sg) for i in range(L.shape[1])], 1))
+def pitch(q): u = qrot(q, np.array([0, 1., 0])[None]); return np.arctan2(u[:, 2], u[:, 1])
+def level(L, r, keep=.25, back=38):
+    """the game aims the head, so it starts out level and straight above the chest, with a little of the life it had; nobody bends the neck further back than `back` degrees"""
+    G, _ = R.fk(L, r); c, h = G[:, ix['chest']], G[:, ix['head']]; yc = heading(c); flat = qaxis([0, 1, 0], yc); rel = qcont(qmul(qinv(flat), h)[:, None])[:, 0]; m = np.median(rel, 0); m /= np.linalg.norm(m); life = np.stack([slerp(np.array([1., 0, 0, 0]), qmul(x, qinv(m)), np.array(keep)) for x in rel]); tip = np.maximum(0, np.degrees(pitch(c)) - back)
+    want = qmul(qmul(flat, life), qaxis([1, 0, 0], np.radians(tip))); G = G.copy(); G[:, ix['head']] = want; G[:, ix['neck']] = slerp(c, want, np.array(.5)); return R.local(G)
+def grounded(L, r, width=None):
+    """both soles rest on the grass for the whole clip, where they were on average (or `width` metres apart)"""
+    G, P = R.fk(L, r); n = len(L); T = {s_: P[:, ix['foot' + s_]].mean(0) for s_ in 'LR'}
+    if width: add = (width - abs(T['L'][0] - T['R'][0])) / 2; T['L'][0] += add; T['R'][0] -= add
+    for s_ in 'LR':
+        t = T[s_]; t[1] = J[ix['foot' + s_], 1]; y = np.angle(np.exp(1j * heading(G[:, ix['foot' + s_]])).mean()); Q = np.broadcast_to(qaxis([0, 1, 0], y), (n, 4)); L = R.reach(L, r, 'thigh' + s_, 'shin' + s_, 'foot' + s_, np.broadcast_to(t, (n, 3)), Q); L[:, ix['toe' + s_]] = [1, 0, 0, 0]
     return L
-def calm(L, keep):
-    """the game aims the head, so a performer's glances around the studio only get in its way: keep a little life around the head position they had most"""
-    L = L.copy()
-    for b in ('neck', 'head'):
-        i = ix[b]; q = qcont(L[:, i][:, None])[:, 0]; m = np.median(q, 0); m /= np.linalg.norm(m); L[:, i] = np.stack([slerp(m, x, np.array(keep)) for x in q])
+SLOW = 10  # standing people move slowly: a few frames per second are enough
+def piece(src, t0, t1, mirror=False, lean=0):
+    """seconds t0 to t1 of a recording, facing forward, hips over the origin, both feet planted, head level"""
+    L, r = clip(src); i, j = int(t0 * FPS), min(len(L), int(t1 * FPS)); L, r = smoothq(L[i:j], 2.5), gauss(r[i:j], 2.5)
+    if mirror: L, r = R.mirror(L, r)
+    G, P = R.fk(L, r); y = np.angle((np.exp(1j * heading(G[:, 0])) + np.exp(1j * heading(G[:, ix['chest']]))).mean()); mv = [np.ptp(P[:, ix['foot' + s_]], axis=0)[[0, 2]].max() for s_ in 'LR']; L, r = unyaw(L, r, y, np.array([r[:, 0].mean(), 0, r[:, 2].mean()]))
+    if lean: q = qaxis([1, 0, 0], np.radians(lean)); L[:, 0] = qmul(q[None], L[:, 0])
+    L = level(grounded(L, r), r); print(f'  {src} {t0}-{t1}: feet moved {mv[0]:.2f} {mv[1]:.2f}'); return L, r
+def sway(name, L, r, slow=1.3, **k):
+    """there and back again, coming to rest at both ends: closes any calm piece"""
+    T = len(L) / FPS * 2 * slow; n = int(T * SLOW); t = (1 - np.cos(np.arange(n) / n * 2 * np.pi)) / 2 * (len(L) - 1); Lo, ro = resample(L, r, t); store(name, grounded(Lo, ro), ro, loop=1, dur=n / SLOW, speed=0, dir=0, **k); G, P = R.fk(Lo, ro); f = lambda b: np.degrees(pitch(G[:, ix[b]])).mean(); w = P[:, ix['footL']].mean(0) - P[:, ix['footR']].mean(0)
+    print(f'{name:10s} {n / SLOW:.1f}s lean hips {f("hips"):.0f} chest {f("chest"):.0f}  feet apart {w[0]:.2f} ahead {w[2]:+.2f}  hips {ro[:, 1].mean() / J[0][1]:.2f}  hands', P[:, ix['handL']].mean(0).round(2), P[:, ix['handR']].mean(0).round(2)); return Lo, ro
+def between(A, B, w):
+    """a stance part of the way from A to B (each a loop); runs as long as A"""
+    (La, ra), (Lb, rb) = A, B; n = len(La); Lb, rb = resample(np.concatenate([Lb, Lb[:1]]), np.concatenate([rb, rb[:1]]), np.arange(n) / n * len(Lb)); return slerp(La, Lb, np.array(w)), ra * (1 - w) + rb * w
+# relaxed: weight over both feet or on one leg, arms hanging
+rel = [sway('idle' + (str(i_ + 1) if i_ else ''), *piece(*a_, lean=l_), slow=1.3 if a_[2] - a_[1] > 3.2 else 1.8) for i_, (a_, l_) in enumerate([(('82_08', .2, 8.5), 2), (('142_03', 2.5, 8.8), 0), (('18_08', 2.3, 9), 0), (('76_09', 4.3, 7.9), 0), (('76_09', 10.6, 13.1), 0), (('104_43', 0, 2.9), 0), (('137_41', 19.4, 23.9), -2)])]
+# play has stopped: hands on the hips, or on the knees to catch a breath
+for i_, (a_, l_) in enumerate([(('137_37', 32.9, 35), 0), (('137_41', 34.2, 36.7), 2), (('137_37', 1.8, 3.4), 0), (('137_28', 18.6, 20.7), 0), (('114_03', 11.9, 14.6), 0), (('40_10', 39.1, 43.3), 3), (('40_10', 46.9, 49.7), 2)]): sway('hips' + (str(i_ + 1) if i_ else ''), *piece(*a_, lean=l_), slow=1.3 if a_[2] - a_[1] > 3.2 else 2.)
+def handq(s_, fd, pn):
+    """turn of a hand whose fingers point along fd and whose palm looks along pn"""
+    fo = J[ix['hand' + s_]] - J[ix['fore' + s_]]; fo = fo / np.linalg.norm(fo); p0 = np.cross(fo, R.THUMB[s_]) * (1 if s_ == 'L' else -1); return frames(np.array([fd], float), np.array([pn], float), fo, p0)[0]
+def hands(L, r, T, pole, fd=None, pn=None):
+    """both wrists to the same place for the whole clip; given for the left hand (+x), mirrored for the right"""
+    n = len(L); T = np.asarray(T, float); T = np.broadcast_to(T, (n, 3)) if T.ndim == 1 else T
+    for s_, sg in (('L', 1), ('R', -1)): m = np.array([sg, 1, 1.]); Q = None if fd is None else np.broadcast_to(handq(s_, np.array(fd) * m, np.array(pn) * m), (n, 4)); L = R.reach(L, r, 'arm' + s_, 'fore' + s_, 'hand' + s_, T * m, Q, np.array(pole, float) * m)
     return L
-def still(name, src, a, b, blend=12, tilt=0, gaze=None, **k):
-    L, r = clip(src); b = min(b, len(L) - 1); L, r = L[a:b + 1], r[a:b + 1].copy(); L, r = unyaw(L, r, heading(L[:, 0]).mean(), np.array([r[:, 0].mean(), 0, r[:, 2].mean()])); L = upright(L, r, tilt); L = L if gaze is None else calm(L, gaze); n = len(L) - blend
+L_, r_ = piece('137_01', 10.3, 11.7); r_[:, 1] -= .02; L_ = level(grounded(L_, r_, .44), r_); P_ = R.fk(L_, r_)[1]; kn = (P_[:, ix['shinL']] * [1, 1, 1] + P_[:, ix['shinR']] * [-1, 1, 1]) / 2; sway('knees', hands(L_, r_, kn.mean(0) + [.045, .125, .035], (.8, .2, -.5), (-.14, -.86, .48), (-.30, -.40, -.86)), r_, slow=2.)
+for k_ in (1, 6):  # arms folded: coaches, people who watch
+    L_, r_ = rel[k_]; n_ = len(L_); breath = np.sin(np.arange(n_) / n_ * 4 * np.pi)[:, None] * [0, .004, .006]; fold = lambda L, s_, T, fd, pn: R.reach(L, r_, 'arm' + s_, 'fore' + s_, 'hand' + s_, np.array(T) + breath, np.broadcast_to(handq(s_, fd, pn), (n_, 4)), np.array([.75 if s_ == 'L' else -.75, -.7, -.05]))
+    store('folded' + ('' if k_ == 1 else '2'), fold(fold(L_, 'R', (.105, 1.20, .185), (.93, .10, -.30), (-.25, .0, -.97)), 'L', (-.115, 1.255, .225), (-.93, .22, -.28), (.25, -.05, -.97)), r_, loop=1, dur=n_ / SLOW, speed=0, dir=0)
+set_ = sway('ready', *piece('140_06', 2.9, 5.0), slow=1.6)
+L_, r_ = piece('140_06', 2.9, 5.0); L_ = grounded(L_, r_, .50); w_ = np.sin(np.arange(len(L_)) / len(L_) * np.pi)[:, None]; gks = sway('gkready', hands(L_, r_, np.array([.335, .93, .40]) + w_ * [.02, .03, -.02], (.75, -.55, -.5), (.28, .22, .93), (-.45, -.10, .55)), r_, slow=1.6)
+L_, r_ = between(rel[1], gks, .5); L_ = grounded(L_, r_); store('gkalert', level(L_, r_), r_, loop=1, dur=len(L_) / SLOW, speed=0, dir=0)
+for i_, (a_, w_) in enumerate([(rel[1], .5), (rel[5], .42), (rel[3], .55)]): L_, r_ = between(a_, set_, w_); L_ = grounded(L_, r_); store('alert' + (str(i_ + 1) if i_ else ''), level(L_, r_), r_, loop=1, dur=len(L_) / SLOW, speed=0, dir=0)
+def still(name, src, a, b, blend=12, keep=1., **k):
+    L, r = clip(src); b = min(b, len(L) - 1); L, r = L[a:b + 1], r[a:b + 1].copy(); L, r = unyaw(L, r, heading(L[:, 0]).mean(), np.array([r[:, 0].mean(), 0, r[:, 2].mean()])); n = len(L) - blend
     w = np.linspace(0, 1, blend); L[:blend] = np.stack([slerp(L[n + i], L[i], np.array(w[i])) for i in range(blend)]); r[:blend] = r[n:n + blend] * (1 - w[:, None]) + r[:blend] * w[:, None]; store(name, L[:n], r[:n], loop=1, dur=n / FPS, speed=0, dir=0, **k); print(name, src, f'{n/FPS:.1f}s')
-still('idle', '139_02', 10, 190, tilt=5.5, gaze=.3); still('idle2', '76_09', 2, 134, tilt=3.5, gaze=.3); still('wait', '141_20', 40, 150, gaze=.3); still('talk', '139_25', 20, 150, tilt=4); still('stretch', '141_13', 5, 88); still('wave', '141_16', 5, 70); still('dance', '143_34', 20, 180); still('dance2', '143_35', 30, 200)
+still('talk', '139_25', 20, 150); still('stretch', '141_13', 5, 88); still('wave', '141_16', 5, 70); still('dance', '143_34', 20, 180); still('dance2', '143_35', 30, 200)
 def action(name, src, a, b, key=None, mirror=False, yaw_at=None, inplace=False, foot=None):
     L, r = clip(src); L, r = (R.mirror(L, r) if mirror else (L, r)); b = min(b, len(L) - 1); k = key if key is not None else a; y = heading(L[max(a, k - 10):k + 1, 0]) if yaw_at is None else heading(L[yaw_at:yaw_at + 1, 0]); yaw = np.angle(np.exp(1j * y).mean())
     o = np.array([r[k, 0], 0, r[k, 2]]); L, r = unyaw(L[a:b + 1], r[a:b + 1], yaw, o)
@@ -141,7 +190,6 @@ def author(name, keys, loop=0, **meta):
 hip0 = J[0]; fl0, fr0 = J[ix['footL']], J[ix['footR']]; hy = hip0[1]; fy = fl0[1]
 ready = dict(hip=(0, hy - .17, -.03), hrot=(18, 0, 0), srot=(16, 0, 0), head=(-28, 0, 0), handL=(.36, .92, .36), handR=(-.36, .92, .36), footL=(.26, fy, 0), footR=(-.26, fy, 0), frL=(0, 18, 0), frR=(0, -18, 0), wrL=(-25, 0, 0), wrR=(-25, 0, 0))
 def mix(a, **k): d = dict(a); d.update(k); return d
-author('gkready', [(0, ready), (.5, mix(ready, hip=(.03, hy - .185, -.03), handL=(.38, .90, .36))), (1.0, mix(ready, hip=(-.02, hy - .165, -.02))), (1.5, ready)], loop=1)
 # dive to the keeper's left (+x): body turns horizontal, both hands lead. root x is added by the simulation
 load_ = mix(ready, hip=(.12, hy - .30, 0), hrot=(16, 0, -16), handL=(.5, .75, .3), handR=(-.1, .75, .4), footL=(.34, fy, .0), footR=(-.3, fy, 0))
 dv = lambda h, hz: dict(hip=(.35, h, 0), hrot=(4, 0, -hz), srot=(0, 0, -10), head=(0, 0, 18), handL=(.35 + 1.08 * np.sin(np.radians(hz + 14)), h + .98 * np.cos(np.radians(hz + 14)) + .02, .14), handR=(.35 + 1.05 * np.sin(np.radians(hz + 6)), h + 1.0 * np.cos(np.radians(hz + 6)) + .16, .16), elbL=(0, -.3, -1), elbR=(0, 1, -.5), footL=(-.42, max(h - .12, .1), -.10), footR=(-.26, h + .04, .10), knL=(.2, -.3, 1), knR=(.5, .4, 1))

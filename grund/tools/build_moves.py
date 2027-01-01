@@ -2,13 +2,12 @@
 Every frame knows where the body is going, so the game can look up the moment that fits what a player is about to do.
 usage: python build_moves.py <cmu-mocap/data> <human.bin> <out dir>"""
 import sys, json, gzip; from pathlib import Path; from concurrent.futures import ProcessPoolExecutor; sys.path.insert(0, str(Path(__file__).parent))
-from bvhlib import *
+from bvhlib import *; from gait import closed, Stride, take as run
 D, R, OUT = Path(sys.argv[1]), Rig(sys.argv[2]), Path(sys.argv[3]); FPS, SUB = 30, 4; ix, J = R.ix, R.J
 # name, first and last second (None = to the end), kind: '' free movement, 'low' = the crouched defending stance
 SEGS = [(n, a, b, k) for n, a, b, k in [
     # (cut where the performer shields the face with both arms)
-    # full speed, from standing and to a stop
-    ('143_01', .1, None, ''), ('141_01', .1, None, ''), ('143_02', .1, 1.7, ''), ('143_03', .7, None, ''), ('141_03', .5, None, ''), ('141_34', .3, None, ''), ('143_42', .2, None, ''),
+    # fast, from standing and to a stop (the real sprint is grown in gait.py)
     ('139_10', .9, 4.7, ''), ('139_12', .4, 6.9, ''), ('139_13', .5, None, ''), ('143_04', 1.1, None, ''),
     ('127_08', .1, None, ''), ('127_07', .1, None, ''), ('102_10', .1, None, ''), ('104_48', .1, None, ''),
     # starts and stops
@@ -26,7 +25,7 @@ def gauss(x, s):  # smoothing that carries straight on past the ends
 def one(seg):
     n, a, b, kind = seg; p = D / f'{int(n.split("_")[0]):03d}' / f'{n}.bvh'
     if not p.exists(): return seg, None
-    hi = FPS * SUB; L, r = R.retarget(load(p), hi); T = len(L); G, P = R.fk(L, r)
+    hi = FPS * SUB; k_ = n.split('_')[0]; L, r = R.retarget(load(p), hi, PERF.get(k_, PERF['*'])); T = len(L); G, P = R.fk(L, r)
     # the ground track: hips without their sway, and the way hips and chest face on average
     y = np.unwrap(np.unwrap(heading(G[:, 0])) * .5 + .5 * np.unwrap(heading(G[:, ix['chest']]) - heading(G[:, 0])) + .5 * np.unwrap(heading(G[:, 0]))); yaw = gauss(y, .13 * hi); pos = np.stack([gauss(r[:, 0], .15 * hi), gauss(r[:, 2], .15 * hi)], 1)
     con = []; floor = []; sp = np.hypot(np.gradient(pos[:, 0]), np.gradient(pos[:, 1])) * hi
@@ -43,7 +42,14 @@ head, blob, total = {}, bytearray(), 0
 def put(a):
     while len(blob) % 4: blob.append(0)
     o = len(blob); blob.extend(a.tobytes()); return o
-with ProcessPoolExecutor(4) as ex: res = list(ex.map(one, SEGS))
+def grown():
+    """sprints: speeding up, slowing down and running curves"""
+    hi = FPS * SUB; L, r = R.retarget(load(D / '102' / '102_10.bvh'), hi, PERF['102']); st = Stride(R, closed(R, [('102_10', L[:int(.95 * hi)], r[:int(.95 * hi)])], .25, .42, 4.6))
+    for name, prof, w in (('up1', [(0, 4.3), (2.3, 8.9), (2.6, 9.1)], 0), ('up2', [(0, 4.3), (1., 7.2), (1.5, 7.4)], 0), ('down1', [(0, 8.8), (1.5, 4.3)], 0), ('down2', [(0, 7.2), (1.1, 4.3)], 0), ('bend1', [(0, 5.5), (1.7, 5.5)], .55), ('bend2', [(0, 5.5), (1.7, 5.5)], 1.05), ('bend3', [(0, 6.9), (1.7, 6.9)], .4), ('bend4', [(0, 6.9), (1.7, 6.9)], .8), ('bend5', [(0, 8.3), (1.6, 8.3)], .4)):
+        L, r, tr, on, v = run(R, st, prof, w); f = np.arange(0, len(L) - SUB, SUB); bits = np.zeros(len(f), int)
+        for j in range(SUB): bits |= (on[f + j, 0].astype(int) << j) | (on[f + j, 1].astype(int) << (4 + j))
+        t = tr[f].copy(); t[:, :2] -= t[0, :2]; yield (name, 0, None, ''), dict(L=L[f], r=r[f], t=t, c=bits, cov=[float(x) for x in on.mean(0)], v=float(v.max()))
+with ProcessPoolExecutor(4) as ex: res = list(ex.map(one, SEGS)) + list(grown())
 for (n, a, b, kind), c in res:
     if c is None: print(n, 'missing'); continue
     q = np.stack([qcont(c['L'][:, i][:, None])[:, 0] for i in range(c['L'].shape[1])], 1)[..., [1, 2, 3, 0]]

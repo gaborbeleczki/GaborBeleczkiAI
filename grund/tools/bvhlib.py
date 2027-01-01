@@ -94,6 +94,14 @@ class Rig:
             for n, u, w, r in (('thigh', K - H, fw, sh - th), ('shin', N - K, fw, ft - sh)): G[:, I[n + s]] = frames(u, w, r, z)
         L = self.local(G); L = np.stack([qcont(L[:, i][:, None])[:, 0] for i in range(L.shape[1])], 1); G, P = self.fk(L, root); root[:, 1] -= np.percentile(np.minimum(P[:, I['toeL'], 1] - J[I['toeL'], 1], P[:, I['toeR'], 1] - J[I['toeR'], 1]), 4)
         return L, root
+    def reach(self, L, root, up, lo, end, T, Q=None, pole=None):
+        """bends one limb so that its end (ankle, wrist) gets to T (n,3) turned like Q (n,4); knee or elbow towards pole, or the way it pointed before"""
+        J, I = self.J, self.ix; G, P = self.fk(L, root); i, j, k = I[up], I[lo], I[end]; A = P[:, i]; l1, l2 = np.linalg.norm(J[j] - J[i]), np.linalg.norm(J[k] - J[j]); d = np.asarray(T, float) - A; D_ = np.linalg.norm(d, axis=1, keepdims=True); D1 = np.clip(D_, abs(l1 - l2) + .02, (l1 + l2) * .9985); e = d / D_
+        w = (P[:, j] - A if pole is None else np.broadcast_to(np.asarray(pole, float), d.shape)); w = w - e * (w * e).sum(1, keepdims=True); w = w / np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-6); ca = (l1 * l1 + D1 * D1 - l2 * l2) / (2 * l1 * D1); K = A + e * l1 * ca + w * l1 * np.sqrt(np.maximum(0, 1 - ca * ca)); N = A + e * D1
+        # turn both bones the short way: no twist is added
+        def turn(a, b): a = a / np.linalg.norm(a, axis=1, keepdims=True); b = b / np.linalg.norm(b, axis=1, keepdims=True); return qnorm(np.concatenate([1 + (a * b).sum(1, keepdims=True), np.cross(a, b)], 1))
+        q1 = turn(P[:, j] - A, K - A); G2 = G.copy(); G2[:, i] = qmul(q1, G[:, i]); f1 = qrot(q1, P[:, k] - P[:, j]); q2 = turn(f1, N - K); G2[:, j] = qmul(q2, qmul(q1, G[:, j])); G2[:, k] = G[:, k] if Q is None else Q
+        L = L.copy(); pr = self.par; L[:, i] = qmul(qinv(G[:, pr[i]]), G2[:, i]); L[:, j] = qmul(qinv(G2[:, i]), G2[:, j]); L[:, k] = qmul(qinv(G2[:, j]), G2[:, k]); return qnorm(L)
     def mirror(self, L, root):
         L = L.copy(); M = L.copy()
         for i, b in enumerate(self.bones):
