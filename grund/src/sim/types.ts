@@ -15,11 +15,17 @@ export interface MatchCfg {
   seed: number; teams: [TeamDef, TeamDef]; pitch: PitchCfg; surface: string; wind: V3; /** real seconds per half */ halfSec: number;
   offside: boolean; fouls: boolean; keepers: boolean; /** 0 easy .. 3 legend: how sharp the side playing against the human is */ difficulty: number; human: 0 | 1 | -1; /** stay on one player all match */ lockId?: number; /** street rules: first to n goals */ firstTo?: number; extraTime?: boolean; penalties?: boolean; subs: number; /** open world: no rules, no clock, just a player, a ball and a city */ free?: boolean; solids?: SolidSet; /** nothing but a shoot-out */ pensOnly?: boolean;
 }
-export type ActKind = 'pass' | 'shot' | 'drive' | 'cross' | 'header' | 'volley' | 'poke' | 'slide' | 'throwin' | 'dive' | 'gkcatch' | 'gkhold' | 'gkthrow' | 'gkup' | 'fall' | 'getup' | 'chest' | 'thigh' | 'celebrate' | 'despair' | 'skill';
+export type ActKind = 'pass' | 'shot' | 'drive' | 'cross' | 'header' | 'volley' | 'poke' | 'slide' | 'throwin' | 'dive' | 'gkcatch' | 'gkhold' | 'gkthrow' | 'gkroll' | 'punt' | 'gkup' | 'fall' | 'getup' | 'chest' | 'thigh' | 'celebrate' | 'despair' | 'skill';
 export interface KickSpec { kind: 'pass' | 'through' | 'lob' | 'cross' | 'shot' | 'clear' | 'throw'; to?: P; x: number; z: number; y: number; power: number; side: number; low?: boolean; first?: boolean; /** how likely the passer thought it was to arrive */ pr?: number; /** a wall to clear: distance to it and the height the ball must have there */ over?: { d: number; h: number } }
-export interface Act { k: ActKind; t: number; hit: number; dur: number; done: boolean; foot: 'L' | 'R'; spec?: KickSpec; dx: number; dz: number; y: number; v: number; clip?: string; /** kicks: played on the run, and where the ball was struck */ run?: boolean; px?: number; py?: number; pz?: number }
+export interface Act { k: ActKind; t: number; hit: number; dur: number; done: boolean; foot: 'L' | 'R'; spec?: KickSpec; dx: number; dz: number; y: number; v: number; clip?: string; /** kicks: played on the run, and where the ball was struck */ run?: boolean; px?: number; py?: number; pz?: number; /** headers: where the ball will be */ mx?: number; mz?: number }
 /** where the ball lies when it is kicked, seen from the hips: metres towards the target and out to the side of the kicking foot. In recorded kicks the hips always pass beside the ball, further out the harder the strike */
 export const spot = (k: ActKind, foot: 'L' | 'R', dx: number, dz: number): [number, number] => { const f = k === 'pass' ? 0.31 : 0.25, l = (k === 'pass' ? 0.33 : 0.52) * (foot === 'L' ? 1 : -1); return [dx * f + dz * l, dz * f - dx * l]; };
+/** seen from his hips in metres, for a player of 1.82 m: ball ahead of him when he heads it, and the hands when a throw-in leaves them (to the side, up, ahead) */
+export const AHEAD = 0.62, THROW = [0, 1.9, 0.6];
+/** how a keeper gives the ball back: where it leaves hand or foot (to that side, up, ahead), after how many seconds, and how long it all takes. DROP: seconds the ball falls before a drop kick */
+export const GIVE: Partial<Record<ActKind, number[]>> = { gkroll: [0.16, 0.4, 0.71, 0.42, 1.05], gkthrow: [0.26, 2.03, 0.39, 0.49, 1.15], punt: [0.07, 0.56, 0.92, 0.64, 1.35] }, DROP = 0.3;
+/** a ball in the air and how he gets to it: when, where, and how far he has to jump */
+export interface Meet extends V3 { t: number; lift: number }
 export interface PStat { goals: number; assists: number; shots: number; onT: number; xg: number; pass: number; passOk: number; tackles: number; inter: number; saves: number; fouls: number; dist: number; touches: number; keyPass: number; dribbles: number }
 export const pstat = (): PStat => ({ goals: 0, assists: 0, shots: 0, onT: 0, xg: 0, pass: 0, passOk: 0, tackles: 0, inter: 0, saves: 0, fouls: 0, dist: 0, touches: 0, keyPass: 0, dribbles: 0 });
 export class P {

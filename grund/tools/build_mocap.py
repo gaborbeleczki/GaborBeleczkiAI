@@ -1,5 +1,5 @@
 """Builds the animation library from the CMU motion capture database (free to use, credit CMU) plus
-IK-authored football actions that nobody captured (keeper dives, slide tackle, throw-in ...).
+football actions that nobody captured (headers, tackles, keeper dives, throw-in ...), see acts.py.
 usage: python build_mocap.py <cmu-mocap/data> <human.bin> <out dir>"""
 import sys, json, gzip; from pathlib import Path; sys.path.insert(0, str(Path(__file__).parent))
 from bvhlib import *; from scipy.interpolate import PchipInterpolator
@@ -170,7 +170,7 @@ def kick(name, src, t0=-.55, t1=.75, make=lambda c: c):
     c = make(kicks.strike(R, clip, src)); L, r, m = kicks.cut(R, c, t0, t1); store(name, L, r, **m); print(name, src, 'hips at the strike', c['r'][c['key']].round(2), 'foot', round(c['v'], 1), 'm/s')
 kick('shot', '11_01'); kick('shot2', '10_06'); kick('shot3', '10_03'); kick('drive', '10_02'); kick('cross', '10_05'); kick('chip', '10_01')
 kick('pass', '10_01', -.45, .6, lambda c: kicks.inside(R, kicks.upright(R, c, 15))); kick('pass2', '10_02', -.45, .6, lambda c: kicks.inside(R, kicks.upright(R, c, 13), back=.5, up=.28, through=.62, high=.27, arms=.8))
-action('jump', '118_10', 38, 78, 56); action('leap', '118_20', 50, 100, 70); action('plane', '143_36', 15, 150); 
+action('jump', '118_10', 38, 78, 56); action('plane', '143_36', 15, 150); 
 def tumble(name, parts, blend=6):
     """a fall and the way back up as one piece; parts lie in the same position where they meet and are turned to line up there"""
     A = None
@@ -184,73 +184,10 @@ def tumble(name, parts, blend=6):
     store(name, L, r, loop=0, dur=(len(L) - 1) / FPS, key=0.); print(name, f'{(len(L)-1)/FPS:.2f}s, turned back {np.degrees(e):.0f} deg, hips', r[::6, 1].round(2))
 tumble('tumble', [('128_09', 9, 41), ('128_10', 36, 78)]); tumble('fallback', [('90_18', 20, 42), ('128_10', 36, 78)])
 
-# ---- authored actions: key poses solved with two-bone IK
-def ident(): L = np.zeros((len(R.bones), 4)); L[:, 0] = 1; return L
-def eul(x=0, y=0, z=0): x, y, z = np.radians([x, y, z]); return qmul(qmul(qaxis([0, 1, 0], y), qaxis([1, 0, 0], x)), qaxis([0, 0, 1], z))
-def solve(p):
-    """p: hip=(x,y,z), hrot, srot (spine+chest), head, handL/R, footL/R targets in clip space, pole hints"""
-    G = np.zeros((len(R.bones), 4)); G[:, 0] = 1; P = np.zeros((len(R.bones), 3)); par = R.par
-    hr = eul(*p.get('hrot', (0, 0, 0))); P[0] = p['hip']; G[0] = hr; s = qmul(hr, slerp(np.array([1, 0, 0, 0.]), eul(*p.get('srot', (0, 0, 0))), np.array(.5))); c = qmul(hr, eul(*p.get('srot', (0, 0, 0))))
-    def put(b, g): i = ix[b]; pr = par[i]; P[i] = P[pr] + qrot(G[pr], J[i] - J[pr]); G[i] = g
-    put('spine', s); put('chest', c); put('neck', qmul(c, eul(*np.array(p.get('head', (0, 0, 0))) * .5))); put('head', qmul(c, eul(*p.get('head', (0, 0, 0)))))
-    def limb(up, lo, end, target, pole, base):
-        i, j, k = ix[up], ix[lo], ix[end]; pr = par[i]; P[i] = P[pr] + qrot(G[pr], J[i] - J[pr]); a, b = np.linalg.norm(J[j] - J[i]), np.linalg.norm(J[k] - J[j]); d = np.array(target, float) - P[i]; D_ = np.clip(np.linalg.norm(d), abs(a - b) + .02, a + b - .004); u = d / (np.linalg.norm(d) + 1e-9)
-        pl = np.array(pole, float); pl = pl - u * (pl @ u); pl /= np.linalg.norm(pl) + 1e-9; ca = (a * a + D_ * D_ - b * b) / (2 * a * D_); kn = P[i] + u * a * ca + pl * a * np.sqrt(max(0, 1 - ca * ca)); en = P[i] + u * D_
-        def frame(y, z): y = y / np.linalg.norm(y); z = z - y * (z @ y); z /= np.linalg.norm(z); return np.stack([np.cross(y, z), y, z], 1)
-        def orient(bone, chd, dirw, hint_rest):  # rotate rest bone direction to dirw keeping the bend plane
-            rd = J[ix[chd]] - J[ix[bone]]; A = frame(rd, np.array(hint_rest, float)); Bm = frame(dirw, pl); M = Bm @ A.T; return mat2q(M)
-        G[i] = orient(up, lo, kn - P[i], base); P[j] = kn; G[j] = orient(lo, end, en - kn, base); P[k] = en
-    for s_ in 'LR':
-        sg = 1 if s_ == 'L' else -1; put('clav' + s_, qmul(c, eul(*p.get('clav' + s_, (0, 0, 0)))))
-        limb('arm' + s_, 'fore' + s_, 'hand' + s_, p.get('hand' + s_, P[0] + qrot(hr, np.array([sg * .35, .1, .15]))), p.get('elb' + s_, qrot(c, np.array([sg * .5, -.4, -.8]))), (0, 0, -1)); G[ix['hand' + s_]] = qmul(G[ix['fore' + s_]], eul(*p.get('wr' + s_, (0, 0, 0))))
-        limb('thigh' + s_, 'shin' + s_, 'foot' + s_, p['foot' + s_], p.get('kn' + s_, qrot(hr, np.array([sg * .25, 0, 1]))), (0, 0, 1)); fr = p.get('fr' + s_); G[ix['foot' + s_]] = eul(*fr) if fr is not None else qmul(G[ix['shin' + s_]], eul(*p.get('ank' + s_, (0, 0, 0)))); put('toe' + s_, G[ix['foot' + s_]])
-    return R.local(G[None])[0], np.array(p['hip'], float)
-def mat2q(M):
-    t = np.trace(M)
-    if t > 0: s = np.sqrt(t + 1) * 2; q = [s / 4, (M[2, 1] - M[1, 2]) / s, (M[0, 2] - M[2, 0]) / s, (M[1, 0] - M[0, 1]) / s]
-    else:
-        i = int(np.argmax(np.diag(M))); j, k = (i + 1) % 3, (i + 2) % 3; s = np.sqrt(max(1e-9, M[i, i] - M[j, j] - M[k, k] + 1)) * 2; q = [0] * 4; q[0] = (M[k, j] - M[j, k]) / s; q[i + 1] = s / 4; q[j + 1] = (M[j, i] + M[i, j]) / s; q[k + 1] = (M[k, i] + M[i, k]) / s
-    return np.array(q) / np.linalg.norm(q)
-def author(name, keys, loop=0, **meta):
-    T = [k[0] for k in keys]; S = [solve(k[1]) for k in keys]; n = int(round(T[-1] * FPS)) + 1; Q = np.stack([s[0] for s in S]); Q = np.stack([qcont(Q[:, i][:, None])[:, 0] for i in range(Q.shape[1])], 1)
-    # one smooth curve through all key poses: the body only comes to rest where it turns around
-    X = np.concatenate([Q.reshape(len(T), -1), np.stack([s[1] for s in S])], 1); K = np.array(T, float)
-    if loop: K, X = np.concatenate([K[:-1] - K[-1], K, K[1:] + K[-1]]), np.concatenate([X[:-1], X, X[1:]])
-    Y = PchipInterpolator(K, X)(np.arange(n) / FPS); L = qnorm(Y[:, :-3].reshape(n, -1, 4)); r = Y[:, -3:]
-    store(name, L, r, loop=loop, dur=T[-1], speed=0, dir=0, **meta); print(name, 'authored', T[-1])
-hip0 = J[0]; fl0, fr0 = J[ix['footL']], J[ix['footR']]; hy = hip0[1]; fy = fl0[1]
-ready = dict(hip=(0, hy - .17, -.03), hrot=(18, 0, 0), srot=(16, 0, 0), head=(-28, 0, 0), handL=(.36, .92, .36), handR=(-.36, .92, .36), footL=(.26, fy, 0), footR=(-.26, fy, 0), frL=(0, 18, 0), frR=(0, -18, 0), wrL=(-25, 0, 0), wrR=(-25, 0, 0))
-def mix(a, **k): d = dict(a); d.update(k); return d
-# dive to the keeper's left (+x): body turns horizontal, both hands lead. root x is added by the simulation
-load_ = mix(ready, hip=(.12, hy - .30, 0), hrot=(16, 0, -16), handL=(.5, .75, .3), handR=(-.1, .75, .4), footL=(.34, fy, .0), footR=(-.3, fy, 0))
-dv = lambda h, hz: dict(hip=(.35, h, 0), hrot=(4, 0, -hz), srot=(0, 0, -10), head=(0, 0, 18), handL=(.35 + 1.08 * np.sin(np.radians(hz + 14)), h + .98 * np.cos(np.radians(hz + 14)) + .02, .14), handR=(.35 + 1.05 * np.sin(np.radians(hz + 6)), h + 1.0 * np.cos(np.radians(hz + 6)) + .16, .16), elbL=(0, -.3, -1), elbR=(0, 1, -.5), footL=(-.42, max(h - .12, .1), -.10), footR=(-.26, h + .04, .10), knL=(.2, -.3, 1), knR=(.5, .4, 1))
-lie = mix(dv(.18, 93), head=(-6, 0, 10), handL=(1.14, .07, .3), handR=(1.0, .2, .36), footL=(-.44, .1, -.14), footR=(-.36, .2, .14), knL=(.2, .1, 1), knR=(.4, .5, 1))
-curl = mix(lie, hip=(.33, .19, 0), hrot=(8, 0, -84), srot=(16, 0, -4), handL=(.86, .08, .36), handR=(.74, .26, .42), footL=(-.26, .1, -.1), footR=(-.2, .22, .26))
-prop = dict(hip=(.22, .36, -.05), hrot=(20, 0, -50), srot=(12, 0, -6), head=(-20, 0, 22), handL=(.74, .07, .22), handR=(.36, .3, .46), elbL=(.4, .2, -1), elbR=(-.4, .4, -1), footL=(-.24, .11, -.16), footR=(-.3, .1, .2), knL=(.7, -.2, 1), knR=(-.1, .7, 1))
-knee = mix(ready, hip=(.08, .56, -.06), hrot=(32, 0, -12), srot=(16, 0, -2), head=(-34, 0, 6), handL=(.42, .34, .42), handR=(-.24, .62, .46), footL=(.16, fy + .03, -.24), footR=(-.24, fy, .1), frL=(25, 12, 0))
-# after the save the keeper lands, slides, props up and is back on both feet: one piece, played in real time
-author('divehigh', [(0, ready), (.12, load_), (.26, dv(.98, 48)), (.42, dv(1.12, 70)), (.60, dv(.74, 88)), (.76, dv(.24, 96)), (.92, lie), (1.16, curl), (1.42, prop), (1.66, knee), (1.88, ready)], key=.42)
-author('divelow', [(0, ready), (.12, load_), (.36, dv(.42, 84)), (.50, dv(.20, 94)), (.68, lie), (.94, curl), (1.20, prop), (1.45, knee), (1.67, ready)], key=.36)
-author('gkcatch', [(0, ready), (.14, mix(ready, hip=(0, hy - .1, 0), srot=(6, 0, 0), handL=(.12, 1.25, .5), handR=(-.12, 1.25, .5), elbL=(.8, -.6, 0), elbR=(-.8, -.6, 0))), (.4, mix(ready, hip=(0, hy - .12, 0), srot=(20, 0, 0), handL=(.12, 1.05, .28), handR=(-.12, 1.08, .28), elbL=(.8, -.6, 0), elbR=(-.8, -.6, 0))), (.8, mix(ready, hip=(0, hy - .06, 0), hrot=(4, 0, 0), srot=(10, 0, 0), head=(-6, 0, 0), handL=(.12, 1.1, .27), handR=(-.12, 1.13, .27), elbL=(.8, -.6, 0), elbR=(-.8, -.6, 0)))], key=.14)
-hold = mix(ready, hip=(0, hy - .03, 0), hrot=(0, 0, 0), srot=(4, 0, 0), head=(0, 0, 0), handL=(.13, 1.12, .28), handR=(-.13, 1.14, .28), elbL=(.8, -.6, 0), elbR=(-.8, -.6, 0), footL=(.13, fy, .02), footR=(-.13, fy, -.02), frL=(0, 6, 0), frR=(0, -6, 0)); author('gkhold', [(0, hold), (1, mix(hold, hip=(0, hy - .04, 0))), (2, hold)], loop=1)
-author('gkthrow', [(0, hold), (.3, mix(hold, hrot=(0, -35, 0), srot=(-8, -30, 0), handR=(-.55, 1.65, -.45), handL=(.35, 1.45, .45), footL=(.12, fy, .35), footR=(-.14, fy, -.25), elbR=(-1, -.2, -.2))), (.48, mix(hold, hrot=(6, 20, 0), srot=(16, 25, 0), handR=(-.2, 1.85, .55), handL=(.35, 1.0, 0), footL=(.12, fy, .35), footR=(-.14, fy + .08, -.25), elbR=(-1, 0, 0))), (.75, mix(hold, hrot=(8, 25, 0), srot=(22, 25, 0), handR=(.1, 1.0, .55), handL=(.35, .95, -.2), footL=(.12, fy, .35), footR=(-.14, fy + .1, -.1))), (1.1, hold)], key=.47)
-up = mix(ready, hip=(0, hy - .02, 0), hrot=(0, 0, 0), srot=(0, 0, 0), head=(0, 0, 0), footL=(.12, fy, .1), footR=(-.12, fy, -.12), frL=(0, 5, 0), frR=(0, -5, 0))
-author('throwin', [(0, mix(up, handL=(.11, 1.25, .33), handR=(-.11, 1.25, .33), elbL=(1, -.3, 0), elbR=(-1, -.3, 0))), (.35, mix(up, srot=(-16, 0, 0), handL=(.12, 1.86, -.22), handR=(-.12, 1.86, -.22), elbL=(1, .5, .6), elbR=(-1, .5, .6))), (.52, mix(up, hip=(0, hy, .06), srot=(10, 0, 0), handL=(.12, 2.06, .33), handR=(-.12, 2.06, .33), elbL=(1, 0, .3), elbR=(-1, 0, .3), footR=(-.12, fy + .03, -.12))), (.75, mix(up, hip=(0, hy - .02, .1), srot=(26, 0, 0), handL=(.2, 1.35, .62), handR=(-.2, 1.35, .62), elbL=(1, -.3, 0), elbR=(-1, -.3, 0))), (1.1, up)], key=.52)
-sl = dict(hip=(0, .27, 0), hrot=(-48, 22, 16), srot=(30, -6, 0), head=(18, -10, 0), handL=(.62, .62, -.1), handR=(-.46, .07, -.42), elbL=(1, .2, -.6), elbR=(-1, .2, -.5), footR=(-.05, .11, .90), footL=(.12, .10, .30), knL=(1, .15, .5), knR=(0, 1, .2))
-author('slide', [(0, mix(up, hip=(0, hy - .10, 0), hrot=(8, 0, 0), footL=(.1, fy, -.35), footR=(-.12, fy + .1, .35))), (.13, mix(sl, hip=(0, .60, -.06), hrot=(-24, 12, 8), srot=(22, 0, 0), handL=(.6, .95, -.1), handR=(-.6, .75, -.35), footR=(-.06, .22, .66), footL=(.12, .12, -.02), knL=(.6, .1, 1))), (.27, sl), (.62, mix(sl, hip=(0, .25, .02), hrot=(-54, 24, 18), handL=(.6, .5, -.2))), (.88, mix(sl, hip=(0, .30, 0), hrot=(-30, 18, 12), handL=(.5, .55, .1))), (1.10, mix(up, hip=(0, .50, .16), hrot=(16, 6, 4), srot=(20, 0, 0), head=(-16, 0, 0), handR=(-.42, .42, .12), handL=(.42, .75, .3), footL=(.15, .12, -.22), frL=(50, 5, 0), footR=(-.13, fy, .40), knL=(.2, -.6, 1))), (1.30, mix(up, hip=(0, .82, .08), hrot=(16, 0, 0), srot=(12, 0, 0), footL=(.14, fy + .05, -.3), footR=(-.12, fy, .3))), (1.45, up)], key=.27)
-# step-over: the right foot circles the ball while the shoulders sell the wrong way, then a push off the outside foot
-author('skill', [(0, mix(up, hip=(0, hy - .06, 0), hrot=(8, 0, 0), srot=(8, 0, 0), footR=(-.08, .18, .30), footL=(.12, fy, -.05), frR=(10, 0, 0))), (.10, mix(up, hip=(-.05, hy - .12, .02), hrot=(8, 10, 5), srot=(12, 14, 12), handL=(.62, 1.12, .2), handR=(-.42, .92, .1), footR=(-.02, .24, .56), footL=(.13, fy, -.1), frR=(-6, 16, 0))), (.20, mix(up, hip=(-.10, hy - .15, .02), hrot=(8, -6, 6), srot=(12, -10, 14), handL=(.6, 1.2, .1), handR=(-.6, .85, .2), footR=(-.40, .17, .46), footL=(.13, fy, -.16), frR=(0, -14, 0))), (.30, mix(up, hip=(-.02, hy - .13, .03), hrot=(12, -4, -4), srot=(10, -4, -8), handL=(.45, .95, .3), handR=(-.6, 1.0, -.1), footR=(-.36, fy, .12), footL=(.14, .16, .08))), (.44, mix(up, hip=(0, hy - .06, .02), hrot=(10, 0, 0)))], key=.2)
-author('poke', [(0, mix(up, hip=(0, hy - .08, 0), hrot=(8, 0, 0))), (.14, mix(up, hip=(.0, hy - .16, .16), hrot=(-4, 14, 0), srot=(14, 0, 0), handL=(.5, 1.05, .3), handR=(-.5, 1.1, -.25), footL=(.13, fy, -.12), footR=(-.05, .13, .78), frR=(-18, -20, 0))), (.26, mix(up, hip=(0, hy - .14, .16), srot=(14, 0, 0), footR=(-.06, .1, .66), footL=(.13, fy, -.1))), (.5, up)], key=.14)
-author('header', [(0, mix(up, hip=(0, hy - .16, 0), srot=(10, 0, 0), handL=(.4, .95, -.2), handR=(-.4, .95, -.2))), (.2, mix(up, hip=(0, hy + .08, 0), srot=(-20, 0, 0), head=(-14, 0, 0), handL=(.55, 1.3, .2), handR=(-.55, 1.3, .2), footL=(.12, .32, -.25), footR=(-.12, .4, -.3), frL=None, frR=None)), (.32, mix(up, hip=(0, hy + .1, 0), srot=(24, 0, 0), head=(16, 0, 0), handL=(.5, 1.1, -.2), handR=(-.5, 1.1, -.2), footL=(.12, .32, .08), footR=(-.12, .36, .02), frL=None, frR=None)), (.55, mix(up, hip=(0, hy - .12, 0), srot=(12, 0, 0))), (.75, up)], key=.29)
-author('chest', [(0, up), (.14, mix(up, hip=(0, hy - .08, .05), hrot=(-10, 0, 0), srot=(-20, 0, 0), head=(26, 0, 0), handL=(.6, 1.2, .05), handR=(-.6, 1.2, .05))), (.4, mix(up, hip=(0, hy - .1, 0), srot=(12, 0, 0), head=(10, 0, 0))), (.6, up)], key=.14)
-author('thighup', [(0, up), (.14, mix(up, hrot=(-4, 0, 0), footR=(-.12, .52, .3), frR=None, handL=(.5, 1.1, .2), handR=(-.5, 1.1, 0))), (.36, up)], key=.14)
-author('juggle', [(0, up), (.16, mix(up, hrot=(-5, 0, 0), srot=(8, 0, 0), head=(18, 0, 0), footR=(-.08, .34, .42), frR=(-8, 0, 0), handL=(.5, 1.05, .15), handR=(-.5, 1.05, .05))), (.42, mix(up, srot=(6, 0, 0), head=(14, 0, 0)))], key=.16)
-cel = mix(up, handL=(.55, 1.95, .12), handR=(-.55, 1.95, .12), elbL=(1, 0, 0), elbR=(-1, 0, 0), srot=(-10, 0, 0), head=(-14, 0, 0)); author('armsup', [(0, cel), (.35, mix(cel, handL=(.5, 2.02, .2), handR=(-.5, 2.02, .2))), (.7, cel)], loop=1)
-author('kneeslide', [(0, up), (.22, mix(up, hip=(0, .56, 0), hrot=(-14, 0, 0), srot=(-10, 0, 0), handL=(.6, 1.2, 0), handR=(-.6, 1.2, 0), footL=(.16, .10, -.42), footR=(-.16, .10, -.42), knL=(.1, -.3, 1), knR=(-.1, -.3, 1), frL=None, frR=None)), (.5, mix(up, hip=(0, .52, 0), hrot=(-20, 0, 0), srot=(-16, 0, 0), head=(-16, 0, 0), handL=(.72, 1.35, .05), handR=(-.72, 1.35, .05), footL=(.16, .10, -.42), footR=(-.16, .10, -.42), knL=(.1, -.3, 1), knR=(-.1, -.3, 1), frL=None, frR=None)), (2.0, mix(up, hip=(0, .52, 0), hrot=(-18, 0, 0), srot=(-18, 0, 0), head=(-18, 0, 0), handL=(.7, 1.4, .05), handR=(-.7, 1.4, .05), footL=(.16, .10, -.42), footR=(-.16, .10, -.42), knL=(.1, -.3, 1), knR=(-.1, -.3, 1), frL=None, frR=None)), (2.5, up)])
-author('despair', [(0, up), (.4, mix(up, srot=(14, 0, 0), head=(16, 0, 0), handL=(.12, 1.72, .1), handR=(-.12, 1.72, .1), elbL=(1, .1, .5), elbR=(-1, .1, .5))), (1.6, mix(up, srot=(18, 0, 0), head=(20, 0, 0), handL=(.12, 1.68, .13), handR=(-.12, 1.68, .13), elbL=(1, .1, .5), elbR=(-1, .1, .5))), (2.1, up)])
-author('clap', [(0, mix(up, handL=(.05, 1.45, .38), handR=(-.05, 1.45, .38), elbL=(1, -.6, 0), elbR=(-1, -.6, 0))), (.16, mix(up, handL=(.2, 1.42, .36), handR=(-.2, 1.42, .36), elbL=(1, -.6, 0), elbR=(-1, -.6, 0))), (.32, mix(up, handL=(.05, 1.45, .38), handR=(-.05, 1.45, .38), elbL=(1, -.6, 0), elbR=(-1, -.6, 0)))], loop=1)
-author('card', [(0, up), (.4, mix(up, handR=(-.22, 2.0, .25), elbR=(-1, 0, .2))), (1.3, mix(up, handR=(-.22, 2.02, .25), elbR=(-1, 0, .2))), (1.7, up)])
-author('point', [(0, up), (.3, mix(up, handR=(-.45, 1.45, .62), elbR=(-1, -.4, 0), srot=(0, 12, 0))), (1.2, mix(up, handR=(-.45, 1.47, .62), elbR=(-1, -.4, 0), srot=(0, 12, 0))), (1.6, up)])
+# ---- actions nobody recorded, laid over the recorded stances
+import acts
+def stance(n): c = clips[n]; return c['L'], c['r'], (len(c['L']) - 1) / c['dur']
+for n_ in acts.ACTS: L_, r_, m_ = acts.make(R, n_, stance); store(n_, L_, r_, **m_)
 
 # ---- pack: int16 quaternions + float32 roots
 head, blob = {}, bytearray()

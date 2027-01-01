@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { angDiff, clamp, damp, hash, hyp, lerp, Rng, smooth } from '../core/math.ts';
-import { captureBall, capturePlan, capturePlayer, CI, diveSides, F, FOLDED, HANDBALL, HEAD, HIDE, readPerson, thrower, type Placed } from '../anim/drive.ts';
+import { captureBall, capturePlan, capturePlayer, CI, diveSides, F, FOLDED, HANDBALL, HEAD, HIDE, MIR, ONE, readPerson, thrower, type Placed } from '../anim/drive.ts';
 import type { Match } from '../sim/match.ts';
 import type { P, PlayerDef } from '../sim/types.ts';
 import { crowdAtlas, type CrowdAtlas } from './crowd.ts';
@@ -21,6 +21,7 @@ export interface ViewOpts { kits: [KitSpec, KitSpec]; sponsors?: [string, string
 export interface CamPose { p: [number, number, number]; t: [number, number, number]; fov: number; sm: number; st: number; yaw: number }
 
 const EXTRA = 5; // referee + 2 assistants + 2 coaches
+const PALMS = new Float32Array(3);
 
 export const lookOf = (d: PlayerDef): Look => { const r = new Rng(d.id * 7 + 13), s = d.a.str / 100; return { seed: d.id, height: d.height, skin: d.look.skin, hair: d.look.hair, hairColor: d.look.hairColor, beard: d.look.beard, bulk: clamp((s - 0.45) * 1.1 + r.gauss() * 0.12, 0, 0.8), slim: clamp((0.62 - s) * 1.2 + r.gauss() * 0.1, 0, 0.75), heavy: 0 }; };
 
@@ -82,7 +83,7 @@ export class MatchView {
       const h = hum[i]; if (!h) continue; const o = HEAD + i * F, fl = B[o + 10], vis = !(fl & HIDE); h.group.visible = vis; if (!vis) { this.blobs.hide(i); continue; }
       const an = h.anim, S = an.scale, holds = fl & HANDBALL, { x, y, z, h: hd, mv, act } = readPerson(A, B, o, a, bx, by, bz, lib.clips, an, dt, this.pl, i === 0 ? this.eyes : null), sp = mv.speed, cs = Math.cos(hd), sn = Math.sin(hd);
       an.update(dt, mv, act); h.place(x, y, z, hd); const cd = Math.hypot(camP.x - or.x - x, camP.y - or.y - 1, camP.z - or.z - z); h.setLod(cd * Math.tan((this.cam.fov * Math.PI) / 360) * 3.7 > lodD ? 1 : 0); if (this.shadeH) h.shade(this.lit(x, z)); if (h.clothU) h.clothU.uFl.value = clamp(sp / 7, 0.05, 1); const hx = an.P[0] * S, hz = an.P[2] * S; this.blobs.set(i, x + hx * cs + hz * sn, z - hx * sn + hz * cs, Math.max(0, an.P[1] - 1.05), 1.05);
-      if (holds) { const q = an.P, ax = ((q[24] + q[48]) / 2) * S, ay = ((q[25] + q[49]) / 2) * S, az = ((q[26] + q[50]) / 2) * S + 0.1; handX = x + ax * cs + az * sn; handY = ay + 0.02; handZ = z - ax * sn + az * cs; }
+      if (holds) { const q = an.palms(fl & ONE ? (fl & MIR ? 1 : 2) : 0, PALMS), ax = q[0] * S, az = q[2] * S; handX = x + ax * cs + az * sn; handY = y + q[1] * S; handZ = z - ax * sn + az * cs; }
     }
     if (handY > 0) { this.ball.mesh.position.set(handX, Math.max(0.11, handY), handZ); } else this.ball.mesh.position.set(bx, by, bz); this.ball.mesh.quaternion.copy(this.ball.q); const bp = this.ball.mesh.position; this.blobs.set(this.n, bp.x, bp.z, bp.y - 0.11, bp.y > 5 ? 0 : 0.32); this.focus.copy(bp);
     for (const g of this.goals) g.update(dt, this.time, { x: bx, y: by, z: bz }, { x: B[6], y: B[7], z: B[8] });
