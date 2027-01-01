@@ -130,7 +130,7 @@ export class Match {
         al = clamp(al, -br * dt, af * dt); const ms = lat * dt; if (s > ms) { sx *= ms / s; sz *= ms / s; } p.vx += nx * al + sx; p.vz += nz * al + sz;
       } else { const e = Math.sqrt(ex * ex + ez * ez), m = (6 + 5 * acc) * dt * grip; if (e > m) { ex *= m / e; ez *= m / e; } p.vx += ex; p.vz += ez; }
     }
-    p.ax = (p.vx - ox) / dt; p.az = (p.vz - oz) / dt; p.x += p.vx * dt; p.z += p.vz * dt; const s2 = p.speed; p.s.dist += s2 * dt;
+    p.ax = (p.vx - ox) / dt; p.az = (p.vz - oz) / dt; p.x += p.vx * dt; p.z += p.vz * dt; const s2 = p.speed; if (!this.shoot && this.phase !== 'full') p.s.dist += s2 * dt;
     const drain = (dt * 45) / this.cfg.halfSec / 90; p.st -= drain * tune.fat * (0.16 + 0.5 * clamp((s2 - 4) / 4, 0, 1) ** 1.5) * (1.45 - p.a('sta')); if (this.tick % 120 === p.i) p.tune();
     // heading
     let want: number; if (a && a.k === 'dive') want = p.face ?? p.h; else if (a && a.t < a.hit + 0.12 && (a.dx || a.dz)) want = Math.atan2(a.dx, a.dz); else if (s2 > (p.face === null ? 0.5 : 4.4)) want = Math.atan2(p.vx, p.vz); else want = p.face ?? p.h; p.want = want;
