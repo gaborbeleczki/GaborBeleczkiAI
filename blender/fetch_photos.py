@@ -22,7 +22,7 @@ import urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 DEST = os.path.join(ROOT, 'blender', 'assets', 'photos')
-UA = 'GaborBeleczkiStudioBuild/1.0 (https://gabor-beleczki-studio.vercel.app; one-off asset download)'
+UA = 'studio-texture-fetch/1.0 (one-off asset download)'
 
 PHOTOS = {
     'chain-bridge-night.jpg': (

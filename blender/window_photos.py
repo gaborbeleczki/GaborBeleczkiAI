@@ -1,6 +1,5 @@
 """The window: two photographs of Budapest turned into a small 3D scene.
 
-  python blender/fetch_photos.py      # sources -> blender/assets/photos/
   python blender/window_photos.py
 
 For each lighting state this writes
@@ -8,7 +7,7 @@ For each lighting state this writes
   public/textures/window_{state}_lo.webp     a 1024 px plate for the first frames
   public/textures/window_{state}_data.png    R depth, G water, B lights/glints, A foliage
 and public/models/window.json: the camera of each photo and the paths of everything that moves
-(traffic on the bridge and the embankment, tram 2, river boats, a plane, birds).
+(tram 2 and the river boats).
 
 Nothing here is measured. Depth comes from a handful of lines drawn on each photo (the far bank,
 the bridge deck, the towers, the trees in front) and the geometry of a camera standing 55-60 m
@@ -19,16 +18,14 @@ a pixel sits; buildings stand on the far bank; the bridge stands on its deck lin
   B = point lights (evening) or sun glints on the water (day)
   A = how much a pixel belongs to a tree crown that moves in the wind
 
-Photos (credited on the page and in the README):
+Photos (credited on the page and in the README), kept in blender/assets/plates/:
   evening  "Széchenyi Chain Bridge in Budapest at night", Wilfredor, CC0
   day      "View from Buda Castle", Yair-haklai, CC BY-SA 4.0. Cropped, a parked tram painted out;
            the edited plate is shared under the same licence.
 
-Looks (blender/assets/looks/, same file names): the same two photographs restyled by an image
-model (a misty evening after rain, a golden autumn afternoon) and registered back onto the
-originals (SIFT matches, a homography; ~2 px of residual drift). When a look exists it becomes the
-colour plate. Everything geometric (depth, the river, the foreground, the paths) still comes from
-the photograph itself, so nothing that moves has to know the weather changed.
+They are the real photographs, pixel for pixel: only their colour changes (blender/window_grade.py:
+blue hour and a golden autumn afternoon), and two boats in mid-river are painted out by day because
+the animated ones sail there.
 """
 
 from __future__ import annotations
@@ -39,9 +36,10 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+import window_grade as grade
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-SRC = os.path.join(ROOT, 'blender', 'assets', 'photos')
-LOOKS = os.path.join(ROOT, 'blender', 'assets', 'looks')
+SRC = os.path.join(ROOT, 'blender', 'assets', 'plates')
 TEX = os.path.join(ROOT, 'public', 'textures')
 QA = os.path.join(ROOT, 'blender', 'out', 'window')
 DATA_W = 1536
@@ -74,6 +72,13 @@ class Grid:
     def to_px(self, x, y):
         x0, y0, x1, y1 = self.crop
         return ((x - x0) / (x1 - x0) * self.w, (y - y0) / (y1 - y0) * self.h)
+
+    @staticmethod
+    def mask(pts, w, h):
+        """A polygon as a soft mask of any size."""
+        im = Image.new('L', (w, h), 0)
+        ImageDraw.Draw(im).polygon([(x * w, y * h) for x, y in pts], fill=255)
+        return np.asarray(im.filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255
 
     def polygon(self, pts, ss=4):
         """Anti-aliased polygon coverage (0..1), points in source coordinates."""
@@ -136,30 +141,6 @@ def lum_of(rgb):
     return rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722
 
 
-def load_plate(name, crop):
-    im = Image.open(os.path.join(SRC, name)).convert('RGB')
-    W, H = im.size
-    x0, y0, x1, y1 = crop
-    box = (round(x0 * W), round(y0 * H), round(x1 * W), round(y1 * H))
-    return im.crop(box), (W, H)
-
-
-def paint_over(plate, crop, src_size, region, shift):
-    """Clone-stamp: replace `region` (polygon, source coords) with the pixels `shift` away."""
-    W, H = src_size
-    x0, y0, x1, y1 = crop
-    pw, ph = plate.size
-    to = lambda x, y: ((x - x0) / (x1 - x0) * pw, (y - y0) / (y1 - y0) * ph)
-    mask = Image.new('L', plate.size, 0)
-    ImageDraw.Draw(mask).polygon([to(x, y) for x, y in region], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(1.6))
-    dx = round(shift[0] / (x1 - x0) * pw)
-    dy = round(shift[1] / (y1 - y0) * ph)
-    moved = Image.new('RGB', plate.size)
-    moved.paste(plate, (-dx, -dy))
-    return Image.composite(moved, plate, mask)
-
-
 # A boat that passes just behind the bridge must be hidden by it, pixel for pixel. The depth map
 # is 8-bit, so the bridge is entered a little nearer than it is: a clear margin for the test in
 # the shader, and at five hundred metres the extra parallax is far below a pixel.
@@ -169,7 +150,8 @@ OCCLUDE = 0.88
 # ---------------------------------------------------------------------------- evening
 
 NIGHT = {
-    'file': 'chain-bridge-night.jpg',
+    'file': 'evening.webp',
+    'source': (3580, 2000),   # the photograph before cropping, in pixels
     'crop': (0.0, 0.0, 1.0, 1.0),
     'fpx': 6800.0,          # Nikon D300 at 38 mm, in source pixels
     'horizon': 0.21,
@@ -183,6 +165,13 @@ NIGHT = {
     'deck_low': [(0.06, 0.785), (0.15, 0.758), (0.22, 0.733), (0.31, 0.705), (0.44, 0.66), (0.6, 0.598), (0.79, 0.533), (0.88, 0.512), (1.0, 0.5)],
     'tower_a': [(0.315, 0.415), (0.425, 0.415), (0.425, 0.70), (0.442, 0.70), (0.442, 0.79), (0.298, 0.79), (0.298, 0.70), (0.315, 0.70)],
     'tower_b': [(0.873, 0.34), (0.968, 0.34), (0.968, 0.52), (0.982, 0.52), (0.982, 0.585), (0.868, 0.585), (0.868, 0.52), (0.873, 0.52)],
+    # where the haze hides the edge between hills and sky: what is sky there (a crane's jib and a
+    # dark speck hang in it), and what is not
+    'open': [
+        [(0.560, 0.0), (0.600, 0.0), (0.600, 0.243), (0.560, 0.243)],
+        [(0.742, 0.0), (0.8405, 0.0), (0.8405, 0.2440), (0.825, 0.2445), (0.805, 0.2440), (0.785, 0.2455), (0.765, 0.2480), (0.742, 0.2490)],
+    ],
+    'hills': [[(0.742, 0.2490), (0.765, 0.2480), (0.785, 0.2455), (0.805, 0.2440), (0.825, 0.2445), (0.8405, 0.2440), (0.8405, 0.36), (0.742, 0.36)]],
     # dark trees and roofs below the terrace (only their dark pixels count)
     'fore': [
         [(0.0, 0.58), (0.06, 0.58), (0.11, 0.62), (0.2, 0.7), (0.205, 0.86), (0.39, 0.86), (0.39, 1.0), (0.0, 1.0)],
@@ -260,13 +249,20 @@ def evening_maps(rgb, g: Grid):
     local = lum - blur(lum, 3.0)
     lights = np.clip(local * 5.0, 0, 1) * smoothstep(0.32, 0.6, lum) * (1 - water) * (1 - fore)
     lights = np.maximum(lights, smoothstep(0.75, 0.95, lum) * (1 - water))
+    # where there is water at all, also between the hangers; beside the floodlit piers it is what is dark
+    lit = smoothstep(0.13, 0.24, maxf(blur(lum, 1.2), 5))
+    below = smoothstep(low + 0.002, low + 0.012, Y)
+    piers = np.maximum(ta, tb) * np.maximum(1 - below, lit)
+    c['wet'] = blur(river * (1 - fore) * (1 - piers), 1.5)
+    c['bridge_mask'] = bridge
     return depth, water, lights, fore, sway
 
 
 # ---------------------------------------------------------------------------- day
 
 DAY = {
-    'file': 'view-from-buda-castle.jpg',
+    'file': 'day.webp',
+    'source': (3840, 2162),
     'crop': (0.0, 0.0, 1.0, 0.85),
     'fpx': 2795.0,          # ~69° across 3840 px (phone main camera)
     'horizon': 0.42,
@@ -281,8 +277,16 @@ DAY = {
     'shore': [(0.0, 0.573), (0.1, 0.578), (0.2, 0.591), (0.3, 0.604), (0.37, 0.608), (0.42, 0.615)],
     # the big tree in the middle, right in front of the terrace
     'big_tree': [(0.25, 0.85), (0.27, 0.74), (0.3, 0.68), (0.34, 0.63), (0.39, 0.592), (0.43, 0.565), (0.47, 0.546), (0.52, 0.547), (0.57, 0.56), (0.605, 0.6), (0.615, 0.65), (0.6, 0.71), (0.6, 0.78), (0.63, 0.85)],
-    # a parked tram 2 on the Pest embankment (our own tram runs on that track)
-    'tram_patch': [(0.908, 0.531), (0.953, 0.531), (0.953, 0.5462), (0.92, 0.5462), (0.92, 0.5405), (0.908, 0.5405)],
+    # two boats under way in mid-river, replaced by the water beside them: (where, how far to copy from)
+    'boats': [
+        ([(0.2105, 0.5235), (0.2445, 0.5235), (0.2445, 0.5435), (0.2105, 0.5435)], (0.040, 0.0)),
+        ([(0.2585, 0.5745), (0.3175, 0.5765), (0.3175, 0.5945), (0.304, 0.5965), (0.300, 0.6075), (0.2585, 0.6075)], (0.0, -0.0345)),
+    ],
+    # ships moored at the quay stand in front of the far lane: polygon, waterline
+    'moored': [
+        ([(0.305, 0.516), (0.37, 0.516), (0.37, 0.5435), (0.305, 0.5435)], 0.5425),
+        ([(0.417, 0.521), (0.472, 0.521), (0.472, 0.549), (0.417, 0.549)], 0.548),
+    ],
 }
 
 
@@ -297,7 +301,7 @@ def day_bridge_band(g: Grid):
     return g.polygon([(0.585, 0.76)] + left + right[::-1] + [(0.625, 0.76)])
 
 
-def day_maps(rgb, g: Grid, close_boats=False):
+def day_maps(rgb, g: Grid):
     c = DAY
     X, Y = g.X, g.Y
     r, gg, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
@@ -320,9 +324,9 @@ def day_maps(rgb, g: Grid, close_boats=False):
     d_river = K / np.maximum(Y - yh, 1e-3)
     depth = depth * (1 - river) + d_river * river
     water = river * ((b > r + 0.03) | (lum < 0.35)).astype(np.float32)
-    if close_boats:
-        # the restyled plate has no boats: close the holes they left in the river
-        water = np.clip(minf(maxf(water, 11), 11), 0, 1) * river
+    for poly, base in c['moored']:
+        hull = g.polygon(poly)
+        depth = np.where((hull > 0.5) & (depth > K / (base - yh)), K / (base - yh), depth)
 
     # near shore on the left: roofs on the slope below the castle
     shore = smoothstep(interp(c['shore'], X) - 0.002, interp(c['shore'], X) + 0.004, Y) * (X < 0.42)
@@ -435,23 +439,23 @@ def encode_data(depth, water, lights, fore, sway):
 
 def push_pull(img, known):
     """Fill unknown pixels from their surroundings (multi-scale average). img (h,w,3), known (h,w)."""
-    levels = [(img * known[..., None], known.copy())]
+    levels = [(img.astype(np.float32), known.astype(np.float32))]
     while min(levels[-1][1].shape) > 2:
         c, k = levels[-1]
         h, w = k.shape
         h2, w2 = h - h % 2, w - w % 2
-        cs = c[:h2, :w2].reshape(h2 // 2, 2, w2 // 2, 2, 3).sum((1, 3))
+        cs = (c * k[..., None])[:h2, :w2].reshape(h2 // 2, 2, w2 // 2, 2, 3).sum((1, 3))
         ks = k[:h2, :w2].reshape(h2 // 2, 2, w2 // 2, 2).sum((1, 3))
-        levels.append((cs / 4, np.minimum(ks / 4 * 2, 1.0)))
-    out = levels[-1][0] / np.maximum(levels[-1][1], 1e-6)[..., None]
+        # the mean of what is known, and how far to trust it
+        levels.append((cs / np.maximum(ks, 1e-6)[..., None], np.minimum(ks / 4 * 2, 1.0)))
+    out = levels[-1][0]
     for c, k in reversed(levels[:-1]):
         h, w = k.shape
         up = np.repeat(np.repeat(out, 2, 0), 2, 1)
         up = np.pad(up, ((0, max(0, h - up.shape[0])), (0, max(0, w - up.shape[1])), (0, 0)), mode='edge')[:h, :w]
         for ch in range(3):
             up[..., ch] = blur(up[..., ch], 1.0)
-        mean = c / np.maximum(k, 1e-6)[..., None]
-        out = mean * k[..., None] + up * (1 - k[..., None])
+        out = c * k[..., None] + up * (1 - k[..., None])
     return out
 
 
@@ -495,48 +499,27 @@ def qa_views(name, plate, depth, water, lights, fore, sway, fill):
     fill.save(os.path.join(QA, f'{name}_fill.png'))
 
 
-def load_look(cfg, src_size):
-    """The restyled plate for this photo, cropped like the photo, or None."""
-    path = os.path.join(LOOKS, cfg['file'])
-    if not os.path.exists(path):
-        return None
-    im = Image.open(path).convert('RGB')
-    if im.size != src_size:
-        raise SystemExit(f'[window] look {path} is {im.size}, the photo is {src_size}')
-    W, H = src_size
-    x0, y0, x1, y1 = cfg['crop']
-    return im.crop((round(x0 * W), round(y0 * H), round(x1 * W), round(y1 * H)))
-
-
-def relight(state, look_rgb, water, fore):
-    """Point lights (evening) or sun glints (day) as they are in the restyled plate."""
-    lum = lum_of(look_rgb)
-    if state == 'evening':
-        local = lum - blur(lum, 3.0)
-        lights = np.clip(local * 5.0, 0, 1) * smoothstep(0.32, 0.6, lum) * (1 - water) * (1 - fore)
-        return np.maximum(lights, smoothstep(0.75, 0.95, lum) * (1 - water) * (1 - fore))
-    return water * np.clip((lum - blur(lum, 2.0)) * 6.0 + 0.25, 0, 1)
-
-
 def process(state, cfg, maps_fn, paths_fn, fix=None):
-    plate, src_size = load_plate(cfg['file'], cfg['crop'])
+    plate = Image.open(os.path.join(SRC, cfg['file'])).convert('RGB')
+    src_size = cfg['source']
     if fix:
         plate = fix(plate, src_size)
     pw, ph = plate.size
     dh = round(DATA_W * ph / pw)
     g = Grid(cfg['crop'], DATA_W, dh)
     rgb = np.asarray(plate.resize((DATA_W, dh), Image.LANCZOS), dtype=np.float32) / 255.0
-    look = load_look(cfg, src_size)
-    if look is not None and state == 'day':
-        depth, water, lights, fore, sway = maps_fn(rgb, g, close_boats=True)
+    depth, water, lights, fore, sway = maps_fn(rgb, g)
+    # geometry from the photograph as it was taken; then its colour
+    inv = grade.resize(np.where(depth >= 5e4, 0.0, np.sqrt(10.0 / np.clip(depth, 10.0, None))), pw, ph, Image.BILINEAR)
+    full = np.asarray(plate, dtype=np.float32) / 255.0
+    if state == 'evening':
+        vspan = 2 * np.tan(np.radians(46.0)) * ph / pw
+        big = lambda a: grade.resize(a, pw, ph, Image.BILINEAR)
+        full = grade.evening(full, inv, big(cfg['wet']), big(cfg['bridge_mask']), cfg['horizon'], vspan,
+                             [Grid.mask(p, pw, ph) for p in cfg['open']], [Grid.mask(p, pw, ph) for p in cfg['hills']])
     else:
-        depth, water, lights, fore, sway = maps_fn(rgb, g)
-    if look is not None:
-        # geometry from the photograph, colour (and where the lights are) from the look
-        plate = look
-        look_rgb = np.asarray(plate.resize((DATA_W, dh), Image.LANCZOS), dtype=np.float32) / 255.0
-        lights = relight(state, look_rgb, water, fore)
-        print(f'[window] {state}: using the look {cfg["file"]}')
+        full = grade.day(full, inv)
+    plate = Image.fromarray(np.round(full * 255).astype(np.uint8), 'RGB')
     fill = fill_layer(plate, fore, (DATA_W, dh))
     os.makedirs(TEX, exist_ok=True)
     plate.save(os.path.join(TEX, f'window_{state}.webp'), 'WEBP', quality=84, method=6)
@@ -556,6 +539,8 @@ def process(state, cfg, maps_fn, paths_fn, fix=None):
         'horizon': round((cfg['horizon'] - y0) / (y1 - y0), 5),
         # the foreground layer (trees and roofs below the terrace) sits at one distance
         'foreground': cfg['foreground'],
+        # the far bank's waterline, for the river to mirror the city over
+        'bank': [round((float(interp(cfg['bank'], x)) - y0) / (y1 - y0), 5) for x in np.linspace(x0, x1, 17)],
         'paths': paths_fn(),
     }
     print(f'[window] {state}: plate {pw}x{ph}, data {DATA_W}x{dh}, '
@@ -563,27 +548,127 @@ def process(state, cfg, maps_fn, paths_fn, fix=None):
     return info
 
 
+def paint_water(plate, crop, src_size, region, shift):
+    """Take a boat off the river: its place gets the tone of the water around it and the ripples
+    of the water `shift` away."""
+    W, H = src_size
+    x0, y0, x1, y1 = crop
+    pw, ph = plate.size
+    pts = [((x - x0) / (x1 - x0) * pw, (y - y0) / (y1 - y0) * ph) for x, y in region]
+    pad = 70
+    bx0, by0 = int(min(p[0] for p in pts)) - pad, int(min(p[1] for p in pts)) - pad
+    bx1, by1 = int(max(p[0] for p in pts)) + pad, int(max(p[1] for p in pts)) + pad
+    dx, dy = round(shift[0] / (x1 - x0) * pw), round(shift[1] / (y1 - y0) * ph)
+    here = np.asarray(plate.crop((bx0, by0, bx1, by1)), np.float32) / 255
+    there = np.asarray(plate.crop((bx0 + dx, by0 + dy, bx1 + dx, by1 + dy)), np.float32) / 255
+    mask = Image.new('L', (bx1 - bx0, by1 - by0), 0)
+    ImageDraw.Draw(mask).polygon([(x - bx0, y - by0) for x, y in pts], fill=255)
+    hole = np.asarray(mask, np.float32) / 255
+    low = push_pull(here, 1 - maxf(hole, 9))
+    low = np.stack([blur(low[..., c], 6) for c in range(3)], -1)
+    ripples = there - np.stack([blur(there[..., c], 6) for c in range(3)], -1)
+    soft = blur(maxf(hole, 5), 3.0)[..., None]
+    out = here * (1 - soft) + np.clip(low + ripples, 0, 1) * soft
+    plate = plate.copy()
+    plate.paste(Image.fromarray(np.round(out * 255).astype(np.uint8)), (bx0, by0))
+    return plate
+
+
 def fix_day(plate, src_size):
-    return paint_over(plate, DAY['crop'], src_size, DAY['tram_patch'], (0.044, 0.0))
+    for region, shift in DAY['boats']:
+        plate = paint_water(plate, DAY['crop'], src_size, region, shift)
+    return plate
+
+
+# The two boats under way in the day photograph, cut out to sail again: outline in plate pixels from
+# `at`, the waterline's slope in the picture, metres long and high (from their distance), and which
+# sprite they become (blender/vehicles.py draws the tram; its modelled boats give way to these).
+BOATS = [
+    {'sprite': 'sightseeing', 'at': (806, 1124), 'slope': 0.092, 'metres': (26.7, 5.8), 'depth': 649.0,
+     'outline': [(11, 36), (18, 31), (24, 30), (40, 28.5), (41, 22), (47, 20.5), (55, 20.5), (59, 24), (58, 28.5), (75, 28.3), (100, 30.5), (118, 32), (122, 35),
+                 (121, 38), (121, 43), (125, 45), (126, 49), (120, 51.8), (100, 50.6), (75, 49), (50, 47), (35, 45.5), (20, 43.5), (13, 42), (12, 39.5)]},
+    {'sprite': 'cruise', 'at': (983, 1238), 'slope': 0.063, 'metres': (30.7, 5.2), 'depth': 438.0,
+     'outline': [(26, 50), (30, 44), (31, 39.5), (50, 38), (57, 32), (55, 29.5), (60, 25), (68, 24), (72, 22), (75, 22), (74, 26), (82, 26.5), (110, 29), (150, 30),
+                 (168, 31), (160, 34.5), (160, 38), (165, 36), (180, 36), (190, 38), (203, 37), (205, 35.5), (209, 40), (205, 44), (208, 50), (220, 53), (222, 55.5),
+                 (210, 60), (205, 63), (180, 62), (140, 61), (100, 60), (70, 58), (60, 55), (30, 52)]},
+]
+
+
+def boats():
+    """Cut both boats out of the photograph, level them, and put them in the sprite sheets by day
+    (graded like the plate) and by night (dark hull, cabin lights behind its real windows)."""
+    photo = Image.open(os.path.join(SRC, DAY['file'])).convert('RGB')
+    meta_path = os.path.join(ROOT, 'public', 'models', 'vehicles.json')
+    meta = json.load(open(meta_path))
+    sheets = {n: Image.open(os.path.join(TEX, f'vehicles_{n}.webp')).convert('RGBA') for n in ('day', 'night')}
+    AW, AH = meta['size']
+    rng = np.random.default_rng(5)
+    K = 8
+    for boat in BOATS:
+        x0, y0 = boat['at']
+        xs, ys = [p[0] for p in boat['outline']], [p[1] for p in boat['outline']]
+        w, h = int(max(xs)) + 3, int(max(ys)) + 3
+        crop = photo.crop((x0, y0, x0 + w, y0 + h))
+        mask = Image.new('L', (w * K, h * K), 0)
+        ImageDraw.Draw(mask).polygon([(x * K, y * K) for x, y in boat['outline']], fill=255)
+        big = crop.resize((w * K, h * K), Image.LANCZOS)
+        # level the waterline, mirror it so the bow is on the right, trim to the hull
+        level = lambda im: im.transform(im.size, Image.AFFINE, (1, 0, 0, boat['slope'], 1, 0), Image.BICUBIC).transpose(Image.FLIP_LEFT_RIGHT)
+        big, mask = level(big), level(mask)
+        box = mask.getbbox()
+        sprite = next(v for v in meta['sprites'] if v['name'] == boat['sprite'])
+        u, v, uw, vh = sprite['uv']
+        sw, sh = round(uw * AW), round(vh * AH)
+        rgb = np.asarray(big.crop(box).resize((sw, sh), Image.LANCZOS), np.float32) / 255
+        rgb = np.clip(rgb + .2 * (rgb - np.stack([blur(rgb[..., c], 1.6) for c in range(3)], -1)), 0, 1)
+        alpha = np.asarray(mask.crop(box).filter(ImageFilter.GaussianBlur(4)).resize((sw, sh), Image.LANCZOS), np.float32) / 255
+        alpha = smoothstep(.35, .85, alpha)
+        lit = {'day': grade.day(rgb, np.full((sh, sw), np.sqrt(10 / boat['depth']), np.float32))}
+        # night: the same hull under a dusk sky; glass is what is dark in the daylight picture
+        l = lum_of(rgb)
+        y = np.linspace(0, 1, sh)[:, None]
+        glass = (1 - smoothstep(.16, .34, blur(l, .8))) * smoothstep(.10, .2, y) * (1 - smoothstep(.74, .84, y)) * minf(alpha, 5)
+        cabin = np.repeat(rng.uniform(.35, 1.0, sw // 14 + 1), 14)[:sw][None]
+        night = grade.lin(rgb) * np.array([.030, .036, .056], np.float32) + .002
+        night += blur(glass * cabin, .7)[..., None] * np.array([.95, .56, .21], np.float32) * .95
+        night += blur(glass * cabin, 7)[..., None] * np.array([.95, .56, .21], np.float32) * .16      # spill on the deck
+        lit['night'] = np.clip(grade.srgb(night), 0, 1)
+        px, py = round(u * AW), round((1 - v - vh) * AH)
+        for n, c in lit.items():
+            out = np.concatenate([c * alpha[..., None], alpha[..., None]], -1)
+            sheets[n].paste((0, 0, 0, 0), (px - 5, py - 6, px + sw + 5, py + sh + 6))
+            sheets[n].paste(Image.fromarray(np.round(out * 255).astype(np.uint8), 'RGBA'), (px, py))
+        sprite['length'], sprite['height'] = boat['metres']
+        sprite['lamps'] = {'head': [0.97, 0.5], 'tail': [0.02, 0.45]}
+    for n, im in sheets.items():
+        im.save(os.path.join(TEX, f'vehicles_{n}.webp'), 'WEBP', lossless=True, exact=True, method=6)
+    with open(meta_path, 'w') as fh:
+        json.dump(meta, fh, indent=1)
+    print('[window] the two boats of the photograph are in the sprite sheets')
 
 
 def main():
+    only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else None
+    path_json = os.path.join(ROOT, 'public', 'models', 'window.json')
+    had = json.load(open(path_json)) if only else {}
+    run = lambda state, *args: process(state, *args) if not only or state in only else had[state]
     out = {
         'credits': {
             'evening': {'title': 'Széchenyi Chain Bridge in Budapest at night', 'author': 'Wilfredor', 'license': 'CC0 1.0',
                         'url': 'https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge_in_Budapest_at_night.jpg',
-                        'changes': 'weather and light restyled with an image model (a misty evening after rain)'},
+                        'changes': 'colour graded to blue hour, a dusk sky from an HDRI panorama (Poly Haven, CC0) behind the skyline'},
             'day': {'title': 'View from Buda Castle', 'author': 'Yair-haklai', 'license': 'CC BY-SA 4.0',
                     'url': 'https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg',
-                    'changes': 'cropped, a parked tram painted out, season and light restyled with an image model (a golden autumn afternoon); shared under the same licence'},
+                    'changes': 'cropped, a parked tram and two boats painted out, colour graded to a golden autumn afternoon; shared under the same licence'},
         },
-        'evening': process('evening', NIGHT, evening_maps, evening_paths),
-        'day': process('day', DAY, day_maps, day_paths, fix_day),
+        'evening': run('evening', NIGHT, evening_maps, evening_paths),
+        'day': run('day', DAY, day_maps, day_paths, fix_day),
     }
-    path_json = os.path.join(ROOT, 'public', 'models', 'window.json')
     with open(path_json, 'w') as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
     print(f'[window] wrote {path_json}')
+    if not only or 'boats' in only:
+        boats()
 
 
 if __name__ == '__main__':

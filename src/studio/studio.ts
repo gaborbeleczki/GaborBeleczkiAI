@@ -12,6 +12,7 @@ import { Desk, CARD_PX, PHONE_PX, type Held } from './core/desk.ts';
 import { Shelf, type DossierDims } from './core/shelf.ts';
 import { bakedMaterial, configureTexture, emitterMaterial, motionUniforms, type MotionUniforms } from './core/materials.ts';
 import { Pendant } from './core/pendant.ts';
+import { reflectUniforms, setReflection, type ReflectUniforms } from './core/reflect.ts';
 import { GLOW_LAYER, Post } from './core/post.ts';
 import { FixedStep } from './core/physics.ts';
 import { CameraRig, LOOKS, type Pose } from './core/rig.ts';
@@ -46,6 +47,9 @@ interface StudioMeta {
   pendantPivot?: number[];
   tonearm?: { pivot: number[] };
   window: { center: number[]; size: [number, number] };
+  room?: { min: number[]; max: number[] };
+  /** where the reflections were rendered from */
+  probe?: number[];
   /** the console corner: the television, the console's lid, the disc */
   arcade?: ArcadeMeta;
   atlases: string[];
@@ -76,7 +80,7 @@ const HINTS: Record<Focus, string> = {
   desk: 'Use the dock on the display · <kbd>←</kbd> <kbd>→</kbd> to switch chapters · <kbd>Esc</kbd> to step back',
   shelf: 'Eight dossiers, one chapter each · click one to take it down and read',
   objects: 'Pick something up: the cards, the CV, the phone, the notebook · <kbd>Esc</kbd> to step back',
-  window: 'Budapest across the Danube · move to look around · watch for tram 2<br><small>Photos: Wilfredor (CC0) · Yair-haklai (CC BY-SA 4.0), Wikimedia Commons; weather restyled with an image model</small>',
+  window: 'Budapest across the Danube · move to look around · watch for tram 2<br><small>Photos: Wilfredor (CC0) · Yair-haklai (CC BY-SA 4.0), Wikimedia Commons; evening sky: Poly Haven (CC0)</small>',
   record: 'Budapest sessions: lounge deep house, generated live · click again to stop',
   quests: 'The side-quest wall: none of it was on the roadmap · pick a card · <kbd>Q</kbd> back to the desk',
   board: 'Nine things that shipped anyway · pick a card for what it does and what it is made of · <kbd>Q</kbd> back to the desk',
@@ -127,6 +131,8 @@ export class Studio {
   private turntable?: Turntable;
   private readonly music = new Lounge();
   private envs: { evening?: THREE.Texture; day?: THREE.Texture } = {};
+  /** what shiny surfaces mirror: the room as seen from Blender's probe */
+  private reflect!: ReflectUniforms;
   private flame?: THREE.Sprite;
   private warmLight = new THREE.PointLight('#ffb36b', 0, 6, 1.6);
   private sunLight = new THREE.DirectionalLight('#fff3e2', 0);
@@ -322,6 +328,11 @@ export class Studio {
     });
     const [gltf, atlases, win, veh, env] = await Promise.all([modelJob, Promise.all(atlasJobs), winJob, vehJob, envJob, handJob]);
     this.envs[cur] = toEnv(env);
+    this.reflect = reflectUniforms(
+      { min: v3(meta.room?.min ?? [-1.9, 0, -2.2]), max: v3(meta.room?.max ?? [1.7, 2.75, 1.05]) },
+      v3(meta.probe ?? [-0.9, 1.25, -0.7]),
+    );
+    if (this.envs[cur]) setReflection(this.reflect, cur, this.envs[cur], true);
 
     this.loadOther = async () => {
       const [lights, otherWin, otherVeh, otherEnv] = await Promise.all([
@@ -343,6 +354,7 @@ export class Studio {
       await nextFrame();
       if (this.disposed) return;
       this.envs[other] = toEnv(otherEnv);
+      if (this.envs[other]) setReflection(this.reflect, other, this.envs[other], false);
       pmrem.dispose();
       this.applyState(this.dayT);
     };
@@ -432,9 +444,10 @@ export class Studio {
       day: win,
       vehicles,
       vehicleTextures: { day: veh, night: veh },
+      reflect: this.reflect,
     });
     // (the window stays out of the glow pass: blooming city lights shimmered as the view moved)
-    this.scene.add(this.windowView.mesh);
+    this.scene.add(this.windowView.mesh, this.windowView.pane);
 
     // the dossiers on the shelf, the things on the desk, the record player
     const photo = new Image();
