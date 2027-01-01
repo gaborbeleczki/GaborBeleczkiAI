@@ -17,7 +17,7 @@ def untwist(L):
             rest = qaxis(ax, keep - ang); L[:, i] = qmul(q, rest); L[:, j] = qmul(qinv(rest), L[:, j])
     return L
 worst = {}
-from gait import closed, Stride, take as grow, slower, untip, level, turned, stanced, grounded as prints
+from gait import closed, Stride, take as grow, slower, untip, level, tracks, turned, stanced, grounded as prints
 def store(name, L, r, **meta): worst.clear(); L = untwist(L); clips[name] = dict(L=qnorm(L), r=r, **meta); print('  twist', name, {k: int(v) for k, v in worst.items()})
 def resample(L, r, t):
     a = np.clip(np.floor(t).astype(int), 0, len(L) - 1); b = np.minimum(a + 1, len(L) - 1); f = (t - a)[:, None]; return slerp(L[a], L[b], f[:, :, None]), r[a] * (1 - f) + r[b] * f
@@ -76,13 +76,13 @@ def marks(on, n):
 def steady(name, c, n=None):
     dr = c.get('dirn', 0.); c = prints(R, c, fast=.42 if c['speed'] < 2.2 else .6, dirn=dr)
     n = n or max(12, int(round(c['dur'] * FPS / 2)) * 2); N = len(c['L']); tt = np.arange(n) / n * N; Lo, ro = resample(np.concatenate([c['L'], c['L'][:1]]), np.concatenate([c['r'], c['r'][:1]]), tt); store(name, Lo, ro, loop=1, dur=c['dur'], speed=c['speed'], dir=float(np.degrees(dr)), on=marks(c['on'], n)); print(f"{name:7s} {c['src']} err {c['err']:.3f} dur {c['dur']:.2f} speed {c['speed']:.2f} steps/min {120 / c['dur']:.0f}")
-def best(src, t0, t1, lo, hi, vmin=0.): L, r = clip(src, 120); return closed(R, [(src, *level(R, L[int(t0 * 120):int(t1 * 120)], r[int(t0 * 120):int(t1 * 120)]))], lo, hi, vmin)
+def best(src, t0, t1, lo, hi, vmin=0.): L, r = clip(src, 120); c = closed(R, [(src, *level(R, L[int(t0 * 120):int(t1 * 120)], r[int(t0 * 120):int(t1 * 120)]))], lo, hi, vmin); v = c['speed']; return tracks(R, c, (.09, .14) if v < 2 else (.06, .10), (5., 11.) if v < 2 else (4., 8.))
 # people walk and jog in their own way: several of each, every player has his favourites
 steady('walk', best('104_25', 16.2, 17.75, .42, .68)); steady('walk2', best('09_12', 0, 1.4, .42, .66)); steady('walk3', best('142_08', 3.3, 5.4, .42, .68)); steady('walk4', best('137_26', 2.7, 5.4, .42, .68))
 slow_ = best('16_36', 0, 1.6, .28, .48); steady('trot', slower(R, slow_, 1.95)); steady('trot2', slower(R, slow_, 2.4)); steady('jog', slow_); steady('jog2', best('104_10', 0, 1.3, .28, .45)); steady('jog3', best('104_04', 0, 1.7, .28, .45)); steady('jog4', best('09_01', 0, 1.25, .28, .42)); steady('jog5', best('09_11', 0, 1.3, .28, .42)); steady('run', best('104_37', 0, 1.2, .28, .42))
 def paces():
     """steady running from a brisk 5.3 m/s to a full sprint, grown from the best recorded stride"""
-    L, r = R.retarget(load(D / '102' / '102_10.bvh'), 120, PERF['102']); st = Stride(R, closed(R, [('102_10', L[:114], r[:114])], .25, .42, 4.6)); k = 0
+    L, r = R.retarget(load(D / '102' / '102_10.bvh'), 120, PERF['102']); st = Stride(R, tracks(R, closed(R, [('102_10', L[:114], r[:114])], .25, .42, 4.6), (.05, .09), (3., 7.))); k = 0
     for v in (4.7, 5.3, 6., 6.8, 7.6, 8.4, 9.2):
         L, r, tr, on, _ = grow(R, st, [(0, v), (2.2, v)]); P = R.fk(L, r)[1]; x = P[:, ix['footL'], 2] - P[:, 0, 2]; pk = [i for i in range(40, len(x) - 2) if x[i] == x[max(0, i - 25):i + 26].max()]; a, b = pk[0], pk[1]; n = max(12, int(round((b - a) / 120 * 30)) * 2); tt = a + np.arange(n) / n * (b - a); Lo, ro = resample(L, r, tt)
         k += 1; store(f'pace{k}', Lo, ro, loop=1, dur=(b - a) / 120, speed=v, dir=0., on=marks(on[a:b], n)); print(f'pace{k} speed {v} dur {(b-a)/120:.3f}s')

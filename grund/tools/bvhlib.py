@@ -74,14 +74,16 @@ class Rig:
         return out
     def retarget(self, m, fps=30, cal=None):
         """cal: how this performer's recordings describe an upright stance (see performers.json): the pitch of each bone in degrees and how far
-        the hip joints were guessed too far forward (dz) and too low (dy); all of it is taken out again"""
+        the hip joints were guessed too far forward (dz) and too low (dy); all of it is taken out again. toes: how far the boots are turned outwards to point the way most people's do"""
         ix = {n: i for i, n in enumerate(m['names'])}; step = m['fps'] / fps; T = len(m['G']) - 1; fr = np.arange(0, T - 1, step); a = fr.astype(int) + 1; b = np.minimum(a + 1, T); f = (fr - fr.astype(int))[:, None, None]
         Gs = slerp(m['G'][a], m['G'][b], f); Ps = m['P'][a] * (1 - f) + m['P'][b] * f; R0, P0 = m['G'][0], m['P'][0]; J = self.J; I = self.ix; G = np.zeros((len(fr), len(self.bones), 4)); A = self.aligned(ix, P0); c = dict(PERF['*'], **(cal or {})); X = np.array([1., 0, 0])
         turn = lambda n, k=0: (lambda q: qmul(q, qaxis(X, np.radians(-k))[None]) if k else q)(qmul(Gs[:, ix[n]], qinv(R0[ix[n]])[None]))
         hips, low, chest, head = turn('Hips', c['hips']), turn('LowerBack', c['spine']), turn('Spine1', c['chest']), turn('Head', c['head'])
         G[:, I['hips']] = hips; G[:, I['spine']] = slerp(low, chest, np.array(.4)); G[:, I['chest']] = chest; G[:, I['neck']] = slerp(chest, head, np.array(.5)); G[:, I['head']] = head
         for s in 'LR':
-            for b_ in ('clav', 'arm', 'fore', 'hand', 'foot', 'toe'): n = b_ + s; q = turn(MAP[n], c['foot'] if b_ in ('foot', 'toe') else 0); G[:, I[n]] = qmul(q, A[n][None]) if n in A else q
+            for b_ in ('clav', 'arm', 'fore', 'hand', 'foot', 'toe'):
+                n = b_ + s; q = turn(MAP[n], c['foot'] if b_ in ('foot', 'toe') else 0); G[:, I[n]] = qmul(q, A[n][None]) if n in A else q
+                if b_ in ('foot', 'toe') and c.get('toes'): G[:, I[n]] = qmul(qaxis([0, 1, 0], np.radians(c['toes'] if s == 'L' else -c['toes']))[None], G[:, I[n]])  # shoes were fitted pointing too far inwards or outwards
             # recorded in tight suits: arms that brushed past a slim body get room for loose clothes, hanging ones more than raised ones; forearms that crossed in front of the belly turn outwards
             sg = 1 if s == 'L' else -1; u = qrot(G[:, I['arm' + s]], (J[I['fore' + s]] - J[I['arm' + s]])[None]); u = u / np.linalg.norm(u, axis=1, keepdims=True); hang = np.clip(-qrot(qinv(chest), u)[:, 1] / .8, 0, 1); hang = hang * hang * (3 - 2 * hang)
             q = qmul(qmul(chest, qaxis([0, 0, 1], sg * np.radians(c.get('out', 0)) * hang)), qinv(chest)); v = qrot(q, u); t_ = sg * np.radians(c.get('turn', 0)) * hang; q2 = np.concatenate([np.cos(t_ / 2)[:, None], np.sin(t_ / 2)[:, None] * -v], 1)

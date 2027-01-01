@@ -2,7 +2,7 @@
 Every frame knows where the body is going, so the game can look up the moment that fits what a player is about to do.
 usage: python build_moves.py <cmu-mocap/data> <human.bin> <out dir>"""
 import sys, json, gzip; from pathlib import Path; from concurrent.futures import ProcessPoolExecutor; sys.path.insert(0, str(Path(__file__).parent))
-from bvhlib import *; from gait import closed, Stride, take as run, untip
+from bvhlib import *; from gait import astride, closed, Stride, take as run, tracks, untip
 TIP = {'141_31': (.045, 9), '141_33': (.045, 9), '143_39': (.05, 7), '143_40': (.06, 7)}  # walked upright: a footballer is on his toes
 D, R, OUT = Path(sys.argv[1]), Rig(sys.argv[2]), Path(sys.argv[3]); FPS, SUB = 30, 4; ix, J = R.ix, R.J
 # name, first and last second (None = to the end), kind: '' free movement, 'low' = the crouched defending stance
@@ -20,13 +20,13 @@ SEGS = [(n, a, b, k) for n, a, b, k in [
     ('102_22', .3, None, 'low'), ('102_23', .2, None, 'low'), ('102_24', 0, None, 'low'), ('102_25', .1, None, 'low'), ('102_26', .1, None, 'low'), ('102_27', .1, None, 'low'), ('102_28', 0, None, 'low'),
     ('141_31', 0, None, ''), ('143_39', .3, None, ''), ('141_33', .3, 8., ''), ('143_40', .3, 7.7, ''),
     # walking: starts, stops, corners, on the spot
-    ('09_12', .1, 6.6, ''), ('104_25', 15.7, 17.9, ''), ('16_17', .1, None, ''), ('16_19', .1, None, ''), ('16_11', .1, None, ''), ('16_13', .1, None, ''), ('16_33', .1, None, ''), ('133_11', .5, None, ''), ('69_13', .3, 9., ''), ('69_24', .2, None, ''), ('69_20', .2, None, ''), ('69_39', .3, 6., '')]]
+    ('09_12', .1, 6.6, ''), ('104_25', 15.7, 17.9, ''), ('16_17', .1, None, ''), ('16_19', .1, None, ''), ('16_11', .1, None, ''), ('16_13', .1, None, ''), ('16_33', .1, None, ''), ('69_13', .3, 9., ''), ('69_24', .2, None, ''), ('69_20', .2, None, ''), ('69_39', .3, 6., '')]]
 def gauss(x, s):  # smoothing that carries straight on past the ends
     n = int(3 * s); k = np.exp(-.5 * (np.arange(-n, n + 1) / s) ** 2); k /= k.sum(); x = np.asarray(x, float); a = 2 * x[0] - x[n:0:-1] if len(x) > n else np.full(n, x[0]); b = 2 * x[-1] - x[-2:-n - 2:-1] if len(x) > n else np.full(n, x[-1]); return np.convolve(np.concatenate([a, x, b]), k, 'valid')
 def one(seg):
     n, a, b, kind = seg; p = D / f'{int(n.split("_")[0]):03d}' / f'{n}.bvh'
     if not p.exists(): return seg, None
-    hi = FPS * SUB; k_ = n.split('_')[0]; L, r = R.retarget(load(p), hi, PERF.get(n, PERF.get(k_, PERF['*']))); L, r = untip(R, L, r, *TIP[n]) if n in TIP else (L, r); T = len(L); G, P = R.fk(L, r)
+    hi = FPS * SUB; k_ = n.split('_')[0]; L, r = R.retarget(load(p), hi, PERF.get(n, PERF.get(k_, PERF['*']))); L, r = untip(R, L, r, *TIP[n]) if n in TIP else (L, r); L = astride(R, L, r, fps=hi); T = len(L); G, P = R.fk(L, r)
     # the ground track: hips without their sway, and the way hips and chest face on average
     y = np.unwrap(np.unwrap(heading(G[:, 0])) * .5 + .5 * np.unwrap(heading(G[:, ix['chest']]) - heading(G[:, 0])) + .5 * np.unwrap(heading(G[:, 0]))); yaw = gauss(y, .13 * hi); pos = np.stack([gauss(r[:, 0], .15 * hi), gauss(r[:, 2], .15 * hi)], 1)
     con = []; floor = []; sp = np.hypot(np.gradient(pos[:, 0]), np.gradient(pos[:, 1])) * hi
@@ -45,7 +45,7 @@ def put(a):
     o = len(blob); blob.extend(a.tobytes()); return o
 def grown():
     """sprints: speeding up, slowing down and running curves"""
-    hi = FPS * SUB; L, r = R.retarget(load(D / '102' / '102_10.bvh'), hi, PERF['102']); st = Stride(R, closed(R, [('102_10', L[:int(.95 * hi)], r[:int(.95 * hi)])], .25, .42, 4.6))
+    hi = FPS * SUB; L, r = R.retarget(load(D / '102' / '102_10.bvh'), hi, PERF['102']); st = Stride(R, tracks(R, closed(R, [('102_10', L[:int(.95 * hi)], r[:int(.95 * hi)])], .25, .42, 4.6), (.05, .09), (3., 7.)))
     for name, prof, w in (('up1', [(0, 4.3), (2.3, 8.9), (2.6, 9.1)], 0), ('up2', [(0, 4.3), (1., 7.2), (1.5, 7.4)], 0), ('down1', [(0, 8.8), (1.5, 4.3)], 0), ('down2', [(0, 7.2), (1.1, 4.3)], 0), ('bend1', [(0, 5.5), (1.7, 5.5)], .55), ('bend2', [(0, 5.5), (1.7, 5.5)], 1.05), ('bend3', [(0, 6.9), (1.7, 6.9)], .4), ('bend4', [(0, 6.9), (1.7, 6.9)], .8), ('bend5', [(0, 8.3), (1.6, 8.3)], .4)):
         L, r, tr, on, v = run(R, st, prof, w); f = np.arange(0, len(L) - SUB, SUB); bits = np.zeros(len(f), int)
         for j in range(SUB): bits |= (on[f + j, 0].astype(int) << j) | (on[f + j, 1].astype(int) << (4 + j))

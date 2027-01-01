@@ -109,6 +109,17 @@ def take(R, st, speed, turn=0., fps=HI, ph0=0., secs=None):
     wr = qrot(q, r) + np.stack([x, 0 * x, z], 1); WL = L.copy(); WL[:, 0] = qmul(q, L[:, 0]); G, P = R.fk(WL, wr); J = R.J
     WL, wr2 = pinned(R, WL, wr, on); r = r - (wr - wr2)
     L = WL; L[:, 0] = qmul(qinv(q), WL[:, 0]); return qnorm(L), r, track, on, v
+WIDE = .028  # our players' hip joints are 5.6 cm further apart than those of the recorded people: as much to each side for their legs to hang the same way
+def astride(R, L, r, wide=WIDE, out=0., sec=.1, fps=HI):
+    """the same steps with the feet `wide` metres further out from the middle on each side and the boots turned `out` degrees outwards"""
+    ix, n = R.ix, len(L); G, P = R.fk(L, r); h = np.unwrap(heading(G[:, 0])); k = int(3 * sec * fps); w = np.exp(-.5 * (np.arange(-k, k + 1) / (sec * fps)) ** 2); h = np.convolve(np.pad(h, k, 'edge'), w / w.sum(), 'valid'); side = np.stack([np.cos(h), 0 * h, -np.sin(h)], 1)
+    for s, sg in (('L', 1.), ('R', -1.)): L = R.reach(L, r, 'thigh' + s, 'shin' + s, 'foot' + s, P[:, ix['foot' + s]] + sg * wide * side, qmul(qaxis(Y, np.full(n, sg * np.radians(out))), G[:, ix['foot' + s]]))
+    return qnorm(L)
+def tracks(R, c, apart=(.07, .13), out=(4., 11.)):
+    """a closed cycle straight ahead whose feet neither cross nor walk a tightrope: distance between the ankles and direction of the boots while they carry, kept within what people do"""
+    ix, P = R.ix, R.fk(c['L'], c['r'])[1]; x, a = {}, {}; rest = np.degrees(np.arctan2(*(R.J[ix['toeL']] - R.J[ix['footL']])[[0, 2]]))
+    for s, sg in (('L', 1), ('R', -1)): t, f = P[:, ix['toe' + s]], P[:, ix['foot' + s]]; on = t[:, 1] < np.percentile(t[:, 1], 14) + .006; d = np.median(t[on] - f[on], 0); x[s] = np.median(f[on, 0]); a[s] = sg * np.degrees(np.arctan2(d[0], d[2])) - rest
+    w, o = x['L'] - x['R'], (a['L'] + a['R']) / 2; w1, o1 = np.clip(w + 2 * WIDE, *apart), np.clip(o, *out); print(f"    {c['src']}: tracks {w*100:.0f} -> {w1*100:.0f} cm apart, boots {o:.0f} -> {o1:.0f} degrees out"); return dict(c, L=astride(R, c['L'], c['r'], (w1 - w) / 2, o1 - o, 1e-3))
 def untip(R, L, r, drop=0., lean=0., toes=0.):
     """the same steps in an athletic stance: hips `drop` metres lower over the same footprints, trunk `lean` degrees further forward"""
     ix = R.ix; G, P = R.fk(L, r); ank = {k: P[:, ix['foot' + k]].copy() for k in 'LR'}; fq = {k: G[:, ix['foot' + k]].copy() for k in 'LR'}; h = heading(G[:, 0]); ax = np.stack([np.cos(h), 0 * h, -np.sin(h)], 1); share = {'hips': .35, 'spine': .7, 'chest': 1., 'neck': .5, 'head': 0.}
