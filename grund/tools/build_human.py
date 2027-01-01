@@ -35,8 +35,15 @@ add_part('eyes', 1, *decimate(obj(ev, ep['q'], ep['uv'], ep['quv'], 'eyes_far'),
 
 # ---- 2. the draped kit
 SEAM = {}
+def from_(P, w, at, n=4): d, i = cKDTree(P).query(at, n); g_ = 1 / (d + 1e-4) ** 2; return (w[i] * g_[:, :, None]).sum(1) / g_.sum(1, keepdims=True)
+hem = SV[ue[ne == 1]].mean(1); hem = cKDTree(hem[hem[:, 1] < .93])
 for nm, n1 in (('shirt', 760), ('shorts', 300)):
-    v, f, u, isl, w = KF[f'{nm}_pos'], KF[f'{nm}_f'].astype(int), KF[f'{nm}_uv'], KF[f'{nm}_isl'], KF[f'{nm}_w']; near = cKDTree(v)
+    v, f, u, isl, w = KF[f'{nm}_pos'], KF[f'{nm}_f'].astype(int), KF[f'{nm}_uv'], KF[f'{nm}_isl'], KF[f'{nm}_w']
+    if nm == 'shorts':  # under the shirt they bend with it: otherwise the waistband comes through at the belly of somebody who leans forward
+        vn = v * [.8, 0, 1] - [0, 0, v[v[:, 1] > .95, 2].mean()]; vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12  # straight out from the middle of the body
+        gap = np.array([(lambda h: 9. if h is None else h - .02)(cloth.ray_cast((p - n * .02).tolist(), n.tolist(), .09)[3]) for p, n in zip(v, vn)])  # how far outside them the shirt lies
+        k = (smooth(hem.query(v)[0], .05, .11) * (gap < 1))[:, None]; w = w * (1 - k) + from_(SV, KF['shirt_w'], v) * k; v = v - vn * k * np.maximum(.012, .012 - gap)[:, None]; print('shorts under the shirt', int((k > .5).sum()), 'of', len(v))
+    near = cKDTree(v)
     def kw(P, _, w=w, near=near): d, i = near.query(P, 3); g_ = 1 / (d + 1e-5) ** 2; return (w[i] * g_[:, :, None]).sum(1) / g_.sum(1, keepdims=True)
     o = obj(v, f, u.reshape(-1, 2), np.arange(len(f) * 3), nm); add_part(nm, 0, *evald(o), weights=kw); add_part(nm, 1, *decimate(o, n1), weights=kw)
     ed = {}
