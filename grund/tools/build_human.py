@@ -19,7 +19,15 @@ for i, p in enumerate(sv):
     elif hw[i, BI['head']] > .3: k = .3
     elif hw[i, BI['handL']] + hw[i, BI['handR']] > .5: k = .45
     g.add([i], k, 'REPLACE')
-for lod, n in ((0, 8800), (1, 1500)): add_part('skin', lod, *decimate(so, n, 'keep', 1.6 if lod == 0 else 1.0), face=True)
+# under the football shirt the skin sinks away behind a strip along the collar: shoulders that move cannot push it through the cloth
+from mathutils.bvhtree import BVHTree
+SV, SF = KF['shirt_pos'], KF['shirt_f'].astype(int); e_ = np.sort(np.concatenate([SF[:, [0, 1]], SF[:, [1, 2]], SF[:, [2, 0]]]), 1); ue, ne = np.unique(e_, axis=0, return_counts=True); rim = SV[ue[ne == 1]].mean(1); rim = cKDTree(rim[(np.abs(rim[:, 0]) < .2) & (rim[:, 1] > 1.3)]); cloth = BVHTree.FromPolygons(SV.tolist(), SF.tolist())
+def tuck(P, idx):
+    fn = np.cross(P[idx[:, 1]] - P[idx[:, 0]], P[idx[:, 2]] - P[idx[:, 0]]); vn = np.zeros_like(P); np.add.at(vn, idx.ravel(), np.repeat(fn, 3, 0)); vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12; o = np.zeros_like(P)
+    for i in np.nonzero((P[:, 1] > 1.28) & (np.abs(P[:, 0]) < .2))[0]:
+        if cloth.ray_cast(P[i].tolist(), vn[i].tolist(), .05)[0] is not None: d = rim.query(P[i])[0]; o[i] = -vn[i] * (.006 * smooth(d, 0, .012) + .030 * smooth(d, .02, .05))
+    return o
+for lod, n in ((0, 8800), (1, 1500)): add_part('skin', lod, *decimate(so, n, 'keep', 1.6 if lod == 0 else 1.0), face=True); parts[-1]['mor']['tuck'] = tuck(parts[-1]['pos'], parts[-1]['idx'])
 ep = mh.proxy('eyes', 'Low-Poly'); ev = mh.fit(ep, (B / SC).astype(np.float32)) * SC; eo = obj(ev, ep['q'], ep['uv'], ep['quv'], 'eyes'); v, t, uv = decimate(eo, 420)
 kdj = lambda P, w: np.tile(np.eye(len(BONES), dtype=np.float32)[BI['head']], (len(P), 1))
 add_part('eyes', 0, v, t, uv, weights=kdj, face=True)
@@ -127,7 +135,13 @@ for nm, src, n in (('c_tee', 'male_casualsuit04', 2600), ('c_white', 'male_casua
 p = mh.proxy('clothes', 'shoes05'); v = mh.fit(p, B / SC) * SC; good = [i for i, x in enumerate(p['q'].tolist()) if len(set(x)) == 4]; o = obj(v, p['q'][good], p['uv'], p['quv'][good], 'c_shoes'); add_part('c_shoes', 0, *decimate(o, 1000)); CT['c_shoes'] = p['tex']
 
 load = Image.open
-for n, p in CT.items(): load(p).convert('RGB').resize((1024, 1024) if n != 'c_shoes' else (512, 512), Image.LANCZOS).save(OUT / f'{n}.jpg', quality=82)
+# prints on the chest make way for plain cloth from next to them: middle, half size, where the cloth comes from
+PLAIN = dict(c_tee=[(571, 170, 66, 66, -388, 0)], c_white=[(252, 143, 52, 26, 0, 62), (548, 167, 92, 44, 0, 100), (763, 170, 12, 12, 0, 26)], c_fem1=[(809, 237, 80, 80, -165, 0)])
+def plain(im, n):
+    a = np.asarray(im).astype(float); yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+    for cx, cy, hw, hh, dx, dy in PLAIN.get(n, []): k = (smooth(-np.abs(xx - cx), -hw, -hw + 6) * smooth(-np.abs(yy - cy), -hh, -hh + 6))[:, :, None]; a = a * (1 - k) + np.roll(a, (-dy, -dx), (0, 1)) * k
+    return Image.fromarray(a.round().astype(np.uint8))
+for n, p in CT.items(): plain(load(p).convert('RGB').resize((1024, 1024) if n != 'c_shoes' else (512, 512), Image.LANCZOS), n).save(OUT / f'{n}.jpg', quality=82)
 
 # ---- pack
 head, blob = dict(bones=BONES, parents=[-1 if PAR[b] is None else BI[PAR[b]] for b in BONES], height=float(H), drop=DROP, joints=JB.round(5).tolist(), jmorph={k: (JM[k] - JB).round(5).tolist() for k in JM}, faces=len(FACE), parts=[], seams=SEAM), bytearray()

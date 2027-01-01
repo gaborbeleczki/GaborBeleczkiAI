@@ -11,7 +11,7 @@ export interface CrowdAtlas { tex: THREE.Texture; dispose(): void }
 export async function crowdAtlas(r: THREE.WebGLRenderer, lib: HumanLib, home: KitSpec, away: KitSpec, cold = false): Promise<CrowdAtlas> {
   const rt = new THREE.WebGLRenderTarget(COLS * CW, ROWS * CH, { type: THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4, colorSpace: THREE.SRGBColorSpace });
   const clothes: Outfit[] = ['c_tee', 'c_white', 'c_shirt', 'c_jacket', 'c_fem1', 'c_fem2']; for (const c of [...clothes, 'c_shoes']) await lib.texture(c + '.jpg');
-  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-0.52, 0.52, 2.1, 0.02, 0.1, 10); cam.position.set(0, 0, 5); scene.add(new THREE.HemisphereLight(0xffffff, 0x8f949c, 2.1)); const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(1.5, 4, 3); scene.add(d);
+  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-0.52, 0.52, 2.1, 0.02, 0.1, 10); cam.position.set(0, 0, 5); scene.add(new THREE.HemisphereLight(0xffffff, 0x8f949c, 2.4)); const d = new THREE.DirectionalLight(0xffffff, 2.5); d.position.set(1.5, 4, 3); scene.add(d);
   const rng = new Rng(91), hk = kitTexture(home, {}, 256), ak = kitTexture(away, {}, 256); const back = neutral(), prev = r.getRenderTarget(), pc = r.getClearColor(new THREE.Color()), pa = r.getClearAlpha(), ac = r.autoClear; r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.autoClear = false; const hairs = ['short', 'side', 'curly', 'buzz', 'short', 'bald', 'afro'], hc = ['black', 'darkbrown', 'brown', 'blond', 'grey', 'ginger'];
   const poses = ['idle2', 'folded', 'clap', 'clap', 'armsup', 'armsup'], tm = [0.3, 2.1, 0.02, 0.17, 0.12, 0.42];
   for (let c = 0; c < COLS; c++) { // 0-7 home shirts, 8-9 away shirts, 10-15 civilians
@@ -29,7 +29,7 @@ export function crowdMaterial(atlas: CrowdAtlas, o: { amb: THREE.Color; sun: THR
     vertexShader: `attribute vec4 cr; varying vec4 vC; varying vec2 vU; varying vec3 vLit; uniform vec3 uAmb,uSunC; \n${BOWL_GLSL}\n${THREE.ShaderChunk.fog_pars_vertex}\nvoid main(){ vC=cr; vU=uv; vec3 w=(modelMatrix*vec4(position,1.)).xyz; vec2 g=vec2(bwD(w.xz+vec2(.5,0.))-bwD(w.xz-vec2(.5,0.)),bwD(w.xz+vec2(0.,.5))-bwD(w.xz-vec2(0.,.5))); vec3 n=normalize(vec3(-g.x,.8,-g.y)); vLit=uAmb*(.2+1.15*bwSky(w))+uSunC*bwSun(w)*(uRf.z>.5?1.:max(dot(n,uSn.xyz),.1)*.95); vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mvPosition; \n${THREE.ShaderChunk.fog_vertex}\n }`,
     fragmentShader: `precision highp float; uniform sampler2D uA; uniform float uT,uEx,uEx2,uFill,uSeed,uFlash; varying vec3 vLit; varying vec4 vC; varying vec2 vU; \n${THREE.ShaderChunk.fog_pars_fragment}
     float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-    void main(){ float seat=.56, x=vU.x/seat, id=floor(x), row=vC.x; vec2 k=vec2(id+uSeed,row*7.+vC.y*113.); float a=h1(k),b=h1(k+17.3),c=h1(k+5.1); 
+    void main(){ float seat=.56, x=vU.x/seat, id=floor(x), row=floor(vC.x+.5); vec2 k=vec2(id+uSeed,row*7.+floor(vC.y+.5)*113.); float a=h1(k),b=h1(k+17.3),c=h1(k+5.1); 
       float aisle=mod(vU.x,15.4); if(aisle<1.15||a>uFill) discard;
       float away=vC.y>2.5?1.:0.; float ex=mix(uEx,uEx2,away); float want=ex*1.25-c*.55; float ph=b*6.28; float who=away>.5?(b<.75?8.+floor(c*2.):10.+floor(c*6.)):vC.y>1.5?(b<.92?floor(c*8.):10.+floor(c*6.)):(b<.36?floor(c*8.):10.+floor(c*6.));
       float f=fract(uT*mix(1.6,2.7,ex)+ph); float r=want>.52?4.+step(.5,f):want>.18?2.+step(.5,fract(uT*(2.4+c)+ph)):step(.5,fract(uT*.09+b*3.));
@@ -40,6 +40,6 @@ export function crowdMaterial(atlas: CrowdAtlas, o: { amb: THREE.Color; sun: THR
 #else
  if(t.a<.42) discard;
 #endif
- vec3 col=t.rgb/max(t.a,.5); float farK=smoothstep(.12,.7,fwidth(vU.x)/seat); col*=mix(.72+.5*b,.95,farK*.7); if(who>9.5){ vec3 tint=mix(vec3(1.),vec3(h1(k+3.),h1(k+4.),h1(k+6.))*1.4,.45*(1.-.5*farK)); col*=tint; }
+ vec3 col=t.rgb/max(t.a,.5); float farK=smoothstep(.12,.7,fwidth(vU.x)/seat); col*=mix(.72+.5*b,.95,farK*.7); if(who>9.5){ /* clothes carry an alpha of .8 */ vec3 tint=mix(vec3(1.),vec3(h1(k+3.),h1(k+4.),h1(k+6.))*1.4,.45*(1.-.5*farK)*smoothstep(.97,.87,t.a)*mix(.3,1.,smoothstep(.42,.47,q.y))); col*=tint; }
       float sh=smoothstep(-.1,.75,q.y); col*=mix(.32,1.,sh); float fl=step(.99965,h1(k+floor(uT*9.+a*9.)))*uFlash*smoothstep(.5,.7,q.y)*step(length(q-vec2(.5,.72)),.12); gl_FragColor=vec4(col*vLit+vec3(6.,6.4,7.)*fl,cov); \n${THREE.ShaderChunk.fog_fragment}\n }` }); hazed(m); m.userData.u = u; return m;
 }

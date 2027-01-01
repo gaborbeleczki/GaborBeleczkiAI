@@ -155,8 +155,9 @@ export function clothMaterial(map: THREE.Texture, rough = 0.78, flutter = 1, tin
       if(vTag<2.5){ vec2 k=vRest.xy*1500.; float f=length(fwidth(k)); float a=.13*smoothstep(2.6,.5,f); normal=normalize(normal+a*vec3(sin(k.x)*cos(k.y),cos(k.x)*sin(k.y),0.)); }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float ao=gl_FrontFacing?dt.b:.35; reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=ao; reflectedLight.directDiffuse*=mix(1.,ao,.55); reflectedLight.directSpecular*=ao; } reflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;`)
-      .replace('#include <opaque_fragment>', `{ float ndv=saturate(dot(normal,normalize(vViewPosition))); if(vTag<2.5) outgoingLight+=(diffuseColor.rgb*.8+.03)*pow(1.-ndv,3.)*.22*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse); }\n#include <opaque_fragment>`);
-  }; m.customProgramCacheKey = () => 'cloth8' + flutter + (hand ? 'h' : '') + (tint ? 't' : '') + (kit ? 'k' : '') + (pr ? 'p' : ''); return m;
+      .replace('#include <opaque_fragment>', `{ float ndv=saturate(dot(normal,normalize(vViewPosition))); if(vTag<2.5) outgoingLight+=(diffuseColor.rgb*.8+.03)*pow(1.-ndv,3.)*.22*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse); }\n#include <opaque_fragment>`)
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#if defined(GLX)&&defined(STANDARD)\n if(uGiA.w<0.&&vTag>4.5) gl_FragColor*=.8; /* pictures for the crowd: street clothes can be told from skin */\n#endif');
+  }; m.customProgramCacheKey = () => 'cloth9' + flutter + (hand ? 'h' : '') + (tint ? 't' : '') + (kit ? 'k' : '') + (pr ? 'p' : ''); return m;
 }
 /** strands: soft-edged cards lit along their length, with the two highlights real hair has */
 function hairMaterial(lib: HumanLib, l: Look) {
@@ -196,6 +197,8 @@ function hemOf(lib: HumanLib, lod: number, w: Record<string, number>) {
 }
 let plainTex: THREE.DataTexture | null = null;
 const plainCloth = () => { if (!plainTex) { plainTex = new THREE.DataTexture(new Uint8Array([212, 212, 212, 255]), 1, 1); plainTex.colorSpace = THREE.SRGBColorSpace; plainTex.needsUpdate = true; } return plainTex; };
+/** street clothes with long sleeves */
+const LONG = new Set(['c_shirt', 'c_jacket', 'c_suit']);
 const TOPS: Record<string, number> = { c_tee: 9, c_white: 9, c_fem1: 0.73, c_fem2: 0.73 };
 export interface HumanOpts { /** colour of a plain top, brightness of the trousers */ top?: string; leg?: number; look: Look; outfit: Outfit; kitTex?: KitTex; sleeve?: THREE.Color | null; shadowLod?: boolean; lods?: boolean }
 export class Human {
@@ -209,13 +212,13 @@ export class Human {
     // under the shirt there is no need for skin: up to just inside the cuffs and below the collar
     const J = lib.joints(w), ax = J[18], ay = J[19], ux = J[21] - ax, uy = J[22] - ay, uu = ux * ux + uy * uy, low = J[10] - 0.13, under = (x: number, y: number) => (y > low - 0.24 && x > ax - 0.066 && ((x - ax) * ux + (y - ay) * uy) / uu < 0.65) || (x < ax - 0.046 && y > low - 0.24 && y < low);
     this.skinU.uJa.value.set(ax, ay, ux / uu, uy / uu); this.skinU.uJb.value.set(J[10], J[13], J[28], J[31]); if (this.clothU) this.clothU.uDy.value = J[28] - 0.99;
-    const skinGeo = (lod: number) => { const s = lib.part('skin', lod, w); cutaway(s, kit ? under : (x, y) => y < 0.88 && x < 0.4); const e = HumanLib.remap(lib.part('eyes', lod, w), cell); HumanLib.armless(e); return mergeGeometries(lod ? [s, e] : [HumanLib.handless(s), HumanLib.handless(e)])!; };
+    const skinGeo = (lod: number) => { const s = lib.part('skin', lod, kit ? { ...w, tuck: 1 } : w); cutaway(s, kit ? under : (x, y) => (y < 0.88 && x < 0.4) || (LONG.has(o.outfit) && x > ax && ((x - ax) * (J[24] - ax) + (y - ay) * (J[25] - ay)) / ((J[24] - ax) ** 2 + (J[25] - ay) ** 2) < 0.9)); const e = HumanLib.remap(lib.part('eyes', lod, w), cell); HumanLib.armless(e); return mergeGeometries(lod ? [s, e] : [HumanLib.handless(s), HumanLib.handless(e)])!; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, list: THREE.Object3D[], shadow = true) => { const s = new THREE.SkinnedMesh(g, m); s.bindMode = 'detached'; s.bind(this.skel as any, new THREE.Matrix4()); s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7); s.castShadow = shadow; s.receiveShadow = true; this.group.add(s); list.push(s); return s; };
     add(skinGeo(0), skin, this.lod0, !kit);
     if (kit) { add(kitGeo(0), cloth!, this.lod0, false); if (o.lods !== false) { add(skinGeo(1), skin, this.lod1, false); const k1 = kitGeo(1); add(k1, cloth!, this.lod1, false);
       // one light proxy casts the shadow for the whole body
       const sg = mergeGeometries([lib.part('skin', 1, w), lib.part('shirt', 1, w), lib.part('shorts', 1, w), lib.part('boots', 1, w)].map(HumanLib.armless))!; const sm = add(sg, shadowOnly, [], true); sm.receiveShadow = false; } else { add(skinGeo(1), shadowOnly, [], true); add(kitGeo(1), shadowOnly, [], true); } }
-    else { const c = HumanLib.tag(lib.part(o.outfit, 0, w), 5); if (o.outfit === 'c_fem2') { cutaway(c, (_x, y) => y > 0.97); const tm = clothMaterial(plainCloth(), 0.85, 1, { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: 1, split: -1 }, null, lib.tex.cloth, undefined, dn); this.mats.push(tm); add(HumanLib.tag(ease(lib.part('shirt', 0, w), 0.008), 0), tm, this.lod0); } const cm = clothMaterial(lib.tex[o.outfit], 0.85, 1, TOPS[o.outfit] ? { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: o.leg ?? 1, split: TOPS[o.outfit] } : undefined, undefined, undefined, undefined, dn); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(l.female ? cutaway(lib.part('c_shoes', 0, w), (_x, y) => y > 0.1) : lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
+    else { const c = HumanLib.tag(LONG.has(o.outfit) ? lib.part(o.outfit, 0, w) : ease(lib.part(o.outfit, 0, w), 0.004), 5); if (o.outfit === 'c_fem2') { cutaway(c, (_x, y) => y > 0.97); const tm = clothMaterial(plainCloth(), 0.85, 1, { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: 1, split: -1 }, null, lib.tex.cloth, undefined, dn); this.mats.push(tm); add(HumanLib.tag(ease(lib.part('shirt', 0, w), 0.008), 0), tm, this.lod0); } const cm = clothMaterial(lib.tex[o.outfit], 0.85, 1, TOPS[o.outfit] ? { top: new THREE.Color(o.top ?? '#d8d4c8'), leg: o.leg ?? 1, split: TOPS[o.outfit] } : undefined, undefined, undefined, undefined, dn); this.mats.push(cm); add(c, cm, this.lod0); const sh = clothMaterial(lib.tex.c_shoes, 0.6); this.mats.push(sh); add(HumanLib.tag(l.female ? cutaway(lib.part('c_shoes', 0, w), (_x, y) => y > 0.1) : lib.part('c_shoes', 0, w), 5), sh, this.lod0, false); }
     const st = HAIR[hairStyle(l)][0], hm = hairMaterial(lib, l); this.hairU = hm.userData.u; this.mats.push(hm); const crowd = o.lods === false, cards = (lod: number) => { const g: THREE.BufferGeometry[] = []; if (st) g.push(HumanLib.tag(lib.part(st, lod, w), 0)); if (!crowd && !lod) g.push(HumanLib.tag(lib.part('h_lash', 0, w), 1)); return g.length ? mergeGeometries(g)! : null; };
     const h0 = cards(crowd ? 1 : 0); if (h0) add(h0, hm, this.lod0, false); if (this.lod1.length) { const h1 = cards(1); if (h1) add(h1, hm, this.lod1, false); }
     this.setLod(0);

@@ -45,7 +45,7 @@ export const fogUniforms = () => pick(...fgNames);
 /** gives a hand written material (with fog: true) the haze of the scene */
 export function hazed<T extends THREE.ShaderMaterial>(m: T): T { m.defines = { ...m.defines, GLHAZE: '' }; Object.assign(m.uniforms, fogUniforms()); return m; }
 /** plain light for pictures made ahead of time; the result puts everything back */
-export function neutral(): () => void { const A = LU.uGiA.value.w, B = LU.uBoxP.value.w, M = LU.uMirP.value.x, P = LU.uPool.value.clone(), F = LU.uFogP.value.x, S = LU.uSoft.value.clone(); LU.uGiA.value.w = 0; LU.uBoxP.value.w = 0; LU.uMirP.value.x = 0; LU.uPool.value.set(0, 0, 0, 0); LU.uFogP.value.x = 0; LU.uSoft.value.set(0.01, 5, 0.6, 1); return () => { LU.uGiA.value.w = A; LU.uBoxP.value.w = B; LU.uMirP.value.x = M; LU.uPool.value.copy(P); LU.uFogP.value.x = F; LU.uSoft.value.copy(S); }; }
+export function neutral(): () => void { const A = LU.uGiA.value.w, B = LU.uBoxP.value.w, M = LU.uMirP.value.x, P = LU.uPool.value.clone(), F = LU.uFogP.value.x, S = LU.uSoft.value.clone(); LU.uGiA.value.w = -1; LU.uBoxP.value.w = 0; LU.uMirP.value.x = 0; LU.uPool.value.set(0, 0, 0, 0); LU.uFogP.value.x = 0; LU.uSoft.value.set(0.01, 5, 0.6, 1); return () => { LU.uGiA.value.w = A; LU.uBoxP.value.w = B; LU.uMirP.value.x = M; LU.uPool.value.copy(P); LU.uFogP.value.x = F; LU.uSoft.value.copy(S); }; }
 
 /** haze along a view ray; also used by the sky dome, water and particles so that everything meets at the horizon */
 export const FOG_GLSL = `uniform vec3 uFogA,uFogB,uFogC; uniform vec4 uFogP,uFogS;
@@ -175,7 +175,7 @@ function patchChunks() {
 	radiance += iblRadiance;`);
   // ---- how much of a pixel is direct light (alpha); see-through things add to it by themselves
   swap('opaque_fragment', 'diffuseColor.a = 1.0;', `#if defined( GLX ) && defined( STANDARD )
-{ float a = dot( reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular * .5, vec3( .3333 ) ), b = dot( outgoingLight, vec3( .3333 ) ); diffuseColor.a = 1. - clamp( a / max( b, 1e-4 ), 0., 1. ); }
+{ float a = dot( reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular * .5, vec3( .3333 ) ), b = dot( outgoingLight, vec3( .3333 ) ); diffuseColor.a = uGiA.w < 0. ? 1. : 1. - clamp( a / max( b, 1e-4 ), 0., 1. ); }
 #else
 diffuseColor.a = 1.0;
 #endif`);

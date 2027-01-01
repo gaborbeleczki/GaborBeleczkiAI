@@ -186,6 +186,8 @@ export class Animator {
   /** centre of a ball held in both hands, or in one (1 left, 2 right): in model space, metres of the rig */
   palms(one: number, o: F) { const P = this.P, J = this.joints; o[0] = o[1] = o[2] = 0; let n = 0; for (const s of [L, Rr]) { if (one && (one === 1) !== (s === L)) continue; const h = s.hand * 3, f = s.fore * 3, l = Math.hypot(J[h] - J[f], J[h + 1] - J[f + 1], J[h + 2] - J[f + 2]); rotv(tv, 0, this.G, s.hand * 4, (J[h] - J[f]) / l, (J[h + 1] - J[f + 1]) / l, (J[h + 2] - J[f + 2]) / l); for (let j = 0; j < 3; j++) o[j] += P[h + j] + tv[j] * 0.1; n++; } for (let j = 0; j < 3; j++) o[j] /= n; return o; }
   private face = 0;
+  /** something in the right hand: the fingers stay closed around it */
+  tool = 0; rightArm(o: { hand: number; fore: number }) { o.hand = Rr.hand; o.fore = Rr.fore; }
   /** the kicking foot goes through the ball, wherever it really is */
   private swing(act: ActionState, m: MoveState) {
     const k = act.kick!, c = this.clips[act.clip + (act.mirror ? '~' : '')], tau = act.t - c.key, w = smooth(-0.11, -0.02, tau) * (1 - smooth(0.02, 0.13, tau)); if (w < 0.01) return; const S = this.scale, at = m.at!, cs = Math.cos(at.h), sn = Math.sin(at.h), y = angDiff(at.h, k.dir), cy = Math.cos(y), sy = Math.sin(y), K = act.mirror ? L : Rr, a = K.foot * 3;
@@ -270,7 +272,7 @@ export class Animator {
   /** hands hang loose, close while running, open to catch the ball or to break a fall */
   private fingers(dt: number, m: MoveState, act: ActionState | null) {
     const g = this.grip, own = Math.sin(this.habit) * 0.5 + 0.5, c = act ? act.clip : '', still = m.speed < 1.2, gk = !!m.idle?.startsWith('gk'); let h = 0.05 + 0.22 * own + 0.42 * smooth(2, 6.5, m.speed), p = 0; if (gk) h = still ? -0.35 : Math.min(h, 0.1); else if (still && (m.idle === 'alert' || m.idle === 'ready')) h = 0.12 * own; else if (still && m.idle === 'knees') h = -0.15;
-    if (c in PALM) h = PALM[c]; if (c === 'armsup' && own > 0.4) h = 1; if (c === 'point') p = 1; if (this.hands && this.hands.w > 0.05) h = -0.9; const k = 1 - Math.exp(-dt * (h < -0.3 ? 16 : 7)); g[0] += (h - g[0]) * k; g[1] += (h - g[1]) * k; g[2] += ((act?.mirror ? p : 0) - g[2]) * k; g[3] += ((act?.mirror ? 0 : p) - g[3]) * k;
+    if (c in PALM) h = PALM[c]; if (c === 'armsup' && own > 0.4) h = 1; if (c === 'point') p = 1; if (this.hands && this.hands.w > 0.05) h = -0.9; const k = 1 - Math.exp(-dt * (h < -0.3 ? 16 : 7)); g[0] += (h - g[0]) * k; g[1] += (Math.max(h, this.tool) - g[1]) * k; g[2] += ((act?.mirror ? p : 0) - g[2]) * k; g[3] += ((act?.mirror ? 0 : p) - g[3]) * k;
   }
   /** hanging arms let the collarbones drop, raised arms lift them; the arms themselves keep pointing where they did */
   private shoulders() {
