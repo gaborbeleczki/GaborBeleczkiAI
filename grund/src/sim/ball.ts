@@ -128,6 +128,8 @@ export class Ball {
 // ---------- kick solvers: find the launch that reaches a target in the real flight model
 const probe = new Ball();
 export interface Launch { vx: number; vy: number; vz: number; wx: number; wy: number; wz: number; t: number }
+/** how fast a rolling ball loses speed (m/s²) */
+export const slowing = (v: number, s: Surface) => s.roll * G * (1 + v * 0.02) + K * dragCoef(v) * v * v;
 /** ground pass: launch speed needed to roll `d` metres and arrive at `va` m/s, with travel time */
 export function groundSpeed(d: number, va: number, s: Surface): { v: number; t: number } {
   // integrate backwards in time from the arrival speed

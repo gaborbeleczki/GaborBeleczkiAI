@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { angDiff, clamp, damp, hash, hyp, lerp, Rng, smooth } from '../core/math.ts';
-import { captureBall, capturePlan, capturePlayer, CI, diveSides, F, FOLDED, HANDBALL, HEAD, HIDE, MIR, ONE, readPerson, RED, thrower, type Placed } from '../anim/drive.ts';
+import { captureBall, capturePlan, capturePlayer, CI, diveSides, F, FOLDED, HANDBALL, HEAD, HIDE, MIR, ONE, readPerson, tellFeet, RED, thrower, type Placed } from '../anim/drive.ts';
 import type { Match } from '../sim/match.ts';
 import { REF, type P, type PlayerDef } from '../sim/types.ts';
 import { crowdAtlas, type CrowdAtlas } from './crowd.ts';
@@ -79,12 +79,12 @@ export class MatchView {
   gesture(who: number, clip: string, dur: number, flags = 0, to?: P) { const e = this.ex[who]; if (!e) return; e.clip = CI[clip]; e.t = 0; e.dur = dur; e.flags = flags; e.to = to; e.late = 0; }
 
   private lerpF(o: number, a: number, A: Float32Array, B: Float32Array) { return A[o] + (B[o] - A[o]) * a; }
-  private pose(A: Float32Array, B: Float32Array, a: number, dt: number) {
+  private pose(A: Float32Array, B: Float32Array, a: number, dt: number, live = false) {
     const { m, hum, lib } = this, jump = Math.abs(A[0] - B[0]) + Math.abs(A[2] - B[2]) > 4 && Math.abs(A[HEAD] - B[HEAD]) > 0; if (jump) a = 1; const bx = this.lerpF(0, a, A, B), by = this.lerpF(1, a, A, B), bz = this.lerpF(2, a, A, B); let handX = 0, handY = -1, handZ = 0; this.ball.spin({ x: B[3], y: B[4], z: B[5] }, dt); const camP = this.cam.position, or = this.root.position; const lodD = this.eng.set.lod;
     for (let i = 0; i < this.n; i++) {
       const h = hum[i]; if (!h) continue; const o = HEAD + i * F, fl = B[o + 10], vis = !(fl & HIDE); h.group.visible = vis; if (!vis) { this.blobs.hide(i); continue; }
       const an = h.anim, S = an.scale, holds = fl & HANDBALL, { x, y, z, h: hd, mv, act } = readPerson(A, B, o, a, bx, by, bz, lib.clips, an, dt, this.pl, i === 0 ? this.eyes : null), sp = mv.speed, cs = Math.cos(hd), sn = Math.sin(hd);
-      an.update(dt, mv, act); h.place(x, y, z, hd); const cd = Math.hypot(camP.x - or.x - x, camP.y - or.y - 1, camP.z - or.z - z); const size = cd * Math.tan((this.cam.fov * Math.PI) / 360); h.setLod(size * 3.7 > lodD ? 1 : 0); an.near = size < 16; if (this.shadeH) h.shade(this.lit(x, z)); if (h.clothU) h.clothU.uFl.value = clamp(sp / 7, 0.05, 1); const hx = an.P[0] * S, hz = an.P[2] * S; this.blobs.set(i, x + hx * cs + hz * sn, z - hx * sn + hz * cs, Math.max(0, an.P[1] - 1.05), 1.05);
+      an.update(dt, mv, act); if (live && i < m.ps.length) tellFeet(m.ps[i], an, (1 - a) / 60); h.place(x, y, z, hd); const cd = Math.hypot(camP.x - or.x - x, camP.y - or.y - 1, camP.z - or.z - z); const size = cd * Math.tan((this.cam.fov * Math.PI) / 360); h.setLod(size * 3.7 > lodD ? 1 : 0); an.near = size < 16; if (this.shadeH) h.shade(this.lit(x, z)); if (h.clothU) h.clothU.uFl.value = clamp(sp / 7, 0.05, 1); const hx = an.P[0] * S, hz = an.P[2] * S; this.blobs.set(i, x + hx * cs + hz * sn, z - hx * sn + hz * cs, Math.max(0, an.P[1] - 1.05), 1.05);
       if (this.tools && i >= m.ps.length) this.tools.set(i - m.ps.length, an, x, y, z, hd, this.time, act?.clip === 'card' && act.t > 0.36 && act.t < 1.55 ? (fl & RED ? 2 : 1) : 0);
       if (holds) { const q = an.palms(fl & ONE ? (fl & MIR ? 1 : 2) : 0, PALMS), ax = q[0] * S, az = q[2] * S; handX = x + ax * cs + az * sn; handY = y + q[1] * S; handZ = z - ax * sn + az * cs; }
     }
@@ -100,8 +100,8 @@ export class MatchView {
 
   render(alpha: number, dt: number, live = true) {
     this.time += dt; humanTime.value = this.time; const r = this.rep;
-    if (r) { const sp = r.speed * (Math.abs(r.from - r.t * 60 - r.key - 22) < 40 && r.angle > 0 ? 0.5 : 1); r.t += dt * sp; const back = r.from - r.t * 60; if (back <= r.to) { r.angle++; if (r.angle >= r.angles.length) { this.stopReplay(); this.pose(this.prev, this.cur, alpha, dt); } else { r.t = 0; r.speed = 0.5; r.from = Math.min(r.from, Math.round(r.key + 130)); this.snap = true; this.onReplayCut?.(); } } if (this.rep) { const f = Math.floor(back); this.pose(this.frameAt(f + 1), this.frameAt(f), 1 - (back - f), dt * sp); } }
-    else if (live) { for (let i = 0; i < this.m.ps.length; i++) if (this.ids[i] !== this.m.ps[i].def.id) this.make(i); this.pose(this.prev, this.cur, alpha, dt); } this.camera(dt); this.draw(alpha, dt);
+    if (r) { const sp = r.speed * (Math.abs(r.from - r.t * 60 - r.key - 22) < 40 && r.angle > 0 ? 0.5 : 1); r.t += dt * sp; const back = r.from - r.t * 60; if (back <= r.to) { r.angle++; if (r.angle >= r.angles.length) { this.stopReplay(); this.pose(this.prev, this.cur, alpha, dt, true); } else { r.t = 0; r.speed = 0.5; r.from = Math.min(r.from, Math.round(r.key + 130)); this.snap = true; this.onReplayCut?.(); } } if (this.rep) { const f = Math.floor(back); this.pose(this.frameAt(f + 1), this.frameAt(f), 1 - (back - f), dt * sp); } }
+    else if (live) { for (let i = 0; i < this.m.ps.length; i++) if (this.ids[i] !== this.m.ps[i].def.id) this.make(i); this.pose(this.prev, this.cur, alpha, dt, true); } this.camera(dt); this.draw(alpha, dt);
   }
   private draw(_a: number, dt: number) {
     const { m, cam, eng } = this, f = this.focus; this.overlays(); if (this.sun) { const tx = Math.round(f.x * 2) / 2, tz = clamp(Math.round(f.z * 0.6 * 2) / 2, -20, 20), close = this.cf < 45 && this.cp.distanceTo(this.ct) < 14; const c = this.sun.near.shadow.camera, w = close ? 13 : 34; if (c.right !== w) { c.left = c.bottom = -w; c.right = c.top = w; c.updateProjectionMatrix(); this.sun.o.near = w; } this.sun.update(this.sf.set(close ? this.ct.x : tx, 0, close ? this.ct.z : tz)); }

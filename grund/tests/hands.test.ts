@@ -1,6 +1,6 @@
 // hands and forearms of running, standing and playing footballers stay outside their shirt and shorts, and staying outside does not make them twitch
 import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { before, test } from 'node:test'; import { gunzipSync } from 'node:zlib';
-import { Animator } from '../src/anim/animator.ts'; import { captureBall, capturePlayer, diveSides, F, HEAD, readPerson, thrower, type Placed } from '../src/anim/drive.ts'; import { parseDb } from '../src/core/db.ts'; import { HumanLib } from '../src/render/human.ts'; import { Match } from '../src/sim/match.ts'; import { baseCfg, teamOf } from '../src/sim/setup.ts';
+import { Animator } from '../src/anim/animator.ts'; import { captureBall, capturePlayer, diveSides, F, HEAD, readPerson, tellFeet, thrower, type Placed } from '../src/anim/drive.ts'; import { parseDb } from '../src/core/db.ts'; import { HumanLib } from '../src/render/human.ts'; import { Match } from '../src/sim/match.ts'; import { baseCfg, teamOf } from '../src/sim/setup.ts';
 
 const rd = (f: string) => { const b = readFileSync(new URL('../public/human/' + f, import.meta.url)), u = b[0] === 0x1f ? gunzipSync(b) : b; return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
 const POINTS = 24; let seen = 0, touch = 0, deep = 0; const jerk: number[][] = [[], []];
@@ -18,7 +18,7 @@ before(() => {
   for (let f = 0; f < 12 * 60; f++) {
     m.step(); m.events.length = 0; [A, B] = [B, A]; captureBall(m, B); const thr = thrower(m); for (let i = 0; i < n; i++) capturePlayer(m.ps[i], m, clips, side, thr, B, HEAD + i * F); if (!f) A.set(B);
     for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) {
-      const q = an[i][k], w = readPerson(A, B, HEAD + i * F, 1, B[0], B[1], B[2], clips, q, 1 / 60, T[i]); q.update(1 / 60, w.mv, w.act);
+      const q = an[i][k], w = readPerson(A, B, HEAD + i * F, 1, B[0], B[1], B[2], clips, q, 1 / 60, T[i]); q.update(1 / 60, w.mv, w.act); if (!k) tellFeet(m.ps[i], q);
       for (let h = 0; h < 2; h++) { const o = (k * 2 + h) * 6, p = past[i]; let s = 0; for (let j = 0; j < 3; j++) { const x = q.P[L[h] + j]; s += (x - 2 * p[o + j] + p[o + 3 + j]) ** 2; p[o + 3 + j] = p[o + j]; p[o + j] = x; } if (f > 30) jerk[k].push(Math.sqrt(s) * 3600); }
       if (k || f < 30 || (f + i * 7) % 24) continue; const M = q.mats; for (const c of kit) for (let j = 0; j < c.p.length / 3; j++) put(M, c.si, c.sw, c.p, j, c.w, j * 3);
       for (const h of hands) { let c = 0; for (const j of h) if (inside(M, j)) c++; seen++; if (c > 1) touch++; if (c > POINTS * 0.4) deep++; }

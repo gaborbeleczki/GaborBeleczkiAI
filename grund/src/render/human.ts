@@ -159,10 +159,10 @@ function skinMaterial(lib: HumanLib, l: Look, sleeve: THREE.Color | null, cloth 
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       float ao=mix(mix(dt.b,1.,.6*sc),1.,max(eye,slv)); reflectedLight.indirectDiffuse*=mix(vec3(1.),vec3(ao),vec3(.75,.95,1.)); reflectedLight.indirectSpecular*=ao*ao; reflectedLight.directSpecular*=ao; reflectedLight.directDiffuse*=mix(vec3(1.),vec3(ao),vec3(.35,.55,.6));
       #if NUM_DIR_LIGHTS > 0
-      { float nl=dot(nonPerturbedNormal,directionalLights[0].direction); float k=smoothstep(-.32,.06,nl)*(1.-smoothstep(.06,.42,nl)); reflectedLight.directDiffuse+=diffuseColor.rgb*directionalLights[0].color*vec3(.075,.018,.008)*k*(1.-slv)*(1.-eye)*ao; }
+      { float nl=dot(nonPerturbedNormal,directionalLights[0].direction); float k=smoothstep(-.13,.05,nl)*(1.-smoothstep(.05,.34,nl)); reflectedLight.directDiffuse+=diffuseColor.rgb*directionalLights[0].color*vec3(.042,.013,.006)*k*(1.-slv)*(1.-eye)*ao; }
       #endif
       reflectedLight.directDiffuse*=uSh; reflectedLight.directSpecular*=uSh;`);
-  }; m.customProgramCacheKey = () => 'skin14'; return m;
+  }; m.customProgramCacheKey = () => 'skin15'; return m;
 }
 const rectV = (r: readonly number[]) => `vec4(${r.map((v) => v.toFixed(1)).join(',')})`;
 const PRINTS = Object.values(PRINT).map((r) => `{ vec2 p=(au-${rectV(r.slice(0, 4))}.xy)/${rectV(r.slice(0, 4))}.zw; if(p.x>0.&&p.y>0.&&p.x<1.&&p.y<1.){ vec4 r=${rectV(r.slice(4))}/512.; vec2 q=r.xy+p*r.zw; q.y=1.-q.y; vec2 k=r.zw/${rectV(r.slice(0, 4))}.zw*1024.; vec4 d=textureGrad(uPrint,q,dFdx(vMapUv)*k,dFdy(vMapUv)*k); diffuseColor.rgb=diffuseColor.rgb*(1.-d.a)+d.rgb; } }`).join('\n');
