@@ -57,4 +57,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   await posters(srv.url);
   srv.close();
   console.log('[posters] written');
+  process.exit(0);
 }

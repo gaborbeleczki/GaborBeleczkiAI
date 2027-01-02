@@ -48,4 +48,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const res = await video(srv.url);
   srv.close();
   console.log('[video]', res);
+  process.exit(0);
 }
