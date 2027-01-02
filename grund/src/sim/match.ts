@@ -105,12 +105,12 @@ export class Match {
   eta(p: P, x: number, z: number) { const dx = x - p.x, dz = z - p.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 0.35) return 0; const va = (p.vx * dx + p.vz * dz) / d, v0 = clamp(va, -2, p.vmax), n = Math.max(0, d - 0.45); return n / p.vmax + 0.42 * (1 - v0 / p.vmax) * Math.min(1, n / 2.2) + Math.max(0, -va) * 0.05 + (p.act && p.act.k !== 'pass' ? Math.max(0, p.act.dur - p.act.t) * 0.8 : 0) + Math.max(0, p.stun); }
   assess() {
     const a = this.pred, slow = !this.held && !this.owner; for (const t of [0, 1] as const) {
-      let b: P | null = null, s: P | null = null; for (const p of this.teams[t]) {
+      const b0 = this.best[t], s0 = this.second[t], w = (p: P) => p.it - (p === b0 ? 0.06 : p === s0 ? 0.03 : 0) /* two men as near as each other do not take turns */; let b: P | null = null, s: P | null = null; for (const p of this.teams[t]) {
         if (p.off) { p.it = 99; continue; } p.it = 99; const own = -this.adv(t, this.ball.p.x) > this.L2 - 24, nearG = this.adv(t, this.ball.p.x) > this.L2 - 18, hMax = p.gk && this.inBox(p.x, p.z, t) ? 2.5 : p.press > 2.6 && !own && !nearG ? 1.25 : 2.05 + p.a('hea') * 0.25;
         for (let i = 0; i < NP; i++) { const y = a[i * 3 + 1]; if (y > hMax) continue; const x = a[i * 3], z = a[i * 3 + 2]; if (!this.cfg.free && (Math.abs(x) > this.L2 + 0.4 || Math.abs(z) > this.W2 + 0.4)) break; const T = i * PDT, e = this.eta(p, x, z) + (y > 1.1 ? 0.18 : 0); if (e <= T + 0.04 || i === NP - 1) { p.it = Math.max(T, e); p.ix = x; p.iz = z; p.iy = y; break; } }
         if (p.it > 90) { p.ix = a[(NP - 1) * 3]; p.iz = a[(NP - 1) * 3 + 2]; p.it = 5 + this.eta(p, p.ix, p.iz); }
         if (p.gk && !this.inBox(p.ix, p.iz, t)) p.it += 0.8; if (this.last?.off.has(p) && this.last.team === t && this.phase === 'play' && !this.owner && this.recv !== p) p.it += 4;
-        if (!b || p.it < b.it) { s = b; b = p; } else if (!s || p.it < s.it) s = p;
+        if (!b || w(p) < w(b)) { s = b; b = p; } else if (!s || w(p) < w(s)) s = p;
       }
       this.best[t] = b; this.second[t] = s;
       // offside line for attacks against team t: second-last man or the ball
@@ -121,7 +121,7 @@ export class Match {
 
   // ------------------------------------------------------------------ movement
   locomote(p: P, dt: number) {
-    let ux: number, uz: number; const a = p.act, sp = p.speed, has = this.owner === p;
+    let ux: number, uz: number, calm = 0; const a = p.act, sp = p.speed, has = this.owner === p;
     let cap = p.vmax * (has ? 0.86 + 0.09 * p.a('dri') : 1); if (this.held === p) cap = 3; p.st = Math.max(0.05, p.st);
     if (p.stun > 0) { ux = p.vx * 0.4; uz = p.vz * 0.4; }
     else if (a && a.k !== 'chest' && a.k !== 'thigh') {
@@ -135,18 +135,18 @@ export class Match {
       else if (a.t < a.hit) { /* a pass is played on the run, a hard strike slows him down, a ball back to where he came from nearly stops him; whoever stands takes a step into the ball */ const kick = !!a.spec, back = kick ? smooth(1.5, 2.5, Math.acos(clamp((p.vx * a.dx + p.vz * a.dz) / (sp || 1), -1, 1))) * smooth(0.6, 1.6, sp) : 0, v = Math.min(sp, lerp(kick && a.k !== 'pass' ? 3.9 : 4.6, 1.6, back)); ux = sp > 0.2 ? (p.vx / sp) * v : 0; uz = sp > 0.2 ? (p.vz / sp) * v : 0; if (kick && sp < 1.1) { ux += a.dx * (1.1 - sp); uz += a.dz * (1.1 - sp); } if (has && kick && this.phase === 'play') [ux, uz] = onto(this, p, a, ux, uz); if (!has && (this.phase === 'play' || (kick && this.phase === 'restart'))) { const T = Math.max(0.05, a.hit - a.t), [ox, oz] = kick ? spot(a.k, a.foot, a.dx, a.dz) : [a.dx * 0.42, a.dz * 0.42]; ux = clamp((this.ball.p.x + this.ball.v.x * T - ox - p.x) / T, -5, 5); uz = clamp((this.ball.p.z + this.ball.v.z * T - oz - p.z) / T, -5, 5); } }
       else { const f = !a.spec ? 0.85 : a.k === 'pass' ? 0.975 : 0.93; ux = p.vx * f; uz = p.vz * f; if (a.spec && !a.run) { /* the swing carries him over his standing foot */ const on = 1.35 * smooth(0.45, 0.12, a.t - a.hit) - (ux * a.dx + uz * a.dz); if (on > 0) { ux += a.dx * on; uz += a.dz * on; } } }
     } else {
-      const [tx, tz] = Math.abs(p.x) > this.L2 ? this.round(p) : [p.tx, p.tz]; const dx = tx - p.x, dz = tz - p.z, d = Math.sqrt(dx * dx + dz * dz); let v = p.tv * cap; if (!p.manual) v = Math.min(v, Math.sqrt(2 * 5.5 * Math.max(0, d - 0.12)) + d * 0.4); /* someone at rest away from the ball does not shuffle after every small correction */ { const bd = dist2(p.x, p.z, this.ball.p.x, this.ball.p.z); if (d < (sp < 0.35 && !p.manual && !p.gk && bd > 6 ? clamp(0.4 + bd * 0.045, 0.6, 2) : 0.18)) v = 0; } ux = d > 0.01 ? (dx / d) * v : 0; uz = d > 0.01 ? (dz / d) * v : 0;
+      const [tx, tz] = Math.abs(p.x) > this.L2 ? this.round(p) : [p.tx, p.tz]; calm = this.calm(p, tx, tz, cap, dt); const dx = tx - p.x, dz = tz - p.z, d = Math.sqrt(dx * dx + dz * dz); let v = p.tv * cap; if (!p.manual) v = Math.min(v, Math.sqrt(2 * 5.5 * Math.max(0, d - 0.12)) + d * 0.4); /* someone at rest away from the ball does not shuffle after every small correction */ { const bd = dist2(p.x, p.z, this.ball.p.x, this.ball.p.z); if (d < (sp < 0.35 && !p.manual && !p.gk && bd > 6 ? clamp(0.4 + bd * 0.045, 0.6, 2) : 0.18)) v = 0; } ux = d > 0.01 ? (dx / d) * v : 0; uz = d > 0.01 ? (dz / d) * v : 0; if (calm > 0) { ux += (this.cv[0] - ux) * calm; uz += (this.cv[1] - uz) * calm; }
       if (has && !a && this.phase === 'play') [ux, uz] = withBall(this, p, ux, uz);
     }
-    p.ux = ux; p.uz = uz; p.rem = a || p.manual ? 99 : dist2(p.tx, p.tz, p.x, p.z);
+    p.ux = ux; p.uz = uz; p.rem = a || p.manual ? 99 : dist2(p.tx, p.tz, p.x, p.z) + calm * hyp(p.cu, p.cw);
     // limited forward drive, stronger brakes, limited sideways grip
     const acc = p.a('acc'), grip = this.cfg.surface === 'wet' ? 0.92 : this.cfg.surface === 'snow' ? 0.85 : 1; let ex = ux - p.vx, ez = uz - p.vz; const ox = p.vx, oz = p.vz;
     if (!a || (a.k !== 'dive' && a.k !== 'slide')) {
-      const lat = (8.5 + 4.5 * acc) * grip * (has ? 0.95 : 1), br = 12.5 * grip;
+      const lat = lerp((8.5 + 4.5 * acc) * grip * (has ? 0.95 : 1), tune.cl, calm), br = lerp(12.5 * grip, tune.cb, calm);
       if (sp > 0.4) {
-        const nx = p.vx / sp, nz = p.vz / sp; let al = ex * nx + ez * nz, sx = ex - nx * al, sz = ez - nz * al; const s = Math.sqrt(sx * sx + sz * sz), af = ((6 + 5 * acc) * Math.max(0, 1 - sp / (p.vmax * 1.05)) + 0.5) * grip;
+        const nx = p.vx / sp, nz = p.vz / sp; let al = ex * nx + ez * nz, sx = ex - nx * al, sz = ez - nz * al; const s = Math.sqrt(sx * sx + sz * sz), af = lerp(((6 + 5 * acc) * Math.max(0, 1 - sp / (p.vmax * 1.05)) + 0.5) * grip, tune.ca, calm);
         al = clamp(al, -br * dt, af * dt); const ms = lat * dt; if (s > ms) { sx *= ms / s; sz *= ms / s; } p.vx += nx * al + sx; p.vz += nz * al + sz;
-      } else { const e = Math.sqrt(ex * ex + ez * ez), m = (6 + 5 * acc) * dt * grip; if (e > m) { ex *= m / e; ez *= m / e; } p.vx += ex; p.vz += ez; }
+      } else { const e = Math.sqrt(ex * ex + ez * ez), m = lerp((6 + 5 * acc) * grip, tune.ca, calm) * dt; if (e > m) { ex *= m / e; ez *= m / e; } p.vx += ex; p.vz += ez; }
     }
     p.ax = (p.vx - ox) / dt; p.az = (p.vz - oz) / dt; p.x += p.vx * dt; p.z += p.vz * dt; const s2 = p.speed; if (!this.shoot && this.phase !== 'full') p.s.dist += s2 * dt;
     const drain = (dt * 45) / this.cfg.halfSec / 90; p.st -= drain * tune.fat * (0.16 + 0.5 * clamp((s2 - 4) / 4, 0, 1) ** 1.5) * (1.45 - p.a('sta')); if (this.tick % 120 === p.i) p.tune();
@@ -155,6 +155,16 @@ export class Match {
     const dh = angDiff(p.h, want), rate = (a ? (a.spec ? 10 : 15) : s2 > 5 ? 9 : 11) * dt; p.h += clamp(dh, -rate, rate); if (p.h > Math.PI) p.h -= 2 * Math.PI; else if (p.h < -Math.PI) p.h += 2 * Math.PI;
     follow(p, dt);
     if (this.cfg.solids) this.cfg.solids.push(p, 0.34); if (this.cfg.free) return; const m = this.cfg.pitch.walls ? -0.35 : 3.6; p.x = clamp(p.x, -this.L2 - m, this.L2 + m); p.z = clamp(p.z, -this.W2 - m, this.W2 + m);
+  }
+  private cv = [0, 0];
+  /** Whoever only keeps his place in the team walks or jogs there with the play, in one smooth movement, and does not chase every new thought at full power. Gives how calm he is (1: no hurry at all) and, in `cv`, the velocity he wants. */
+  private calm(p: P, tx: number, tz: number, cap: number, dt: number) {
+    const t = p.team, bd = dist2(p.x, p.z, this.ball.p.x, this.ball.p.z), loose = !this.owner && !this.held; let h = 1;
+    if (!(p.manual || p.gk || this.owner === p || this.held === p || this.recv === p || p.run || this.cfg.pitch.walls)) h = this.phase !== 'play' ? smooth(0.7, 0.9, p.tv) : (loose && (this.best[t] === p || this.second[t] === p)) || this.presser[t] === p ? 1 : Math.max(smooth(0.75, 1, p.tv), smooth(tune.cn, tune.cn * 0.4, bd), p.mark?.run ? smooth(16, 9, dist2(p.x, p.z, p.mark.x, p.mark.z)) : 0);
+    h = lerp(1, h, tune.calm); p.haste += (h - p.haste) * (1 - Math.exp(-dt / (h > p.haste ? 0.12 : 0.5))); if (h > 0.999 && p.haste > 0.97) p.haste = 1;
+    if (p.haste === 1 || dist2(p.x, p.z, p.px, p.pz) > 0.8) { p.cx = tx; p.cz = tz; p.cu = p.cw = 0; } p.px = p.x; p.pz = p.z; if (p.haste === 1) return 0;
+    const k = 1 - Math.exp(-dt / 0.35), q = 1 - Math.exp(-dt / 0.4), ox = p.cx, oz = p.cz; p.cx += (tx - p.cx) * k; p.cz += (tz - p.cz) * k; p.cu += ((p.cx - ox) / dt - p.cu) * q; p.cw += ((p.cz - oz) / dt - p.cw) * q; const m = hyp(p.cu, p.cw), lim = m > 4 ? 4 / m : 1, sp = p.speed;
+    let x = p.cu * lim + (p.cx - p.x) * tune.ck, z = p.cw * lim + (p.cz - p.z) * tune.ck; const w = hyp(x, z), v = p.tv * cap, s = w > v ? v / w : 1, still = w < (sp < 0.35 ? 0.6 : 0.3) || (sp < 0.35 && hyp(p.cx - p.x, p.cz - p.z) < clamp(0.4 + bd * 0.045, 0.6, 2)); this.cv[0] = still ? 0 : x * s; this.cv[1] = still ? 0 : z * s; return 1 - p.haste;
   }
   /** goal frame and netting stop people: posts are solid, the net holds from inside and from outside */
   private nets(p: P) {
