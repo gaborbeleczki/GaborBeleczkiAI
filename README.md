@@ -79,7 +79,7 @@ The console corner: the console's lid swings on its hinge, the disc is carried o
 
 The case studies carry the motion figures of the original portfolio (`src/shared/figures.ts`), drawn once and rendered twice: on the display's canvas and as animated SVG on the page. The Role chapter plays the original platformer on the display, from the same module as the console (see below).
 
-Light that spills: lamps, fairy lights, the candle and the brightest city lights live on their own layer; `src/studio/core/post.ts` draws them once more at a third of the size (over a black copy of the room, so a lamp behind the plant stays behind it), blurs that twice and lays it over the frame, with a slight vignette. That small copy is multisampled, so a fairy bulb smaller than a pixel does not blink as the view moves; on a standard-density screen a fast GPU also draws the room at up to 1.5x and lets the browser scale it down, which keeps thin edges from crawling. It is the first thing dropped on a slow device (then the fine relief of the surfaces, the resolution last), and `?nopost` turns it off.
+Light that spills: lamps, fairy lights, the candle and the brightest city lights live on their own layer; `src/studio/core/post.ts` draws them once more at a third of the size (over a black copy of the room, so a lamp behind the plant stays behind it), blurs that twice and lays it over the frame, with a slight vignette. That small copy is multisampled, so a fairy bulb smaller than a pixel does not blink as the view moves; on a standard-density screen a fast GPU also draws the room at up to 1.5x and lets the browser scale it down, which keeps thin edges from crawling. `?nopost` turns it off.
 
 ## The intro film
 
@@ -110,13 +110,21 @@ Every panel that floats over the room is made of the same glass (`src/studio/ui/
 
 The first visit is built to reach a moving room quickly and stay smooth while the rest arrives, with the same pixels in the end.
 
-- **Only what the first frame needs.** The model, the room's metadata and the bake's small previews for the light the visitor arrives in; that light's window photo, traffic and reflections. The other light's files follow straight after the first frame (the light switch waits the moment they take), then the full 4K/2K atlases. Before the first frame: 4.2 MB, down from 9.2 MB.
-- **Smaller, losslessly.** The host compresses text but sends models and HDR images as they are, so the build writes a gzipped copy beside each (`studio.glb.gz` is 44% of the model); the studio unpacks it in the browser (`DecompressionStream`) and falls back to the plain file (`src/studio/core/textures.ts`, `vite.config.ts`).
-- **Started early, in parallel.** `index.html` preloads the model and the three metadata files before the scripts run; the window, traffic and reflections start before the metadata arrives; the handwriting font loads alongside rather than ahead.
+- **Only what the first frame needs.** The model, the room's metadata and the bake's small previews for the light the visitor arrives in; that light's window photo, traffic and reflections. The other light's files follow straight after the first frame (the light switch waits the moment they take), then the full 4K/2K atlases. Before the first frame: 4.3 MB, where it once was 9.2.
+- **Smaller, losslessly.** The host compresses text but sends models and HDR images as they are, so the build writes a gzipped copy beside each (`studio.glb.gz` is 59% of the model); the studio unpacks it in the browser (`DecompressionStream`) and falls back to the plain file (`src/studio/core/textures.ts`, `vite.config.ts`).
+- **Started early, in parallel.** `index.html` asks for the model and the three metadata files before the scripts run, and the studio picks those requests up (plain requests, not `<link rel=preload>`: in Chrome a fetch that joins a preload still on its way fails at the end, and the model came twice); the window, traffic and reflections start before the metadata arrives; the handwriting font loads alongside rather than ahead.
 - **No stutter.** Images are decoded off the main thread (`createImageBitmap`; an `<img>` decoded ahead where it is unsupported), handed to WebGL one per frame from a queue, and released once WebGL has its copy (read again if the graphics context is ever restored). Shaders compile in parallel before the first frame (`compileAsync`, the glow's included). Full-resolution downloads run three at a time.
 - **Nothing stays missing.** A download that is dropped on the way, or refused by a busy server, is asked for again after half a second, two seconds and six (or when the connection is back); only a file that does not exist fails at once (`download` in `src/studio/core/textures.ts`).
 - **No waste.** The page's hero clip no longer downloads behind the studio (it plays only on the page view). A hotspot's name blurs the room behind it only while it shows. A dot that has not moved is not rewritten.
 - **The page view.** The portfolio export carried both its CVs inside it (2 MB of its 4 MB). The sync now writes them as pages of their own beside it (`/page/original/cv-one-pager/`, `/page/original/cv-long/`), the export's own fallback for when they are not bundled, so they load when the CV dialog opens (`src/site/portfolio-split.ts`). /page/ is about 0.6 MB compressed instead of 1.1 MB.
+
+## Drawing
+
+What keeps a frame cheap, without touching the picture:
+
+- **Coloured in once.** Closed things are drawn from the outside only; leaves, curtains and sheets of paper, which have two sides, carry a mirrored copy of their triangles instead. Nearer pieces come first within each model (`scripts/optimize-assets.mjs`) and between the models (`FRONT_TO_BACK` in `src/studio/studio.ts`), so what stands behind them is skipped before it is shaded.
+- **Only what shows.** One light map is read unless the light is changing; only the lamps that are on are added up, and only for surfaces that have a relief; a line of sight that misses the window skips the sunbeams; the room stops redrawing while a game dialog is open.
+- **A pace for each machine.** `src/studio/core/pace.ts` judges frames a second and a half at a time and steps down when they run late: fewer pixels first, down to one per point of the screen, then no glow, then no fine relief. A step up that proved too slow is not tried again for a couple of minutes, then longer, so the picture does not keep changing. If fewer pixels do not help, as on a phone in low-power mode that shows thirty frames a second whatever it draws, the sharpness comes back.
 
 ## Content
 

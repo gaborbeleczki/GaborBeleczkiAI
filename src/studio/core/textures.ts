@@ -54,13 +54,29 @@ async function persist<T>(job: () => Promise<T>): Promise<T> {
   return job();
 }
 
+interface Answer {
+  ok: boolean;
+  status: number;
+  blob: Blob;
+}
+
+/** What the page asked for before the scripts were here (the head of index.html). */
+const early = (globalThis as { __early?: Record<string, Promise<Answer>> }).__early ?? {};
+
+const ask = async (url: string): Promise<Answer> => {
+  const res = await fetch(url);
+  return { ok: res.ok, status: res.status, blob: await res.blob() };
+};
+
 /** A file of the room, whole. */
 export const download = (url: string): Promise<Blob> =>
   persist(async () => {
-    const res = await fetch(url);
-    if (res.ok) return res.blob();
-    const busy = res.status >= 500 || res.status === 429 || res.status === 408;
-    throw new (busy ? Error : Missing)(`${res.status} ${url}`);
+    const begun = early[url];
+    delete early[url];
+    const { ok, status, blob } = await (begun ?? ask(url));
+    if (ok) return blob;
+    const busy = status >= 500 || status === 429 || status === 408;
+    throw new (busy ? Error : Missing)(`${status} ${url}`);
   });
 
 const live = new Map<THREE.Texture, { url: string; flipY: boolean }>();
