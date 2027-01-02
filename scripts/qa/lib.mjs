@@ -17,7 +17,8 @@ try {
 export const { chromium, devices } = pw;
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const DIST = path.join(ROOT, 'dist');
+/** the build under test (DIST=some/folder to look at another one) */
+export const DIST = path.resolve(ROOT, process.env.DIST || 'dist');
 export const OUT = path.join(ROOT, 'renders', 'qa');
 fs.mkdirSync(OUT, { recursive: true });
 

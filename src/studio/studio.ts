@@ -18,7 +18,7 @@ import { reflectUniforms, setReflection, type ReflectUniforms } from './core/ref
 import { GLOW_LAYER, Post } from './core/post.ts';
 import { FixedStep } from './core/physics.ts';
 import { CameraRig, LOOKS, type Pose } from './core/rig.ts';
-import { Turntable } from './core/turntable.ts';
+import { Turntable, type Glint } from './core/turntable.ts';
 import { WallClock } from './core/clock.ts';
 import { WindowView, type VehicleMeta, type WindowMeta, type WindowTextures } from './core/window.ts';
 import { Screen } from './screen/screen.ts';
@@ -545,7 +545,18 @@ export class Studio {
       pivot.attach(arm);
       arm = pivot;
     }
-    this.turntable = new Turntable(root.getObjectByName('tt_platter'), root.getObjectByName('tt_record'), arm, meta.tonearm ?? { start: -20, end: -42 });
+    // what its grooves mirror: the lamps in the evening, the window's two halves by day
+    const glint = (k: string, power: number, wide: number): Glint[] => (L[k] ? [{ pos: v3(L[k]), wide, evening: [power, power * 0.76, power * 0.5], day: [0, 0, 0] }] : []);
+    const pane = (dx: number, power: number): Glint => ({ pos: win.clone().add(new THREE.Vector3(dx, 0.15, 0)), wide: 0.17, evening: [0.03, 0.045, 0.075], day: [power, power * 0.97, power * 0.92] });
+    this.turntable = new Turntable(root.getObjectByName('tt_platter'), root.getObjectByName('tt_record'), arm, meta.tonearm ?? { start: -20, end: -42 }, [
+      ...glint('mushroom', 0.24, 0.13),
+      ...glint('pendant', 0.75, 0.1),
+      ...glint('desk_lamp', 0.3, 0.08),
+      ...glint('paper_lantern', 0.4, 0.1),
+      ...glint('sconce', 0.2, 0.07),
+      pane(-0.6, 1.9),
+      pane(0.55, 1.25),
+    ]);
     // the clock on the side-quest wall tells the time in Budapest
     if (meta.clock) this.clock = new WallClock(root, v3(meta.clock), this.capture);
 
