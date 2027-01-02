@@ -5,7 +5,7 @@
 For each lighting state this writes
   public/textures/window_{state}.webp        the colour plate, full resolution
   public/textures/window_{state}_lo.webp     a 1024 px plate for the first frames
-  public/textures/window_{state}_data.png    R depth, G water, B lights/glints, A foliage
+  public/textures/window_{state}_data.webp   R depth, G water, B lights/glints (lossless: they are numbers)
 and public/models/window.json: the camera of each photo and the paths of everything that moves
 (tram 2 and the river boats).
 
@@ -538,6 +538,11 @@ def fill_layer(plate, fore, size):
     soft = np.stack([blur(out[..., c], 2.5) for c in range(3)], -1)
     m = np.clip(blur((~known).astype(np.float32), 2.0) * 1.5, 0, 1)[..., None]
     out = rgb * (1 - m) + soft * m
+    # the shader looks here only behind the foreground (give or take a ripple): past a margin around
+    # it, let the picture fade into a smooth tone, which costs next to nothing to download
+    near = (blur((hole > 0).astype(np.float32), 12.0) > 0.02).astype(np.float32)
+    m = np.clip(blur(near, 6.0), 0, 1)[..., None]
+    out = out * m + push_pull(out, near) * (1 - m)
     return Image.fromarray(np.round(np.clip(out, 0, 1) * 255).astype(np.uint8), mode='RGB')
 
 
@@ -580,7 +585,7 @@ def process(state, cfg, maps_fn, paths_fn, fix=None):
     plate.save(os.path.join(TEX, f'window_{state}.webp'), 'WEBP', quality=84, method=6)
     lo = plate.resize((LO_W, round(LO_W * ph / pw)), Image.LANCZOS)
     lo.save(os.path.join(TEX, f'window_{state}_lo.webp'), 'WEBP', quality=80, method=6)
-    encode_data(depth, water, lights, fore, sway).save(os.path.join(TEX, f'window_{state}_data.png'), optimize=True)
+    encode_data(depth, water, lights, fore, sway).save(os.path.join(TEX, f'window_{state}_data.webp'), 'WEBP', lossless=True, quality=100, method=6)
     fill.save(os.path.join(TEX, f'window_{state}_fill.webp'), 'WEBP', quality=82, method=6)
     qa_views(state, plate, depth, water, lights, fore, sway, fill)
     x0, y0, x1, y1 = cfg['crop']

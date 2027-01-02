@@ -16,8 +16,8 @@ import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = (...p) => path.join(root, ...p);
 const exists = (p) => fs.existsSync(p);
-/** bake groups behind the visitor in the home view */
-const REAR = ['quests', 'arcade'];
+/** bake groups behind the visitor in the home view, and the shoes, of which it shows but a tip */
+const REAR = ['quests', 'arcade', 'shoes'];
 
 async function optimizeGlb() {
   const src = out('blender/out/studio_raw.glb');
@@ -28,7 +28,7 @@ async function optimizeGlb() {
     'meshopt.encoder': MeshoptEncoder,
     'meshopt.decoder': MeshoptDecoder,
   });
-  // the side-quest wall stands behind the visitor: a file of its own, fetched after the first frame
+  // what the first view does not need: a file of its own, fetched after the first frame
   const isRear = (node) => REAR.some((g) => node.getName() === `bake_${g}`);
   const was = fs.statSync(src).size;
   for (const [name, keep] of [['studio', (n) => !isRear(n)], ['studio-rear', isRear]]) {

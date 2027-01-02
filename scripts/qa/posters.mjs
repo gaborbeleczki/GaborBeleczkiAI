@@ -1,16 +1,18 @@
 // Capture the page's hero images and social card from the live WebGL studio, so they match
 // the hero video: public/img/studio-{evening,day}.{webp,jpg} and public/img/og.jpg, plus five
-// views for the notes (studio-window-rain, studio-quests, studio-runlog, studio-shoes, studio-scope)
+// views for the notes (studio-window-rain, studio-quests, studio-runlog, studio-shoes, studio-scope).
+// Drawn at twice the size and scaled down: the software renderer leaves specks along long edges.
 import path from 'node:path';
 import sharp from 'sharp';
-import { ROOT, browser, serve, waitForStudio } from './lib.mjs';
+import { CLOCK, ROOT, browser, holdClock, serve, waitForStudio } from './lib.mjs';
 
 export async function posters(base) {
   const b = await browser();
   const img = (f) => path.join(ROOT, 'public', 'img', f);
   const light = async (state) => {
-    const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+    const ctx = await b.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
+    await holdClock(page, CLOCK[state]);
     await page.goto(`${base}/?studio&capture&${state}`, { waitUntil: 'load' });
     await waitForStudio(page);
     await page.addStyleTag({ content: '.hud,.spots{display:none!important}' });

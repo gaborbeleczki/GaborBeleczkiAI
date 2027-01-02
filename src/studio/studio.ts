@@ -67,11 +67,11 @@ interface StudioMeta {
   /** the console corner: the television, the console's lid, the disc */
   arcade?: ArcadeMeta;
   atlases: string[];
-  /** the atlases that stand behind the visitor: studio-rear.glb, loaded after the first frame */
+  /** the atlases the first view does without (the side-quest wall, the shoes): studio-rear.glb, loaded after the first frame */
   rear?: string[];
   /** the atlases (`floor_albedo`, …) that come in a medium size too, for tablets and small machines */
   medium?: string[];
-  bake: Record<string, Record<string, { lmax: number }>>;
+  bake: Record<string, Record<string, { scale: number[] }>>;
 }
 
 export interface StudioOptions {
@@ -136,6 +136,8 @@ export class Studio {
   private windowView?: WindowView;
   private windowMeta?: WindowMeta;
   private loadRear?: () => Promise<void>;
+  /** what fades in because it arrived after the first frame, though the first view shows it */
+  private arriving?: { mesh: THREE.Mesh; drawn: boolean };
   private sharpening?: Promise<boolean>;
   /** the other light's previews, window photo, traffic and reflections: fetched after the first frame */
   private otherState?: Promise<void>;
@@ -336,7 +338,7 @@ export class Studio {
     const windowSet = async (state: 'evening' | 'day'): Promise<WindowTextures> => {
       const [plate, data, fill] = await Promise.all([
         tex(`/textures/window_${state}_lo.webp`, true, true),
-        tex(`/textures/window_${state}_data.png`, false, true),
+        tex(`/textures/window_${state}_data.webp`, false, true),
         tex(`/textures/window_${state}_fill.webp`, true, true),
       ]);
       data.generateMipmaps = false;
@@ -363,11 +365,11 @@ export class Studio {
     this.windowMeta = view;
     for (const [k, p] of Object.entries(meta.poses)) this.poses[k] = { pos: v3(p.pos), target: v3(p.target), fit: p.fit };
     // the telescope: close to the glass and above the balcony's rail, some 15 degrees of city in
-    // the eyepiece. Both photographs hang turned 9 degrees to the left (WINDOW_VIEW): it starts in
-    // their middle and pans 25 degrees each way (LOOKS.scope), well inside their edges.
+    // the eyepiece. It starts a few degrees left of both photographs' middle (WINDOW_VIEW), at night
+    // on the bridge's near tower, and pans 25 degrees each way (LOOKS.scope), inside their edges.
     this.poses.scope = { pos: v3([0.1, 1.46, -2.16]), target: v3([0.1 - 4 * Math.tan(THREE.MathUtils.degToRad(9)), 1.4, -6.16]), fit: [1.1, 1.1] };
 
-    // what stands behind the visitor (the side-quest wall) follows just after the first frame
+    // what the first view does without (the side-quest wall behind the visitor, the shoes) follows just after the first frame
     const rear = meta.rear ?? [];
     const atlasSet = async (g: string): Promise<{ albedo: THREE.Texture; evening: THREE.Texture; day: THREE.Texture }> => {
       const [albedo, light] = await Promise.all([tex(`/textures/${g}_albedo_lo.webp`, true, false), tex(`/textures/${g}_light_${cur}_lo.webp`, true, false)]);
@@ -442,7 +444,8 @@ export class Studio {
         geo.deleteAttribute('color');
       }
       if (set) {
-        const m = bakedMaterial({ ...set, scaleEvening: scales.evening?.lmax ?? 1, scaleDay: scales.day?.lmax ?? 1 }, this.motion, surfaces, this.reflect, this.air, !!sway);
+        const white = (s: 'evening' | 'day') => new THREE.Vector3(...(scales[s]?.scale ?? [1, 1, 1]));
+        const m = bakedMaterial({ ...set, scaleEvening: white('evening'), scaleDay: white('day') }, this.motion, surfaces, this.reflect, this.air, !!sway);
         mesh.material = m;
         m.userData.atlas = g;
         this.baked.push(m);
@@ -459,6 +462,7 @@ export class Studio {
       for (const mesh of meshes) {
         dress(mesh, rearSets[rear.indexOf(mesh.name.slice(5))]);
         root.add(mesh);
+        if (mesh.name === 'bake_shoes') this.arrive(mesh);
       }
       this.applyState(this.dayT);
     };
@@ -780,6 +784,33 @@ export class Studio {
     canvas.focus({ preventScroll: true });
   }
 
+  /** Let a baked mesh fade in over half a second. */
+  private arrive(mesh: THREE.Mesh): void {
+    if (this.capture) return;
+    // Three.js compiles a shader once more for a see-through material. So the first frame draws the
+    // mesh solid, but none of its triangles: it gets the shader the room already uses, and keeps it.
+    mesh.geometry.setDrawRange(0, 0);
+    this.arriving = { mesh, drawn: false };
+  }
+
+  private fadeIn(dt: number): void {
+    const a = this.arriving!;
+    if (!a.drawn) {
+      a.drawn = true;
+      return;
+    }
+    const m = a.mesh.material as THREE.ShaderMaterial;
+    if (!m.transparent) {
+      a.mesh.geometry.setDrawRange(0, Infinity);
+      m.transparent = true;
+      m.uniforms.seen.value = 0;
+    }
+    m.uniforms.seen.value = Math.min(1, m.uniforms.seen.value + dt / 0.5);
+    if (m.uniforms.seen.value < 1) return;
+    m.transparent = false;
+    this.arriving = undefined;
+  }
+
   /** Once per browser: point at the side-quest wall, which is behind the visitor. */
   private nudge(): void {
     if (this.disposed || this.focus !== 'home' || this.inHand || this.screen.introPlaying) return;
@@ -796,7 +827,7 @@ export class Studio {
   private exposeHooks(): void {
     const api = {
       ready: true,
-      info: () => ({ focus: this.focus, module: this.screen.current, screenReady: this.screen.ready, night: this.night, dpr: this.dpr, size: [this.renderer.domElement.width, this.renderer.domElement.height] }),
+      info: () => ({ focus: this.focus, arriving: this.arriving ? ((this.arriving.mesh.material as THREE.ShaderMaterial).uniforms.seen.value as number) : null, module: this.screen.current, screenReady: this.screen.ready, night: this.night, dpr: this.dpr, size: [this.renderer.domElement.width, this.renderer.domElement.height] }),
       prefetched: () => this.screen.prefetch().then(() => true),
       sharpened: () => this.sharpening ?? Promise.resolve(false),
       window: (state: 'evening' | 'day', v: { hfov?: number; yaw?: number; pitch?: number; gain?: number }) => this.windowView?.frame(state, v),
@@ -1007,6 +1038,7 @@ export class Studio {
     }
     for (const f of this.flames) f.set(1 - this.dayT);
     this.clock?.update();
+    if (this.arriving) this.fadeIn(dt);
     // one waiting texture goes to WebGL per frame
     const up = this.uploads.shift();
     if (up) {

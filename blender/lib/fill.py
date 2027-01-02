@@ -228,6 +228,28 @@ def grow(img: np.ndarray, good: np.ndarray, steps: int) -> tuple[np.ndarray, np.
     return img, good
 
 
+def rims(good: np.ndarray, wide: np.ndarray, maps: list[np.ndarray]) -> list[np.ndarray]:
+    """An island's outermost texels reach over its edge, and Cycles gathers part of their light out
+    there: behind the fold of a curtain, inside a wall. That drew broken lines along the edges. They
+    take the light of the texels just inside instead, wherever the island is wide enough to have any."""
+    around = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+    inner = good.copy()
+    for s in around:
+        inner &= np.roll(good, s, (0, 1))
+    r, c = np.nonzero(good & ~inner & (wide >= 2))
+    h, w = good.shape
+    ask = [((r + dy) % h, (c + dx) % w) for dy, dx in around]
+    share = [inner[q].astype(np.float32) for q in ask]
+    n = np.sum(share, 0)
+    out = []
+    for m in maps:
+        m = m.copy()
+        new = sum(m[q] * k[:, None] for q, k in zip(ask, share))
+        m[r[n > 0], c[n > 0]] = new[n > 0] / n[n > 0][:, None]
+        out.append(m)
+    return out
+
+
 def complete(f: Faces, img: np.ndarray, colour: bool, steps: int = 4) -> np.ndarray:
     """All of it: the thin strips, the margins, the gaps."""
     hit = cover(f, img.shape[0])

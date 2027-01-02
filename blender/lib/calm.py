@@ -71,8 +71,8 @@ class Ribbons:
     """The narrow parts of a baked object's atlas, and averages over them."""
 
     def __init__(self, f: fill.Faces, hit: np.ndarray):
-        wide = half_width(hit >= 0)
-        t = np.clip((wide.astype(np.float32) - NARROW) / (WIDE - NARROW), 0, 1)
+        self.good, self.wide = hit >= 0, half_width(hit >= 0)
+        t = np.clip((self.wide.astype(np.float32) - NARROW) / (WIDE - NARROW), 0, 1)
         self.ours = np.where(hit >= 0, 1 - t * t * (3 - 2 * t), 0)
         self.rows, self.cols = np.nonzero(self.ours > 0)
         res, parts = hit.shape[0], []
@@ -129,14 +129,15 @@ class Ribbons:
                     est[m], err[m], keep[m] = mean, se, np.ones(len(lum), np.float32)
                     continue
                 # go on to the bigger circle for as long as it says the same
-                off = np.abs(mean.mean(1) - est[m].mean(1)) / (err[m] * 2.2 + .012 * est[m].mean(1))
+                off = np.abs(mean.mean(1) - est[m].mean(1)) / (err[m] * 2.2 + .012 * est[m].mean(1) + 1e-6)     # (pitch black: 0 by 0)
                 keep[m] = keep[m] * np.clip(1.6 - off, 0, 1)
                 est[m] += (mean - est[m]) * keep[m][:, None]
-                err[m] += (se - err[m]) * keep[m]
+                err[m] = err[m] * (1 - keep[m]) + se * keep[m]
         return est
 
     def calm(self, raw: list[np.ndarray], den: list[np.ndarray]) -> list[np.ndarray]:
         """raw: as traced, den: after the denoiser. What is narrow comes from the surface average."""
+        raw, den = (fill.rims(self.good, self.wide, m) for m in (raw, den))
         if not len(self.rows):
             return den
         lum = [d[self.rows, self.cols].mean(1) for d in den]

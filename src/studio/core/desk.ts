@@ -49,6 +49,8 @@ export class Held {
   regions: Region[] = [];
   /** the faces only show while held (they float just off the real surface) */
   hideAtRest = true;
+  /** what is printed on it while it lies in its place, lit by the room */
+  private print?: THREE.Mesh;
 
   constructor(
     readonly id: string,
@@ -86,6 +88,16 @@ export class Held {
       this.holder.add(b);
       this.faces.push(b);
     }
+  }
+
+  /** Show the front on the object itself, too, while nobody holds it. */
+  printAtRest(front: THREE.Texture): THREE.MeshStandardMaterial {
+    const mat = new THREE.MeshStandardMaterial({ map: front, roughness: 0.85 });
+    this.print = new THREE.Mesh(new THREE.PlaneGeometry(...this.size), mat);
+    this.print.position.z = 0.0003;
+    this.print.raycast = () => {};
+    this.frame.add(this.print);
+    return mat;
   }
 
   get isOpen(): boolean {
@@ -137,7 +149,9 @@ export class Held {
     if (this.flight.away) readPose(cam, this.frame.quaternion, this.frame.position, fit, this.pos, this.quat);
     this.flight.place(this.pos, this.quat);
     this.holder.rotation.y = this.flip.value;
-    if (this.hideAtRest) for (const f of this.faces) f.visible = this.flight.value > 0.02;
+    const up = this.flight.value > 0.02;
+    if (this.hideAtRest) for (const f of this.faces) f.visible = up;
+    if (this.print) this.print.visible = !up;
   }
 
   /** The region under a face hit (canvas pixels of a W×H face canvas). */
@@ -447,7 +461,9 @@ export class Desk {
     if (cardNode) {
       const held = new Held('cards', carrier(cardNode), [0.089, 0.052], new THREE.Vector3(0, 0, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.46, 0.05);
       const front = cardFront();
-      held.setFaces(canvasTexture(front.canvas), canvasTexture(cardBack()));
+      const face = canvasTexture(front.canvas);
+      held.setFaces(face, canvasTexture(cardBack()));
+      this.papers.add(held.printAtRest(face));
       held.regions = front.regions;
       cardNode.material = new THREE.MeshStandardMaterial({ color: '#F7F3EA', roughness: 0.85 });
       this.papers.add(cardNode.material);

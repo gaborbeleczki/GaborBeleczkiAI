@@ -81,10 +81,11 @@ const fragment = /* glsl */ `
   uniform sampler2D albedoMap;
   uniform sampler2D lightA;
   uniform sampler2D lightB;
-  uniform float scaleA;
-  uniform float scaleB;
+  uniform vec3 scaleA;     // what the light maps' white stands for, colour by colour
+  uniform vec3 scaleB;
   uniform float mixT;
   uniform float boost;
+  uniform float seen;      // 0..1 while a late arrival fades in (see Studio.arrive)
   uniform float dim;
   uniform vec4 surfA[${SURFACES}];   // roughness, reflectance, metal, relief read from the colour
   uniform vec4 surfB[${SURFACES}];   // scanned relief, sheen, staves, -
@@ -204,7 +205,7 @@ const fragment = /* glsl */ `
 
     col *= boost * (1.0 - 0.42 * dim);
     col += sunInAir(cameraPosition, vPos);
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, seen);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -214,8 +215,8 @@ export interface BakedSet {
   albedo: THREE.Texture;
   evening: THREE.Texture;
   day: THREE.Texture;
-  scaleEvening: number;
-  scaleDay: number;
+  scaleEvening: THREE.Vector3;
+  scaleDay: THREE.Vector3;
 }
 
 /** Uniforms shared by every baked material (one update moves them all). */
@@ -284,6 +285,7 @@ export function bakedMaterial(set: BakedSet, motion: MotionUniforms, surfaces: S
       scaleB: { value: set.scaleDay },
       mixT: { value: 0 },
       boost: { value: 1 },
+      seen: { value: 1 },
       ...motion,
       ...surfaces,
       ...reflect,

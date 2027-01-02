@@ -43,6 +43,10 @@ EXTRA = {'floor': 1.5, 'walls': 1.5}    # times the samples
 # albedo carries the wood grain, fabric weave and print detail; light is smooth and denoised
 ALBEDO_RES = {'floor': 4096, 'walls': 2048, 'furniture': 4096, 'props': 4096, 'quests': 2048, 'shoes': 2048, 'arcade': 2048, 'lookout': 2048}
 LIGHT_RES = {'floor': 2048, 'walls': 2048, 'furniture': 2048, 'props': 2048, 'quests': 1024, 'shoes': 1024, 'arcade': 1024, 'lookout': 1024}
+LIGHT_QUALITY = 92
+# how bright a light map may get, and how bright round a candle's flame: wax and cup are lit far
+# beyond white there, and the flame was lost in front of them
+HOT, BY_FLAME = 6.0, 2.4
 if os.environ.get('ALBEDO_RES'):
     ALBEDO_RES = {g: int(os.environ['ALBEDO_RES']) for g in ALBEDO_RES}
 if os.environ.get('LIGHT_RES'):
@@ -207,6 +211,11 @@ def coverage_mask(arr: np.ndarray) -> np.ndarray:
     return arr.max(axis=2) > 1e-6
 
 
+def cap(light: np.ndarray, top) -> np.ndarray:
+    """Light above `top` loses brightness as a whole, so that it keeps its colour."""
+    return light / np.maximum((light / top).max(axis=-1, keepdims=True), 1.0)
+
+
 def save_webp(arr01: np.ndarray, path: str, quality: int = 90, lossless: bool = False):
     im = Image.fromarray(np.round(np.clip(arr01, 0, 1) * 255).astype(np.uint8))
     im.save(path, 'WEBP', quality=quality, method=6, lossless=lossless)
@@ -257,18 +266,26 @@ def main():
             dens.append(denoise(img))
             np.save(f'{kept}_den.npy', dens[-1].astype(np.float16))
         t = time.time()
-        ribbons = calm.Ribbons(faces, fill.cover(faces, LIGHT_RES[g]))
+        hit = fill.cover(faces, LIGHT_RES[g])
+        ribbons = calm.Ribbons(faces, hit)
+        lit = np.zeros(len(faces.p) + 1, bool)     # (the last one: no face)
+        for flame in ('candle', 'lantern'):
+            lit[:-1] |= np.linalg.norm(faces.p.mean(axis=1) - anchors[flame], axis=1) < 0.08
         for state, raw, den in zip(STATES, raws, ribbons.calm(raws, dens)):
             mask = coverage_mask(raw)
-            vals = den[mask].max(axis=1) if mask.any() else np.array([1.0])
-            den = fill.complete(faces, den, colour=False)
+            if lit.any():
+                spot = lit[hit]
+                den[spot] = cap(den[spot], BY_FLAME)
+            full = fill.complete(faces, den, colour=False)
             # headroom for most of the surface; hot spots right next to bulbs go over it. They lose
             # brightness as a whole: cut channel by channel, candlelight turned green
-            lmax = float(np.clip(np.percentile(vals, 99.0), 1.0, 6.0))
-            den = den / lmax
-            enc = srgb_encode(den / np.maximum(den.max(axis=2, keepdims=True), 1.0))
-            save_webp(enc, os.path.join(TEX_DIR, f'{g}_light_{state}.webp'), quality=92)
-            meta.setdefault(g, {})[state] = {'lmax': round(lmax, 4)}
+            vals = den[mask] if mask.any() else np.ones((1, 3))
+            vals = cap(vals, np.clip(np.percentile(vals.max(axis=1), 99.0), 0.2, HOT))
+            # each colour fills the file's range by itself. On one scale the little blue there is in
+            # lamplight sat in the darkest tones, and compression turned plaster pink and olive
+            scale = np.maximum(np.percentile(vals, 99.8, axis=0), 0.05)
+            save_webp(srgb_encode(cap(full, scale) / scale), os.path.join(TEX_DIR, f'{g}_light_{state}.webp'), quality=LIGHT_QUALITY)
+            meta.setdefault(g, {})[state] = {'scale': [round(float(x), 4) for x in scale]}
         print(f'[bake] {ob.name} light cleaned in {time.time() - t:.0f}s', flush=True)
         merge_json(meta_path, lambda m: m.setdefault(g, {}).update(meta[g]))
     # the light scales belong in the runtime metadata: every group's, since a scene build starts it afresh

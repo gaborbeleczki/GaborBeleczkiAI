@@ -21,7 +21,10 @@ LINES = 1080
 LEAN = 0.14                    # how far the camera drifts with the pointer, in metres, roughly
 HIDDEN = 0.16                  # of the group's usual density, for faces nobody sees
 PLAIN = 0.62                   # one-coloured paint needs less than wood or print
-BROAD = {'plaster': 0.38}      # large even surfaces: their relief is a scan of its own
+SHARE = {                      # (by how a material's name starts)
+    'plaster': 0.38,           # large even surfaces: their relief is a scan of its own
+    'spine_': 1.6, 'keycaps': 1.6,      # small print
+}
 FILLED = 0.5                   # how full an atlas gets, roughly
 
 
@@ -182,7 +185,8 @@ def weigh(ob, per_face: np.ndarray, sheets=()):
             order = np.argsort(d[s])
             w = np.cumsum(a[s][order]) / a[s].sum()
             need = d[s][order][min(np.searchsorted(w, .7), s.sum() - 1)]
-            need *= BROAD.get(names[mat[f[0]]], PLAIN if plain[mat[f[0]]] else 1.0)
+            name = names[mat[f[0]]]
+            need *= next((k for start, k in SHARE.items() if name.startswith(start)), PLAIN if plain[mat[f[0]]] else 1.0)
             need = max(need, usual * HIDDEN)
         else:
             need = usual * HIDDEN

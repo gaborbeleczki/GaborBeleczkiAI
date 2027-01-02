@@ -166,6 +166,8 @@ def _photo(nt, path, u, v, data=False):
     return t.outputs['Color']
 
 
+LINEN_GREY = 0.397             # how bright the linen scan is on average, in linear light
+
 # the plates of lib/scans.py, set by build_scene before any material is made
 PLATES: dict[str, str] = {}
 
@@ -373,6 +375,33 @@ def paper(color: str, name: str = 'paper') -> bpy.types.Material:
     col = _mix(nt, hex_rgb(color), hex_rgb('#FFFFFF'), n.outputs['Fac'], 'SOFT_LIGHT')
     _link(nt, col, b.inputs['Base Color'])
     set_in(b, 'Roughness', 0.8)
+    return m
+
+
+@cached
+def bookcloth(color: str, name: str) -> bpy.types.Material:
+    """Cloth over board: one colour in the weave of the linen scan, in metres (ArtUV)."""
+    m, nt, b = _new(name)
+    uvn = nt.nodes.new('ShaderNodeUVMap')
+    uvn.uv_map = ART_UV
+    u, v, _ = _xyz(nt, uvn.outputs['UV'])
+    grey = nt.nodes.new('ShaderNodeRGBToBW')
+    _link(nt, _photo(nt, scan('linen'), u * (1 / 0.40), v * (1 / 0.40)), grey.inputs[0])
+    weave = _E(nt, grey.outputs[0]) * (0.8 / LINEN_GREY) + 0.2         # about 1: threads and gaps
+    _link(nt, _mix(nt, hex_rgb(color), weave.v, 1.0, 'MULTIPLY'), b.inputs['Base Color'])
+    set_in(b, 'Roughness', 0.95)
+    return m
+
+
+@cached
+def page_edges(color: str = '#EFE8DA', name: str = 'pages') -> bpy.types.Material:
+    """The cut edges of a block of leaves: fine, uneven lines along the boards (ArtUV: u across)."""
+    m, nt, b = _new(name)
+    uvn = nt.nodes.new('ShaderNodeUVMap')
+    uvn.uv_map = ART_UV
+    lines = _noise(nt, _mapping(nt, uvn.outputs['UV'], scale=(850.0, 9.0, 1.0)), scale=1.0, detail=2.0)
+    _link(nt, _mix(nt, hex_rgb(color), hex_rgb('#B5A78F'), _ramp(nt, lines.outputs['Fac'], [(0.42, '#000000'), (0.80, '#FFFFFF')])), b.inputs['Base Color'])
+    set_in(b, 'Roughness', 0.9)
     return m
 
 

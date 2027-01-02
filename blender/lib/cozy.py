@@ -345,7 +345,7 @@ def build_fairy_lights(coll, coll_dyn) -> dict:
         bmesh.ops.create_uvsphere(bm, u_segments=6, v_segments=4, radius=0.0064, matrix=mtx)
     for p in second:
         mtx = Matrix.Translation(p + Vector((0.006, 0, 0.003))) @ Matrix.Diagonal((1.45, 1.0, 1.0, 1.0))
-        bmesh.ops.create_uvsphere(bm, u_segments=6, v_segments=4, radius=0.0064, matrix=mtx)
+        bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.0064, matrix=mtx)     # (these are seen close by)
     spots = first + second
     bulbs = mesh_object('fairy_bulbs', bm, coll_dyn, glow('bulb_fairy', '#FFC98A', 3.0, '#EFE6D6'))
     smooth(bulbs)

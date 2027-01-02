@@ -8,7 +8,7 @@ This site has two faces. On a desktop browser it opens as a small Nordic study i
 
 ## Modeled in code
 
-Nothing in the room was placed by hand. A set of Python scripts drive Blender 5.2 headlessly and build the scene: the herringbone floor, the plaster walls with a deep window reveal, the fluted sideboard, the plants, the books, and the things on the desk — business cards in an oak tray, a phone, the printed CV under a binder clip, a linen notebook, a brass armillary sphere.
+Nothing in the room was placed by hand. A set of Python scripts drive Blender 5.2 headlessly and build the scene: the herringbone floor, the plaster walls with a deep window reveal, the fluted sideboard, the plants, a shelf of Hungarian classics in cloth, and the things on the desk — business cards in an oak tray, a phone, the printed CV under a binder clip, a linen notebook, a brass armillary sphere.
 
 The pieces that carry the room came later, and from a different bench. The chair with its paper-cord seat, the lamps, the clock, the record player, the headphones, the rope basket, the lantern and the telescope were each designed in 3D Builds, Claude's CAD workspace, the way a product is: real joints, real thicknesses, screws where screws go. Blender reads the parts, gives every one its material, and runs the grain along each leg and rail. Oak, linen, wool and plaster are photographed surfaces (scans from [Poly Haven](https://polyhaven.com)); glazes, metals and leaves are still procedural. The whole room can be rebuilt, restyled and re-baked with a single command.
 

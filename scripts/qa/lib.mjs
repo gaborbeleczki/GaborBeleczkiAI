@@ -85,6 +85,27 @@ export async function waitForStudio(page, timeout = 120000) {
   await page.evaluate(() => (window.__studio.sharpened ? window.__studio.sharpened() : true));
 }
 
+/**
+ * Hold the page's calendar at one moment (before it loads): the clocks in the room and on the
+ * display then suit the light of the picture, and don't run on while a clip is being recorded.
+ */
+export async function holdClock(page, iso) {
+  await page.addInitScript((t) => {
+    const Real = Date;
+    globalThis.Date = class extends Real {
+      constructor(...args) {
+        super(...(args.length ? args : [t]));
+      }
+      static now() {
+        return t;
+      }
+    };
+  }, Date.parse(iso));
+}
+
+/** Clock time in Budapest for each light. */
+export const CLOCK = { evening: '2027-01-08T18:40:00+01:00', day: '2027-01-08T10:10:00+01:00' };
+
 export function writeJson(name, data) {
   fs.writeFileSync(path.join(OUT, name), JSON.stringify(data, null, 2));
 }
