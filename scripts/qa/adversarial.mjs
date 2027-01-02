@@ -580,6 +580,36 @@ async function half(base, part, parts) {
     return { shoes: shoes.caption, fromShoes, fromScope, rain: `${dry.at(-1)} -> ${wet.at(-1)}` };
   });
 
+  // Half of the room loads after the first frame. A download that is dropped on the way is asked
+  // for again. The shoes, a tip of which the first view shows, fade in by even steps and are solid
+  // afterwards. (Live, not stepped: capture mode puts them in at once.)
+  await run('late arrivals: dropped downloads come again, the shoes fade in', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.addInitScript(() => {
+      const seen = (window.__seen = []);
+      const tick = () => {
+        if (window.__studio) seen.push(window.__studio.info().arriving);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const lost = ['studio-rear.glb.gz', 'quests_albedo_lo.webp', 'props_albedo_md.webp', 'window_evening.webp', 'window_day.webp'];
+    const dropped = new Map(lost.map((f) => [f, 0]));
+    for (const f of lost) await page.route(`**/${f}*`, (r) => (dropped.set(f, dropped.get(f) + 1), dropped.get(f) === 1 ? r.abort('connectionreset') : r.continue()));
+    await page.goto(`${base}/?studio`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__seen.some((x) => x !== null) && window.__seen.at(-1) === null, null, { timeout: 120000 });
+    const steps = (await page.evaluate(() => window.__seen)).filter((x) => x !== null && x < 1);
+    const sharp = await page.evaluate(() => window.__studio.sharpened());
+    await ctx.close();
+    errors.splice(0, errors.length, ...errors.filter((e) => !/ERR_CONNECTION_RESET/.test(e))); // the ones dropped here
+    const asked = [...dropped].map(([f, n]) => `${f} ${n}`).join(', ');
+    if (!sharp || [...dropped.values()].some((n) => n !== 2)) throw new Error(`sharp: ${sharp}, asked for: ${asked}`);
+    if (steps.length < 3 || steps.some((x, i) => i && x < steps[i - 1])) throw new Error(`steps: ${steps.map((x) => x.toFixed(2)).join(' ')}`);
+    return { steps: steps.length };
+  });
+
   // A phone held upright shows a third to two thirds of a view's width. A swipe goes along it and
   // the view stays where the finger left it, so every dot a wide screen shows can be tapped; and
   // the arrow at the screen's edge lies over none of them.
@@ -751,7 +781,7 @@ async function half(base, part, parts) {
   // Every generated page and feed responds.
   await run('routes: pages, original, CVs, feeds, assets', async () => {
     const out = {};
-    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/models/studio.json', '/page/', '/page/original/', '/page/original/cv-one-pager/', '/page/original/cv-long/', '/page/cv/', '/page/cv-long/', '/models/studio.glb.gz', '/models/studio-rear.glb', '/models/studio-rear.glb.gz', '/textures/room_day.hdr.gz', '/textures/room_evening.hdr.gz', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/textures/lookout_albedo.webp', '/textures/lookout_light_evening.webp', '/textures/lookout_light_day.webp', '/textures/plaster_n.webp', '/img/studio-shoes.jpg', '/img/studio-scope.jpg', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
+    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/models/studio.json', '/page/', '/page/original/', '/page/original/cv-one-pager/', '/page/original/cv-long/', '/page/cv/', '/page/cv-long/', '/models/studio.glb.gz', '/models/studio-rear.glb', '/models/studio-rear.glb.gz', '/textures/room_day.hdr.gz', '/textures/room_evening.hdr.gz', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/textures/lookout_albedo.webp', '/textures/lookout_light_evening.webp', '/textures/lookout_light_day.webp', '/textures/plaster_n.webp', '/textures/window_evening_data.webp', '/textures/window_day_data.webp', '/img/studio-shoes.jpg', '/img/studio-scope.jpg', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
       const r = await fetch(base + p);
       out[p] = r.status;
       if (r.status !== 200) throw new Error(`${p} → ${r.status}`);

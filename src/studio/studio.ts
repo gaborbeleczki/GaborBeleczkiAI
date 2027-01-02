@@ -23,7 +23,7 @@ import { Turntable, type Glint } from './core/turntable.ts';
 import { WallClock } from './core/clock.ts';
 import { WindowView, type VehicleMeta, type WindowMeta, type WindowTextures } from './core/window.ts';
 import { Screen } from './screen/screen.ts';
-import { fetchGzipped, loadTexture, nextFrame, redecodeAll } from './core/textures.ts';
+import { download, fetchGzipped, loadTexture, nextFrame, redecodeAll } from './core/textures.ts';
 import { Arcade, type ArcadeMeta, type GamePhase } from './core/arcade.ts';
 import { Adoption } from './ui/adoption.ts';
 import { Hotspots, type Spot } from './ui/hotspots.ts';
@@ -279,11 +279,7 @@ export class Studio {
         (e) => (manager.itemError(url), manager.itemEnd(url), Promise.reject(e)),
       );
     };
-    const json = <T>(url: string): Promise<T> =>
-      fetch(asset(url)).then((r) => {
-        if (!r.ok) throw new Error(url);
-        return r.json() as Promise<T>;
-      });
+    const json = async <T>(url: string): Promise<T> => JSON.parse(await (await download(asset(url))).text()) as T;
     // everything starts at once: the room's metadata, the model, the handwriting font
     const metaJob = json<StudioMeta>('/models/studio.json');
     const viewJob = json<WindowMeta>('/models/window.json');

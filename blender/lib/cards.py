@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import os
 import random
+from itertools import groupby
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -35,11 +36,21 @@ def font(size: int, weight: str = 'Bold') -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
-def hand(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
-    p = os.path.join(_CAVEAT, f'caveat-latin-{700 if bold else 500}-normal.woff')
+def hand(size: int, bold: bool = True, part: str = 'latin') -> ImageFont.FreeTypeFont:
+    p = os.path.join(_CAVEAT, f'caveat-{part}-{700 if bold else 500}-normal.woff')
     if os.path.exists(p):
         return ImageFont.truetype(p, size)
     return font(int(size * 0.72), 'Medium')
+
+
+def _write(d, xy, text: str, size: int, bold: bool, fill) -> None:
+    """Handwriting with any Latin letter: those outside Western Europe (Wrocław) are in a file of their own."""
+    x, y = xy
+    base = y + hand(size, bold).getmetrics()[0]
+    for far, run in groupby(text, lambda ch: ord(ch) > 0xff):
+        f, run = hand(size, bold, 'latin-ext' if far else 'latin'), ''.join(run)
+        d.text((x, base), run, font=f, fill=fill, anchor='ls')
+        x += d.textlength(run, font=f)
 
 
 def _paper(size, color=PAPER, seed=1) -> Image.Image:
@@ -50,7 +61,8 @@ def _paper(size, color=PAPER, seed=1) -> Image.Image:
     noise = noise.point(lambda v: 128 + (v - 128) // 3)
     img = Image.blend(img, Image.merge('RGB', (noise, noise, noise)), 0.05)
     # a soft gradient, as if the sheet curls away from the light
-    grad = Image.linear_gradient('L').resize(size).rotate(random.Random(seed).choice((0, 90, 180)), expand=False)
+    # (turned while it is still square: a turned oblong would leave bare strips at its ends)
+    grad = Image.linear_gradient('L').rotate(random.Random(seed).choice((0, 90, 180))).resize(size, Image.BICUBIC)
     shade = Image.merge('RGB', (grad, grad, grad))
     return Image.blend(img, Image.composite(img, shade, Image.new('L', size, 236)), 0.5)
 
@@ -160,11 +172,11 @@ def boarding(path: str) -> str:
     d = ImageDraw.Draw(img)
     d.rectangle((0, 0, w, 70), fill=FJORD)
     d.text((26, 14), 'FAMILY AIR', font=font(40, 'ExtraBold'), fill=PAPER)
-    d.text((w - 250, 22), 'BOARDING PASS', font=font(24, 'SemiBold'), fill=PAPER)
+    d.text((616, 22), 'BOARDING PASS', font=font(24, 'SemiBold'), fill=PAPER, anchor='ra')      # short of the perforation
     d.text((28, 92), 'BUD', font=font(92, 'ExtraBold'), fill=NAVY)
     d.line((250, 146, 330, 146), fill=NAVY, width=6)
     d.polygon([(330, 130), (360, 146), (330, 162)], fill=NAVY)
-    _lines(d, (376, 88), ['anywhere with', 'a playground'], hand(54), LINGON, 0.9)
+    _lines(d, (376, 90), ['anywhere with', 'a playground'], hand(50), LINGON, 0.94)
     d.text((28, 222), 'SEATS', font=font(22, 'SemiBold'), fill=(120, 120, 124))
     d.text((28, 250), 'together, please', font=font(40, 'Bold'), fill=INK)
     d.text((440, 222), 'SNACKS', font=font(22, 'SemiBold'), fill=(120, 120, 124))
@@ -217,7 +229,7 @@ def snow(path: str) -> str:
     d.polygon([(430, 280), (480, 352), (380, 352)], fill=(250, 252, 254))
     for x in range(0, s, 26):
         d.line((x, snowline, x + 14, snowline), fill=LINGON, width=4)
-    d.text((s - 150, snowline + 8), 'snow line', font=hand(38), fill=LINGON)
+    d.text((s - 236, snowline + 6), 'snow line', font=hand(38), fill=LINGON)
     # the road from Budapest, with drive-time pins
     d.line((40, 470, 150, 430, 300, 448, 470, 410), fill=NAVY, width=6, joint='curve')
     for (x, y, col, t) in ((40, 470, NAVY, 'BUD'), (150, 430, FJORD, '2¾h'), (300, 448, FJORD, '3h'), (470, 410, LINGON, '4h')):
@@ -278,7 +290,7 @@ def lid_cards(path: str) -> str:
         cd.rounded_rectangle((0, 0, 149, 209), 16, fill=(250, 247, 240), outline=col, width=8)
         cd.text((30, 50), str(n), font=font(96, 'ExtraBold'), fill=col)
         card = card.rotate(-24 + i * 16, expand=True, resample=Image.BICUBIC)
-        img.paste(card, (110 + i * 72, int(60 + abs(i - 1.5) * 18)), card)
+        img.paste(card, (92 + i * 68, int(48 + abs(i - 1.5) * 18)), card)
     d.text((30, 330), 'CARD NIGHT', font=font(46, 'ExtraBold'), fill=(250, 247, 240))
     return _save(img, path)
 
@@ -311,7 +323,7 @@ def photo_print(path: str, src: str, caption: str, w=760) -> str:
     img = _paper((w, phh + border + 118), (252, 251, 248), 11)
     img.paste(ph.resize((pw, phh), Image.LANCZOS), (border, border))
     d = ImageDraw.Draw(img)
-    d.text((border + 6, phh + border + 16), caption, font=hand(64, False), fill=(50, 50, 56))
+    _write(d, (border + 6, phh + border + 16), caption, 64, False, (50, 50, 56))
     return _save(img, path)
 
 
@@ -352,11 +364,14 @@ def bib(path: str) -> str:
     img = _paper((w, h), (252, 251, 247), 13)
     d = ImageDraw.Draw(img)
     d.rectangle((0, 0, w, 96), fill=LINGON)
-    d.text((24, 22), 'ROTTERDAM  ·  SPRING 2027', font=font(34, 'ExtraBold'), fill=PAPER)
+    head, size = 'ROTTERDAM  ·  SPRING 2027', 34      # between the two strips of tape (cozy.taped)
+    while d.textlength(head, font=font(size, 'ExtraBold')) > 410:
+        size -= 1
+    d.text((w / 2, 50), head, font=font(size, 'ExtraBold'), fill=PAPER, anchor='mm')
     f = font(230, 'ExtraBold')
     tw = d.textlength('255', font=f)
     d.text(((w - tw) / 2, 92), '255', font=f, fill=NAVY)
-    d.text((26, 392), 'target, not bib number', font=hand(56, False), fill=LINGON)
+    d.text((w / 2, 392), 'target, not bib number', font=hand(56, False), fill=LINGON, anchor='ma')
     for x, y in ((22, 114), (w - 46, 114), (22, h - 44), (w - 46, h - 44)):
         d.ellipse((x, y, x + 22, y + 22), fill=(190, 186, 178))
     return _save(img, path)
@@ -425,7 +440,7 @@ def matchday(path: str) -> str:
     d.ellipse((yx - 13, yy - 13, yx + 13, yy + 13), fill=LIME)
     d.text((yx + 22, yy - 18), 'you?', font=hand(52), fill=LIME)
     d.text((34, 656), 'xG 0.07?', font=font(48, 'ExtraBold'), fill=CHALK)
-    d.text((262, 652), 'beat the model', font=hand(62), fill=LIME)
+    d.text((w - 34, 656), 'beat the model', font=hand(56), fill=LIME, anchor='ra')
     return _save(img, path)
 
 
@@ -498,8 +513,8 @@ def disc_label(path: str) -> str:
         d.ellipse((c - r, c - r, c + r, c + r), outline=(234, 184, 40), width=3)
     d.ellipse((c - 128, c - 128, c + 128, c + 128), fill=(226, 226, 222))
     d.ellipse((c - 62, c - 62, c + 62, c + 62), fill=(120, 120, 120))
-    d.text((c - 300, c - 360), 'A day in the role', font=hand(118), fill=(29, 45, 61))
-    d.text((c - 150, c + 200), 'portfolio edition', font=hand(70, False), fill=(200, 67, 43))
+    d.text((c, c - 360), 'A day in the role', font=hand(118), fill=(29, 45, 61), anchor='ma')
+    d.text((c, c + 200), 'portfolio edition', font=hand(70, False), fill=(200, 67, 43), anchor='ma')
     return _save(img, path)
 
 
@@ -527,7 +542,7 @@ def make_all(out_dir: str) -> dict:
         'disc_label': disc_label(p('disc_label.jpg')),
     }
     if os.path.exists(g('dwarf.jpg')):
-        out['dwarf'] = photo_print(p('q_dwarf.jpg'), g('dwarf.jpg'), 'Wroclaw. We counted dwarfs.')
+        out['dwarf'] = photo_print(p('q_dwarf.jpg'), g('dwarf.jpg'), 'Wrocław. We counted dwarfs.')
     if os.path.exists(g('padel.jpg')):
         out['padel'] = photo_print(p('q_padel.jpg'), g('padel.jpg'), 'Padel. The glass is in play.')
     still = os.path.join(ROOT, 'media', 'legend', '03_traveller.jpg')

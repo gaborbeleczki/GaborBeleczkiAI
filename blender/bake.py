@@ -12,6 +12,7 @@ albedo atlas and the lighting can cross-fade. Light maps are stored as sRGB(L / 
 
   python blender/bake.py                 # everything
   BAKE_GROUPS=floor BAKE_STATES=evening BAKE_SAMPLES=64 python blender/bake.py
+  SKIP_LIGHT=1 BAKE_GROUPS=quests python blender/bake.py   # only the colour: a card was redrawn
   FINISH_ONLY=1 python blender/bake.py   # clean the last bake's light maps again, trace nothing
 """
 
@@ -53,6 +54,7 @@ if os.environ.get('LIGHT_RES'):
     LIGHT_RES = {g: int(os.environ['LIGHT_RES']) for g in LIGHT_RES}
 FINISH_ONLY = os.environ.get('FINISH_ONLY') == '1'
 SKIP_ALBEDO = FINISH_ONLY or os.environ.get('SKIP_ALBEDO') == '1'
+SKIP_LIGHT = os.environ.get('SKIP_LIGHT') == '1'
 
 
 def load():
@@ -250,6 +252,8 @@ def main():
             alb = fill.complete(faces, pixels(img), colour=True)
             # (photographed grain all over makes the floor a big file: at 80 it looks the same, for 40% less)
             save_webp(srgb_encode(alb), os.path.join(TEX_DIR, f'{g}_albedo.webp'), quality=80 if g == 'floor' else 88)
+        if SKIP_LIGHT:
+            continue
         raws, dens = [], []
         for state in STATES:
             kept = os.path.join(BAKE_DIR, f'{g}_light_{state}')
