@@ -62,7 +62,6 @@ function adopt(tex: THREE.Texture, image: ImageBitmap | HTMLImageElement, flipY:
 /** A texture whose image is decoded before it reaches WebGL. */
 export async function loadTexture(url: string, opts: TextureOptions): Promise<THREE.Texture> {
   const tex = configureTexture(new THREE.Texture(), opts);
-  tex.needsUpdate = false;
   await loadInto(tex, url, opts.flipY);
   return tex;
 }

@@ -361,6 +361,7 @@ export function configureTexture(tex: THREE.Texture, opts: { srgb: boolean; flip
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
+  // (one that still waits for its picture has nothing to upload yet)
+  if (tex.image) tex.needsUpdate = true;
   return tex;
 }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ROOM_REFLECTION, type ReflectUniforms } from './reflect.ts';
 import { Rain } from './rain.ts';
+import { Glide } from './physics.ts';
+import { Sights, type Aim, type Hang } from './sight.ts';
 
 // The view out of the window: two real photographs of Budapest (blue hour and an autumn afternoon)
 // rebuilt as a small 3D scene. Each photo comes with a data map (blender/window_photos.py):
@@ -62,6 +64,13 @@ export const WINDOW_VIEW: Record<State, { hfov: number; yaw: number; pitch: numb
   evening: { hfov: 92, yaw: 9, pitch: 4, gain: 0.92 },
   day: { hfov: 92, yaw: 9, pitch: -3, gain: 1.0 },
 };
+
+const hang = (v: (typeof WINDOW_VIEW)[State], near: number): Hang => ({
+  yaw: THREE.MathUtils.degToRad(v.yaw),
+  pitch: THREE.MathUtils.degToRad(v.pitch),
+  half: Math.tan(THREE.MathUtils.degToRad(v.hfov) / 2),
+  near,
+});
 
 const NS = 24; // moving things per photo
 const NSPR = 16; // vehicle sprites
@@ -761,7 +770,14 @@ export class WindowView {
   readonly material: THREE.ShaderMaterial;
   readonly drops = new Rain();
   private readonly origin: THREE.Vector3;
+  private readonly size: [number, number];
   private readonly worlds: Record<State, World>;
+  /** how the photos hang, and how far they are turned aside for the view at hand (core/sight.ts) */
+  private readonly hangs: Record<State, Hang>;
+  private readonly turn = new Glide(0);
+  private readonly wide = new Glide(1);
+  private readonly sights = new Sights();
+  private readonly held: Aim = { turn: 0, wide: 1 };
 
   /** Background: inverse virtual depth = sqrt(10 m / depth) * KB. A gentle squeeze of real
    *  distances, so the bridge and the far bank still slide against each other a little. */
@@ -784,14 +800,16 @@ export class WindowView {
   }) {
     const { meta } = opts;
     this.origin = opts.center.clone();
+    this.size = opts.size;
     const vecs = () => Array.from({ length: NS }, () => new THREE.Vector4());
     const sA0 = vecs();
     const sA1 = vecs();
     const sB0 = vecs();
     const sB1 = vecs();
     const bank = (p: WindowPhoto) => Array.from({ length: NB }, (_, i) => 1 - (p.bank?.[i] ?? p.horizon + 0.1));
-    const cam = (p: WindowPhoto, v: (typeof WINDOW_VIEW)[State]) =>
-      new THREE.Vector4(Math.tan(THREE.MathUtils.degToRad(v.hfov) / 2), p.size[0] / p.size[1], THREE.MathUtils.degToRad(v.yaw), THREE.MathUtils.degToRad(v.pitch));
+    const near = (p: WindowPhoto) => 1 / WindowView.virtualDepth(p.foreground);
+    this.hangs = { evening: hang(WINDOW_VIEW.evening, near(meta.evening)), day: hang(WINDOW_VIEW.day, near(meta.day)) };
+    const cam = (p: WindowPhoto, h: Hang) => new THREE.Vector4(h.half, p.size[0] / p.size[1], h.yaw, h.pitch);
     this.material = new THREE.ShaderMaterial({
       name: 'window-view',
       uniforms: {
@@ -801,10 +819,10 @@ export class WindowView {
         plateB: { value: opts.day.plate },
         dataB: { value: opts.day.data },
         fillB: { value: opts.day.fill },
-        camA: { value: cam(meta.evening, WINDOW_VIEW.evening) },
-        camB: { value: cam(meta.day, WINDOW_VIEW.day) },
-        fgA: { value: new THREE.Vector4(1 / WindowView.virtualDepth(meta.evening.foreground), 0.0008, 0, 0) },
-        fgB: { value: new THREE.Vector4(1 / WindowView.virtualDepth(meta.day.foreground), 0.0011, 0, 0) },
+        camA: { value: cam(meta.evening, this.hangs.evening) },
+        camB: { value: cam(meta.day, this.hangs.day) },
+        fgA: { value: new THREE.Vector4(this.hangs.evening.near, 0.0008, 0, 0) },
+        fgB: { value: new THREE.Vector4(this.hangs.day.near, 0.0011, 0, 0) },
         sA0: { value: sA0 },
         sA1: { value: sA1 },
         sB0: { value: sB0 },
@@ -891,12 +909,33 @@ export class WindowView {
 
   /** Live tuning: how one photo hangs behind the glass. */
   frame(state: State, v: Partial<(typeof WINDOW_VIEW)[State]>): void {
-    const view = Object.assign(WINDOW_VIEW[state], v);
-    const c = this.material.uniforms[state === 'evening' ? 'camA' : 'camB'].value as THREE.Vector4;
-    c.x = Math.tan(THREE.MathUtils.degToRad(view.hfov) / 2);
-    c.z = THREE.MathUtils.degToRad(view.yaw);
-    c.w = THREE.MathUtils.degToRad(view.pitch);
+    this.hangs[state] = hang(Object.assign(WINDOW_VIEW[state], v), this.hangs[state].near);
     (this.material.uniforms.gain.value as THREE.Vector2).set(WINDOW_VIEW.evening.gain, WINDOW_VIEW.day.gain);
+  }
+
+  /**
+   * Hang the photos for a view: everything its cameras can show through the pane (the pointer moves
+   * them) falls inside both photos. Most views need no change; a few look so far to one side that
+   * the photos turn by a handful of degrees, while the camera is on its way.
+   */
+  aim(cameras: THREE.PerspectiveCamera[], duration = 0): void {
+    this.sights.clear();
+    for (const c of cameras) this.sights.add(c, this.origin, this.size[0], this.size[1]);
+    const to = this.sights.aim(Object.values(this.hangs), { turn: 0, wide: 1 }, { turn: 0, wide: 1 });
+    if (duration <= 0) {
+      this.turn.snap(to.turn);
+      this.wide.snap(to.wide);
+      return;
+    }
+    this.turn.freq = this.wide.freq = 1 / duration;
+    this.turn.to(to.turn);
+    this.wide.to(to.wide);
+  }
+
+  /** Physics step (fixed rate), in time with the camera. */
+  step(h: number): void {
+    this.turn.step(h);
+    this.wide.step(h);
   }
 
   /** Rain on the pane and over the balcony (0 dry .. 1 pouring), evenings only. Off until a
@@ -924,6 +963,15 @@ export class WindowView {
     const p = camera.position;
     // window space: x right, y up, z into the city (three.js -z)
     v.set(p.x - this.origin.x, p.y - this.origin.y, -(p.z - this.origin.z));
+    // on the way from one view to the next the edges stay out of sight too
+    this.sights.clear().add(camera, this.origin, this.size[0], this.size[1]);
+    this.sights.aim(Object.values(this.hangs), { turn: this.turn.value, wide: this.wide.value }, this.held);
+    for (const [k, h] of [['camA', this.hangs.evening], ['camB', this.hangs.day]] as const) {
+      const c = u[k].value as THREE.Vector4;
+      c.x = h.half * this.held.wide;
+      c.z = h.yaw + this.held.turn;
+      c.w = h.pitch;
+    }
     const step = reduceMotion ? 0 : dt;
     const t = u.mixT.value as number;
     // only the visible photo's world needs to move (both while they cross-fade)

@@ -757,7 +757,11 @@ export class Studio {
     this.exposeHooks();
     if (!this.capture) window.setTimeout(() => this.nudge(), 9000);
     void this.screen.prefetch();
-    this.otherState = (this.loadRear?.() ?? Promise.resolve()).then(() => this.loadOther?.()).catch(() => undefined).then(() => void (this.otherSettled = true));
+    const quietly = (job?: () => Promise<void>) => (job?.() ?? Promise.resolve()).catch(() => undefined);
+    // (each on its own: should the wall behind fail to arrive, the other light still does)
+    this.otherState = quietly(this.loadRear)
+      .then(() => quietly(this.loadOther))
+      .then(() => void (this.otherSettled = true));
     this.sharpening = this.sharpen();
     if (!this.capture) this.resume();
     canvas.focus({ preventScroll: true });
@@ -786,8 +790,8 @@ export class Studio {
       rain: (v: number) => this.windowView && (this.windowView.rain = this.windowView['wet'] = v),
       post: (on: boolean) => this.post && (this.post.enabled = on),
       exposure: (v: number) => (this.renderer.toneMappingExposure = v),
-      // (pictures only) the shared uniforms, for tuning the look on screen
-      tune: this.capture ? { air: this.air, surfaces: this.surfaces, reflect: this.reflect, motion: this.motion, baked: this.baked, scene: this.scene, state: (t: number) => this.applyState(t) } : undefined,
+      // (pictures and tests only) the shared uniforms, for tuning the look on screen
+      tune: this.capture ? { air: this.air, surfaces: this.surfaces, reflect: this.reflect, motion: this.motion, baked: this.baked, scene: this.scene, camera: this.rig.camera, view: this.windowView, state: (t: number) => this.applyState(t) } : undefined,
       open: (id: FolioId, page = 0) => this.openDossier(id, page),
       use: (id: string) => this.use(id),
       turn: (dir: number) => this.turnPage(dir),
@@ -1003,6 +1007,7 @@ export class Studio {
 
   private physics(h: number): void {
     this.rig.step(h);
+    this.windowView?.step(h);
     this.shelf?.step(h);
     this.desk?.step(h);
     this.turntable?.step(h);
@@ -1034,8 +1039,16 @@ export class Studio {
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.stale = true;
-    this.rig?.setAspect(w / h);
+    if (this.rig) {
+      this.rig.setAspect(w / h);
+      this.hangWindow();
+    }
     this.post?.setSize(w * this.dpr, h * this.dpr);
+  }
+
+  /** Turn the photographs outside for the view at hand, so that none of it looks past their edges. */
+  private hangWindow(duration = 0): void {
+    this.windowView?.aim(this.rig.extremes(this.poses[this.focus] ?? this.poses.home, LOOKS[this.focus] ?? LOOKS.home), duration);
   }
 
   // ------------------------------------------------------------------ state
@@ -1093,8 +1106,10 @@ export class Studio {
     const arriving = f !== this.focus;
     this.focus = f;
     const pose = this.poses[f] ?? this.poses.home;
-    this.rig.goTo(pose, f === 'home' ? 1.5 : 1.25);
+    const time = f === 'home' ? 1.5 : 1.25;
+    this.rig.goTo(pose, time);
     if (!this.inHand) this.rig.setLook(LOOKS[f] ?? LOOKS.home);
+    this.hangWindow(time);
     this.screen.attention(f === 'desk');
     this.hud.setFocused(f !== 'home');
     this.hud.atWall(atWall(f));

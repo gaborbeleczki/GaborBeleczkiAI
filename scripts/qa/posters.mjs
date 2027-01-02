@@ -1,6 +1,6 @@
 // Capture the page's hero images and social card from the live WebGL studio, so they match
-// the hero video: public/img/studio-{evening,day}.{webp,jpg} and public/img/og.jpg, plus three
-// views for the notes (studio-window-rain, studio-quests, studio-runlog)
+// the hero video: public/img/studio-{evening,day}.{webp,jpg} and public/img/og.jpg, plus five
+// views for the notes (studio-window-rain, studio-quests, studio-runlog, studio-shoes, studio-scope)
 import path from 'node:path';
 import sharp from 'sharp';
 import { ROOT, browser, serve, waitForStudio } from './lib.mjs';
@@ -19,13 +19,17 @@ export async function posters(base) {
       window.__studio.step(1 / 30, 150);
     });
     const buf = await page.locator('canvas.studio__gl').screenshot({ timeout: 120000 });
-    if (state === 'evening') {
-      // three more views for the notes: the window in the rain, the side-quest wall, the training log
-      const grab = async (name, prepare) => {
-        await page.evaluate(prepare);
-        const b2 = await page.locator('canvas.studio__gl').screenshot({ timeout: 120000 });
-        await sharp(b2).resize(1600, 900).jpeg({ quality: 82, mozjpeg: true }).toFile(img(`${name}.jpg`));
-      };
+    const grab = async (name, prepare) => {
+      await page.evaluate(prepare);
+      const b2 = await page.locator('canvas.studio__gl').screenshot({ timeout: 120000 });
+      await sharp(b2).resize(1600, 900).jpeg({ quality: 82, mozjpeg: true }).toFile(img(`${name}.jpg`));
+    };
+    if (state === 'day') {
+      // for the notes: the running shoes in daylight, and the far bank through the telescope
+      await grab('studio-shoes', () => (window.__studio.focus('shoes'), window.__studio.step(1 / 30, 150)));
+      await grab('studio-scope', () => (window.__studio.focus('scope'), window.__studio.step(1 / 30, 150)));
+    } else {
+      // the window in the rain, the side-quest wall, the training log
       // the rain is off unless asked for (?rain); this picture is the one with it on
       await grab('studio-window-rain', () => (window.__studio.rain(0.4), window.__studio.focus('window'), window.__studio.step(1 / 30, 150)));
       await grab('studio-quests', () => (window.__studio.rain(0), window.__studio.focus('quests'), window.__studio.step(1 / 30, 150)));

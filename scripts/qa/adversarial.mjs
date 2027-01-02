@@ -460,6 +460,72 @@ export async function adversarial(base) {
     return { wall: wall.length, board: board.spots.length, card, parts: detail.parts, log: log.total };
   });
 
+  // The window is a photograph: past its edge it is mirrored, and a bridge tower would stand there
+  // twice. Follow every line of sight through the glass, from every view, as far as the mouse
+  // can turn it, on five shapes of screen, and while the camera arrives.
+  await run('the window never looks past its photographs', async (errors) => {
+    const shapes = [[640, 360], [860, 360], [512, 384], [410, 590], [300, 640]];
+    const reach = () => {
+      const { camera, view } = window.__studio.tune;
+      camera.updateMatrixWorld();
+      const m = camera.matrixWorld.elements, p = camera.projectionMatrixInverse.elements, u = view.material.uniforms;
+      const o = u.origin.value, { width, height } = view.pane.geometry.parameters, k = (o.z - m[14]);
+      const turn = ([x, y, z], c) => {
+        const a = Math.cos(c.z), b = Math.sin(c.z), X = a * x + b * z, Z = -b * x + a * z, e = Math.cos(c.w), f = Math.sin(c.w);
+        return [X, y * e + Z * f, -y * f + Z * e];
+      };
+      const out = { A: [9, -9], B: [9, -9] };
+      for (let i = -24; i <= 24; i++) {
+        for (let j = -16; j <= 16; j++) {
+          const nx = i / 24, ny = j / 16, w = p[3] * nx + p[7] * ny + p[11] + p[15];
+          const v = [0, 1, 2].map((r) => (p[r] * nx + p[4 + r] * ny + p[8 + r] + p[12 + r]) / w);
+          const d = [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2]);
+          const t = k / d[2];
+          const at = [m[12] + d[0] * t - o.x, m[13] + d[1] * t - o.y, 0];
+          if (!(t > 0) || Math.abs(at[0]) > width / 2 || Math.abs(at[1]) > height / 2) continue;
+          for (const s of ['A', 'B']) {
+            const c = u[`cam${s}`].value, D = turn([d[0], d[1], -d[2]], c), P = turn(at, c), n = D[0] / D[2];
+            // at infinity, and on the nearest plane of the picture (the trees under the terrace)
+            for (const near of [0, u[`fg${s}`].value.x]) {
+              const x = 0.5 + (n + (P[0] - n * P[2]) * near) / (2 * c.x);
+              out[s][0] = Math.min(out[s][0], x);
+              out[s][1] = Math.max(out[s][1], x);
+            }
+          }
+        }
+      }
+      return out;
+    };
+    const worst = { lo: [9, ''], hi: [-9, ''] };
+    const note = (r, where) => {
+      for (const s of ['A', 'B']) {
+        if (r[s][0] < worst.lo[0]) worst.lo = [r[s][0], `${where} ${s === 'A' ? 'evening' : 'day'}`];
+        if (r[s][1] > worst.hi[0]) worst.hi = [r[s][1], `${where} ${s === 'A' ? 'evening' : 'day'}`];
+      }
+    };
+    await Promise.all(shapes.map(async ([w, h]) => {
+      const ctx = await b.newContext({ viewport: { width: w, height: h } });
+      const page = await ctx.newPage();
+      watch(page, errors);
+      await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+      await waitForStudio(page);
+      for (let i = 0; i < 14; i++) {
+        await page.evaluate(() => window.__studio.step(1 / 30, 8));
+        note(await page.evaluate(reach), `${w}x${h} arriving`);
+      }
+      for (const view of ['home', 'desk', 'objects', 'window', 'scope', 'record', 'shelf', 'run', 'shoes']) {
+        for (const [x, y] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          await page.evaluate(([f, x, y]) => (window.__studio.focus(f), window.__studio.lookAt(x, y), window.__studio.step(1 / 20, 70)), [view, x, y]);
+          note(await page.evaluate(reach), `${w}x${h} ${view} ${x},${y}`);
+        }
+      }
+      await ctx.close();
+    }));
+    const said = `left ${worst.lo[0].toFixed(3)} (${worst.lo[1]}), right ${worst.hi[0].toFixed(3)} (${worst.hi[1]})`;
+    if (worst.lo[0] < 0 || worst.hi[0] > 1) throw new Error(`past the edge of the photo: ${said}`);
+    return said;
+  });
+
   // The closer views: the running shoes, the telescope and the balcony. Escape goes back one step
   // at a time; rain falls only when asked for, and only in the evening.
   await run('closer views: running shoes, telescope, rain on request', async (errors) => {

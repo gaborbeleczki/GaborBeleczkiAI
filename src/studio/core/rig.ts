@@ -98,6 +98,19 @@ export class CameraRig {
     this.apply();
   }
 
+  /** What a pose shows on this screen with the pointer in the middle and in each corner. */
+  extremes(pose: Pose, look: Look): THREE.PerspectiveCamera[] {
+    const rig = new CameraRig(pose);
+    rig.look = look;
+    rig.setAspect(this.aspect);
+    return [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => {
+      rig.lookX.snap(x);
+      rig.lookY.snap(y);
+      rig.apply();
+      return rig.camera.clone();
+    });
+  }
+
   /** Glide to a pose; `duration` is roughly how long the move takes. */
   goTo(pose: Pose, duration = 1.4, instant = false): void {
     this.from = this.pos.value.clone();

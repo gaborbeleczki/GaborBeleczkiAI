@@ -456,7 +456,6 @@ export class Desk {
       const held = new Held('cv', carrier(cvNode), [0.21, 0.297], new THREE.Vector3(0, 0.0003, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.9, 0.06);
       // (decoded off the main thread: see textures.ts)
       const tex = configureTexture(new THREE.Texture(), { srgb: true, flipY: true, aniso: 8 });
-      tex.needsUpdate = false;
       void loadInto(tex, '/textures/cv_page.webp', true)
         .then(async () => {
           // the sheet on the desk comes from glTF, whose UVs run top-down

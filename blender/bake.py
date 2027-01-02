@@ -36,7 +36,7 @@ TEX_DIR = os.path.join(ROOT, 'public', 'textures')
 GROUPS = os.environ.get('BAKE_GROUPS', 'floor,walls,furniture,props,quests,shoes,arcade,lookout').split(',')
 STATES = os.environ.get('BAKE_STATES', 'evening,day').split(',')
 LIGHT_SAMPLES = int(os.environ.get('BAKE_SAMPLES', '80'))
-EXTRA = {'floor': 2, 'walls': 2}    # times the samples
+EXTRA = {'floor': 1.5, 'walls': 1.5}    # times the samples
 # albedo carries the wood grain, fabric weave and print detail; light is smooth and denoised
 ALBEDO_RES = {'floor': 4096, 'walls': 2048, 'furniture': 4096, 'props': 4096, 'quests': 2048, 'shoes': 2048, 'arcade': 2048, 'lookout': 2048}
 LIGHT_RES = {'floor': 2048, 'walls': 2048, 'furniture': 2048, 'props': 2048, 'quests': 1024, 'shoes': 1024, 'arcade': 1024, 'lookout': 1024}
@@ -227,7 +227,7 @@ def main():
             alb = fill.complete(faces, pixels(img), colour=True)
             save_webp(srgb_encode(alb), os.path.join(TEX_DIR, f'{g}_albedo.webp'), quality=88)
         for state in STATES:
-            scene_setup(LIGHT_SAMPLES * EXTRA.get(g, 1))
+            scene_setup(round(LIGHT_SAMPLES * EXTRA.get(g, 1)))
             (L.evening if state == 'evening' else L.day)(anchors)
             img = target_image(f'{g}_light_{state}', LIGHT_RES[g])
             bake(ob, 'light', img, margin=LIGHT_RES[g] // 128)

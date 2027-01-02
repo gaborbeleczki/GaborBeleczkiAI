@@ -12,6 +12,10 @@ Nothing in the room was placed by hand. A set of Python scripts drive Blender 5.
 
 The pieces that carry the room came later, and from a different bench. The chair with its paper-cord seat, the lamps, the clock, the record player, the headphones, the rope basket, the lantern and the telescope were each designed in 3D Builds, Claude's CAD workspace, the way a product is: real joints, real thicknesses, screws where screws go. Blender reads the parts, gives every one its material, and runs the grain along each leg and rail. Oak, linen, wool and plaster are photographed surfaces (scans from [Poly Haven](https://polyhaven.com)); glazes, metals and leaves are still procedural. The whole room can be rebuilt, restyled and re-baked with a single command.
 
+The running shoes took the most care, because anyone who owns a pair would notice. They are traced on the maker's product photos from five sides: the outline mostly to within a millimetre, the cut in the foam under the heel, the crossing stripes, the tongue that stands higher than the heel. The knit, the braid of the laces and the lettering are drawn in code at their measured places, and the left shoe is the right one in a mirror, as it should be.
+
+![The running shoes by the window, close up](/img/studio-shoes.jpg)
+
 The room is deliberately small: a focused study, where everything you can use is within reach and marked with a dot.
 
 The view out of the window is real: two photographs of Budapest from the Castle District, the Chain Bridge at night and the river with Pest behind it by day. A script draws a handful of lines on each photo (the far bank, the bridge deck, the towers, the trees in front) and works out depth from the geometry of a camera standing above the Danube.
@@ -57,6 +61,8 @@ Some things cannot be baked because they move or glow: the display, the dossiers
 Behind the panes hangs a single quad with a shader. For every pixel it follows your viewing ray into the photo's depth: the city and the river settle by fixed-point parallax, and the trees right below the terrace are a separate plane in front, with a guessed background behind them for the slivers they uncover. Lean in at the window and the bridge slides against the far bank. The yellow tram on line 2 slows into its stops and waits for the doors, and two river boats ride the swell with wakes and reflections. Cars, a plane and birds were there for a while; they made the view busy, and went.
 
 Between the glass and the city there is now a French balcony, its iron rail modelled like the rest, with boxes of geraniums on it, a storm lantern on the sill, and a small brass telescope. Look through it and you can pan along the far bank. The panes themselves do what panes do: in the evening, seen at a slant, they hold a faint reflection of the lit room.
+
+![The far bank through the telescope](/img/studio-scope.jpg)
 
 Everything that moves runs on a fixed 120 Hz physics step: the camera on critically damped springs, a dossier's cover swinging open on its hinge and landing flat, pages that curl as they turn, the brass sphere coasting on its bearings, the record player's platter with real inertia and a tonearm that lifts while it travels. Everything else holds still: the pendant, the curtains and the leaves moved once, and it read as flicker. At the desk the camera holds perfectly still.
 
