@@ -1,6 +1,6 @@
 {
-  "generated": "2026-12-10T16:08:18.714Z",
-  "seconds": 311,
+  "generated": "2027-01-02T16:46:30.932Z",
+  "seconds": 341,
   "screenshots": {
     "shots": [
       "page-original-desktop",
@@ -37,6 +37,7 @@
       "studio-quests",
       "studio-board-card",
       "studio-run",
+      "studio-shoes",
       "studio-runlog",
       "studio-runlog-chart",
       "studio-dossier-approach",
@@ -48,29 +49,27 @@
       "studio-day-home",
       "studio-day-window"
     ],
-    "errors": [
-      "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
-      "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
-    ]
+    "errors": []
   },
   "perf": {
     "errors": [],
     "page": {
-      "loadMs": 652,
-      "lcpMs": 512,
-      "transferKB": 2311
+      "loadMs": 535,
+      "lcpMs": 968,
+      "transferKB": 1853
     },
     "studio": {
-      "domLoadMs": 80,
-      "readyMs": 34643,
-      "transferKB": 16808,
-      "frames": 10,
+      "domLoadMs": 81,
+      "readyMs": 64706,
+      "transferKB": 18882,
+      "frames": 8,
       "frameMs": {
-        "median": 566.8,
-        "p95": 700
+        "median": 750,
+        "p95": 883.2
       },
       "renderer": {
         "focus": "home",
+        "arriving": null,
         "module": "hello",
         "screenReady": true,
         "night": true,
@@ -83,26 +82,32 @@
       "note": "software WebGL (SwiftShader) in headless Chromium"
     },
     "dist": {
-      "totalKB": 40636,
-      "modelsKB": 2203,
-      "texturesKB": 14448,
-      "jsKB": 994
+      "totalKB": 42111,
+      "modelsKB": 4223,
+      "texturesKB": 14127,
+      "jsKB": 1037
     }
   },
   "pixeldiff": {
     "results": {
       "evening": {
-        "skipped": "no Cycles reference yet"
+        "mismatchPct": 13.02,
+        "meanAbsLuma": 13.18,
+        "meanLumaWebGL": 97.4,
+        "meanLumaCycles": 99.8
       },
       "day": {
-        "skipped": "no Cycles reference yet"
+        "mismatchPct": 15.63,
+        "meanAbsLuma": 16.07,
+        "meanLumaWebGL": 119.6,
+        "meanLumaCycles": 129.1
       }
     },
     "errors": []
   },
   "adversarial": {
-    "passed": 21,
-    "total": 21,
+    "passed": 26,
+    "total": 26,
     "checks": [
       {
         "name": "no WebGL → the original page",
@@ -228,6 +233,7 @@
             "Record player",
             "Sit at the desk",
             "On the desk",
+            "Telescope · look closer",
             "Training log · Sub-2:55",
             "The runner’s corner",
             "Turn around · Side quests"
@@ -269,7 +275,7 @@
         "name": "music: 16 s offline render, no clipping, not silent",
         "pass": true,
         "detail": {
-          "peak": 0.557,
+          "peak": 0.547,
           "rms": 0.104
         },
         "errors": []
@@ -302,7 +308,7 @@
         "name": "console: the disc, the portfolio game, the xG game",
         "pass": true,
         "detail": {
-          "wall": 8,
+          "wall": 9,
           "inserted": {
             "discIn": true,
             "phase": "ready",
@@ -328,12 +334,55 @@
         "name": "side quests: wall, board, a card, the training log",
         "pass": true,
         "detail": {
-          "wall": 8,
+          "wall": 9,
           "board": 11,
           "card": "Oven door repair",
           "parts": 5,
           "log": 4
         },
+        "errors": []
+      },
+      {
+        "name": "the window never looks past its photographs",
+        "pass": true,
+        "detail": "left 0.006 (860x360 scope -1,-1 day), right 0.994 (860x360 scope 1,-1 day)",
+        "errors": []
+      },
+      {
+        "name": "names: none until the camera is there",
+        "pass": true,
+        "detail": "objects 8, quests 9, board 11, run 5, home 8",
+        "errors": []
+      },
+      {
+        "name": "closer views: running shoes, telescope, rain on request",
+        "pass": true,
+        "detail": {
+          "shoes": "Megablasts, parked",
+          "fromShoes": [
+            "run",
+            "home"
+          ],
+          "fromScope": [
+            "window",
+            "home"
+          ],
+          "rain": "Let it rain -> Stop the rain"
+        },
+        "errors": []
+      },
+      {
+        "name": "late arrivals: dropped downloads come again, the shoes fade in",
+        "pass": true,
+        "detail": {
+          "steps": 10
+        },
+        "errors": []
+      },
+      {
+        "name": "phone: a swipe reaches every dot",
+        "pass": true,
+        "detail": "42 dots in 6 views; a tap straight after a swipe opens \"Matchday Lab\"",
         "errors": []
       },
       {
@@ -395,12 +444,24 @@
           "/page/cv/": 200,
           "/page/cv-long/": 200,
           "/models/studio.glb.gz": 200,
+          "/models/studio-rear.glb": 200,
+          "/models/studio-rear.glb.gz": 200,
           "/textures/room_day.hdr.gz": 200,
           "/textures/room_evening.hdr.gz": 200,
           "/models/vehicles.json": 200,
           "/textures/vehicles_day.webp": 200,
           "/textures/cv_page.webp": 200,
           "/textures/quests_albedo.webp": 200,
+          "/textures/lookout_albedo.webp": 200,
+          "/textures/lookout_light_evening.webp": 200,
+          "/textures/lookout_light_day.webp": 200,
+          "/textures/props_sun.webp": 200,
+          "/textures/lookout_sun.webp": 200,
+          "/textures/plaster_n.webp": 200,
+          "/textures/window_evening_data.webp": 200,
+          "/textures/window_day_data.webp": 200,
+          "/img/studio-shoes.jpg": 200,
+          "/img/studio-scope.jpg": 200,
           "/media/legend.mp4": 200,
           "/media/legend-poster.jpg": 200,
           "/media/legend.vtt": 200
