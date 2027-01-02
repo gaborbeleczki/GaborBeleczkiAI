@@ -22,9 +22,11 @@ RND = random.Random(21)
 
 
 class Foliage:
-    """Collects leaves into one mesh."""
+    """Collects leaves into one mesh. (`rnd`: chance of its own, so that changing this plant leaves
+    the ones built after it, and their bakes, as they were.)"""
 
-    def __init__(self):
+    def __init__(self, rnd=RND):
+        self.rnd = rnd
         self.bm = bmesh.new()
         self.uv = self.bm.loops.layers.uv.new('ArtUV')
         self.n = 0
@@ -39,7 +41,7 @@ class Foliage:
             side = d.cross(Vector((1, 0, 0)))
         side.normalize()
         p = Vector(base)
-        phase = RND.uniform(0, 6.28)
+        phase = self.rnd.uniform(0, 6.28)
         k = self.n * 2 + 1
         rows, uvs = [], []
         for i in range(segs + 1):
@@ -84,14 +86,14 @@ class Foliage:
         x = n.orthogonal().normalized()
         y = n.cross(x)
         c = Vector(centre)
-        a0 = RND.uniform(0, 6.28)
+        a0 = self.rnd.uniform(0, 6.28)
         k = self.n * 2 + 1
         mid = self.bm.verts.new(c)
         rim = []
         for i in range(spokes):
             a = a0 + 2 * math.pi * i / spokes
             lobe = math.cos(a * lobes)
-            rr = r * (1 + scallop * lobe) * RND.uniform(.95, 1.04)
+            rr = r * (1 + scallop * lobe) * self.rnd.uniform(.95, 1.04)
             rim.append((self.bm.verts.new(c + (x * math.cos(a) + y * math.sin(a)) * rr + n * (r * (cup * (1 + .5 * math.sin(a * 2 + a0)) + pleat * lobe))),
                         (k + .5 + .46 * math.cos(a), .5 + .46 * math.sin(a))))
         for i in range(spokes):
@@ -280,7 +282,7 @@ def pelargoniums(name, coll, at, size=(.74, .15), leaves=150, heads=11, seed=5) 
     is a dense dome a little more than two leaves wide (here 7 to 10 cm), its florets broad,
     rounded and pure red."""
     rnd = random.Random(seed)
-    fol, parts = Foliage(), []
+    fol, parts = Foliage(rnd), []
     up = (Vector(at(0, 0, 1)) - Vector(at(0, 0, 0))).normalized()
     for i in range(leaves):
         x = (((i * .618034) % 1) - .5) * size[0]

@@ -147,6 +147,31 @@ def lum_of(rgb):
 OCCLUDE = 0.88
 
 
+def rooted(mask):
+    """Only what hangs together with the bottom or the left edge of the picture: a crown or a roof
+    does, a dark trough between two waves does not."""
+    m = mask > 0.5
+    keep = np.zeros_like(m)
+    keep[-1], keep[:, 0] = m[-1], m[:, 0]
+    h, w = m.shape
+    for turn in range(6):
+        before = keep.sum()
+        for y in (range(h - 2, -1, -1) if turn % 2 == 0 else range(1, h)):
+            near = keep[y + 1 if turn % 2 == 0 else y - 1]
+            seed = m[y] & (keep[y] | near | np.r_[near[1:], False] | np.r_[False, near[:-1]])
+            run = np.cumsum(~m[y])                       # every stretch of the row has a number of its own
+            keep[y] = m[y] & (np.bincount(run, seed, w + 1) > 0)[run]
+        if turn and keep.sum() == before:
+            break
+    return mask * keep
+
+
+def feather(water):
+    """The river's mask, drawn in a little and feathered, so that waves die down at quays, piers and
+    hulls instead of being cut off there."""
+    return np.clip(blur(minf(water, 5), 1.8), 0, 1)
+
+
 # ---------------------------------------------------------------------------- evening
 
 NIGHT = {
@@ -165,6 +190,13 @@ NIGHT = {
     'deck_low': [(0.06, 0.785), (0.15, 0.758), (0.22, 0.733), (0.31, 0.705), (0.44, 0.66), (0.6, 0.598), (0.79, 0.533), (0.88, 0.512), (1.0, 0.5)],
     'tower_a': [(0.315, 0.415), (0.425, 0.415), (0.425, 0.70), (0.442, 0.70), (0.442, 0.79), (0.298, 0.79), (0.298, 0.70), (0.315, 0.70)],
     'tower_b': [(0.873, 0.34), (0.968, 0.34), (0.968, 0.52), (0.982, 0.52), (0.982, 0.585), (0.868, 0.585), (0.868, 0.52), (0.873, 0.52)],
+    # the towers and their piers as they stand in the water, traced: where the waves stop
+    'dry': [
+        [(.3082, .4624), (.3193, .4345), (.4122, .4345), (.4247, .4624), (.4147, .4914), (.4176, .6108), (.4198, .6188), (.4232, .6546), (.4281, .6984), (.4298, .7382),
+         (.4332, .7481), (.4387, .7561), (.4403, .7780), (.4387, .7860), (.3943, .7900), (.3588, .7820), (.3026, .7700), (.3033, .7422), (.3100, .7322), (.3122, .7135), (.3177, .6148), (.3206, .4914)],
+        [(.8800, .3694), (.8871, .3509), (.9559, .3509), (.9623, .3694), (.9559, .3875), (.9582, .4681), (.9609, .4713), (.9644, .4984), (.9662, .5222), (.9666, .5493),
+         (.9724, .5541), (.9778, .5637), (.9792, .5748), (.9787, .5812), (.9502, .5818), (.8809, .5738), (.8702, .5716), (.8720, .5541), (.8818, .5445), (.8827, .5270), (.8859, .4984), (.8853, .4697), (.8880, .3875)],
+    ],
     # where the haze hides the edge between hills and sky: what is sky there (a crane's jib and a
     # dark speck hang in it), and what is not
     'open': [
@@ -222,7 +254,9 @@ def evening_maps(rgb, g: Grid):
     # the occluding depth reaches two pixels past the bridge's edge, so no hull shows along it
     reach = maxf(bridge, 5)
     depth = depth * (1 - reach) + maxf(d_bridge * bridge, 5) * OCCLUDE * reach
-    water *= 1 - bridge
+    water *= 1 - band
+    for poly in c['dry']:
+        water *= 1 - g.polygon(poly)
 
     # the moored cruise boat on the Pest side should not ripple with the river
     water *= 1 - g.polygon([(0.612, 0.452), (0.812, 0.452), (0.812, 0.509), (0.612, 0.509)])
@@ -235,6 +269,7 @@ def evening_maps(rgb, g: Grid):
     fore = region * dark
     fore = minf(maxf(fore, 5), 5)            # close small holes
     fore = maxf(minf(fore, 3), 3)            # drop thin dark lines (the deck's shadows)
+    fore = rooted(fore)
     fore = np.clip(blur(fore, 1.0), 0, 1) * region
     water *= 1 - fore
 
@@ -255,7 +290,7 @@ def evening_maps(rgb, g: Grid):
     piers = np.maximum(ta, tb) * np.maximum(1 - below, lit)
     c['wet'] = blur(river * (1 - fore) * (1 - piers), 1.5)
     c['bridge_mask'] = bridge
-    return depth, water, lights, fore, sway
+    return depth, feather(water), lights, fore, sway
 
 
 # ---------------------------------------------------------------------------- day
@@ -273,6 +308,17 @@ DAY = {
     'deck': [(0.598, 0.735), (0.612, 0.708), (0.627, 0.682), (0.643, 0.656), (0.656, 0.632), (0.668, 0.61), (0.68, 0.588), (0.693, 0.565), (0.705, 0.543), (0.716, 0.523), (0.722, 0.515)],
     'tower_a': [(0.629, 0.533), (0.679, 0.533), (0.679, 0.62), (0.693, 0.62), (0.693, 0.702), (0.644, 0.702), (0.644, 0.62), (0.629, 0.62)],
     'tower_b': [(0.687, 0.487), (0.721, 0.487), (0.721, 0.589), (0.687, 0.589)],
+    # the bridge from end to end with its piers, the rocks at their feet and a lorry on the near
+    # bank, traced: where the waves stop. And a raft in mid-river
+    'dry': [
+        [(.5850, .7600), (.5850, .7000), (.6000, .6760), (.6100, .6575), (.6175, .6370), (.6215, .6170), (.6225, .6070), (.6245, .6070), (.6255, .6110), (.6295, .5970), (.6320, .5850),
+         (.6318, .5600), (.6270, .5500), (.6300, .5340), (.6745, .5340), (.6768, .5490), (.6800, .5450), (.6900, .5200), (.6900, .5000), (.7165, .5000), (.7170, .5350), (.7225, .5300),
+         (.7225, .5450), (.7185, .5505), (.7185, .5620), (.7235, .5635), (.7265, .5690), (.7280, .5835), (.7370, .5835), (.7350, .5865), (.7225, .5860), (.7000, .5845), (.6935, .5865),
+         (.6830, .6060), (.6818, .6180), (.6835, .6262), (.6778, .6405), (.6772, .6560), (.6800, .6568), (.6870, .6620), (.6902, .6670), (.6918, .6910), (.6990, .6955), (.6965, .6995),
+         (.6765, .7005), (.6720, .7038), (.6600, .7038), (.6510, .7005), (.6485, .6940), (.6440, .6905), (.6400, .6975), (.6305, .7195), (.6305, .7270), (.6338, .7270), (.6300, .7360),
+         (.6335, .7305), (.6505, .7315), (.6505, .7600)],
+        [(.7490, .5840), (.7670, .5840), (.7670, .5885), (.7490, .5885)],
+    ],
     # the near shore on the left: roofs of Víziváros below the castle
     'shore': [(0.0, 0.573), (0.1, 0.578), (0.2, 0.591), (0.3, 0.604), (0.37, 0.608), (0.42, 0.615)],
     # the big tree in the middle, right in front of the terrace
@@ -323,7 +369,9 @@ def day_maps(rgb, g: Grid):
     river = smoothstep(bank - 0.002, bank + 0.005, Y)
     d_river = K / np.maximum(Y - yh, 1e-3)
     depth = depth * (1 - river) + d_river * river
-    water = river * ((b > r + 0.03) | (lum < 0.35)).astype(np.float32)
+    # along the quay its pale stone, the landing stages and the ships are not water
+    dry = ((lum > 0.35) & (b < r + 0.03) & (Y < bank + 0.03)).astype(np.float32)
+    water = river * (1 - maxf(minf(dry, 3), 5))
     for poly, base in c['moored']:
         hull = g.polygon(poly)
         depth = np.where((hull > 0.5) & (depth > K / (base - yh)), K / (base - yh), depth)
@@ -345,7 +393,8 @@ def day_maps(rgb, g: Grid):
     d_bridge = d_bridge * (1 - tb) + 500.0 * tb
     reach = maxf(bridge, 5)
     depth = depth * (1 - reach) + maxf(d_bridge * bridge, 5) * OCCLUDE * reach
-    water *= 1 - bridge
+    for poly in c['dry']:
+        water *= 1 - g.polygon(poly)
 
     # trees: yellow-green to green (beige facades sit below 50° hue), or the shade inside a crown
     hue, sat = hue_sat(rgb)
@@ -359,7 +408,7 @@ def day_maps(rgb, g: Grid):
     sway = veg * (0.3 + 0.7 * np.clip((0.85 - Y) / 0.27, 0, 1))
     # sun glints: bright specks on the river
     glints = water * np.clip((lum - blur(lum, 2.0)) * 6.0 + 0.25, 0, 1)
-    return depth, water, glints, veg, sway
+    return depth, feather(water), glints, veg, sway
 
 
 # ---------------------------------------------------------------------------- paths
@@ -537,6 +586,8 @@ def process(state, cfg, maps_fn, paths_fn, fix=None):
         'fx': round(cfg['fpx'] / crop_w, 5),
         'fy': round(cfg['fpx'] / crop_h, 5),
         'horizon': round((cfg['horizon'] - y0) / (y1 - y0), 5),
+        # the river is a plane: this over the height below the horizon (in plates) is metres away
+        'river': round(cfg['height'] * cfg['fpx'] / crop_h, 3),
         # the foreground layer (trees and roofs below the terrace) sits at one distance
         'foreground': cfg['foreground'],
         # the far bank's waterline, for the river to mirror the city over

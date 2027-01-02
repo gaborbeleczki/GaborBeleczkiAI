@@ -26,6 +26,8 @@ export interface WindowPhoto {
   fx: number;
   fy: number;
   horizon: number;
+  /** the river's plane: this over the height below the horizon (in plates) is metres away */
+  river: number;
   foreground: number;
   /** where the far bank meets the water: heights (y down) at evenly spaced x */
   bank: number[];
@@ -98,7 +100,7 @@ const fragment = /* glsl */ `
   uniform sampler2D fillB;
   uniform vec4 camA;        // tan(hfov / 2), aspect, yaw, pitch
   uniform vec4 camB;
-  uniform vec4 fgA;         // foreground: inverse virtual depth, sway amount
+  uniform vec4 fgA;         // foreground: inverse virtual depth, sway amount; z, w: the river's plane
   uniform vec4 fgB;
   uniform vec4 sA0[NS];
   uniform vec4 sA1[NS];
@@ -374,9 +376,10 @@ const fragment = /* glsl */ `
     float spark = sparkOf(dat);                                                                       \\
     float px = max(fwidth(uv.y), 1e-5);                                                               \\
     /* the river: where on the water this is (metres across, metres away), and its waves */           \\
-    float D = 10.0 / max(dat.r * dat.r, 1e-4);                                                        \\
+    /* (from the river's own plane, exact; the data map's 8 bits would step by 28 m out there) */     \\
+    float D = FG.z / max(FG.w - uv.y, 2e-3);                                                          \\
     float xw = (uv.x - 0.5) * D * 2.0 * cam.x;                                                        \\
-    float foot = fwidth(D) + 0.02;   /* (measured for every pixel: undefined inside a condition) */   \\
+    float foot = fwidth(D) + 0.02;                                                                    \\
     vec2 wave = water > 0.01 ? waves(xw, D, foot) : vec2(0.0);                                        \\
     vec2 rip = vec2(wave.x * 0.5, wave.y) * (1.5 / D) * water;                                        \\
     vec2 cuv = edge(uv + rip);                                                                        \\
@@ -822,8 +825,9 @@ export class WindowView {
         fillB: { value: opts.day.fill },
         camA: { value: cam(meta.evening, this.hangs.evening) },
         camB: { value: cam(meta.day, this.hangs.day) },
-        fgA: { value: new THREE.Vector4(this.hangs.evening.near, 0.0008, 0, 0) },
-        fgB: { value: new THREE.Vector4(this.hangs.day.near, 0.0011, 0, 0) },
+        // the near trees: their parallax and how far they sway; then the river's plane
+        fgA: { value: new THREE.Vector4(this.hangs.evening.near, 0.0008, meta.evening.river, 1 - meta.evening.horizon) },
+        fgB: { value: new THREE.Vector4(this.hangs.day.near, 0.0011, meta.day.river, 1 - meta.day.horizon) },
         sA0: { value: sA0 },
         sA1: { value: sA1 },
         sB0: { value: sB0 },
