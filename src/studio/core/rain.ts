@@ -27,7 +27,7 @@ const vert = /* glsl */ `
     vec3 side = normalize(cross(fall, eye));
     float px = d / screen.x;
     float w = 0.0011 + 0.0007 * seed.w;
-    float wide = max(w, px * 0.8);
+    float wide = max(w, px * 1.7);
     p += side * position.x * wide + fall * position.y * speed * 0.021;
     vUv = position.xy;
     vA = (w / wide) * step(seed.w * 0.999 + 0.0005, amount * 1.6);
@@ -66,7 +66,7 @@ export class Rain {
     geo.instanceCount = DROPS;
     this.mat = new THREE.ShaderMaterial({
       name: 'rain',
-      uniforms: { time: { value: 0 }, amount: { value: 0 }, screen: { value: new THREE.Vector2(900, 900) }, color: { value: new THREE.Color(0.2, 0.19, 0.2) } },
+      uniforms: { time: { value: 0 }, amount: { value: 0 }, screen: { value: new THREE.Vector2(900, 900) }, color: { value: new THREE.Color(0.36, 0.345, 0.36) } },
       vertexShader: vert,
       fragmentShader: frag,
       transparent: true,

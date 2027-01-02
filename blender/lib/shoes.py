@@ -27,8 +27,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 PLATES = os.path.join(ROOT, 'blender', 'out', 'art')
 HALF = 0.145                    # heel to middle, in metres
 
-# share of triangles to keep: the design is finer than a screen can show
-THIN = {'upper': 0.5, 'lining': 0.4, 'tongue': 0.5, 'laces': 0.45, 'pull_tab': 0.5, 'insole': 0.4, 'midsole': 0.5, 'outsole': 0.5}
+# triangles each part keeps: what the closest view can still tell from the full design
+KEEP = {'upper': 3600, 'midsole': 3200, 'laces': 2000, 'outsole': 1300, 'tongue': 1100, 'lining': 800, 'pull_tab': 420, 'insole': 300}
 SMOOTH = {'laces': 50.0, 'outsole': 30.0, 'midsole': 34.0}
 
 
@@ -93,6 +93,10 @@ class Unroll:
         top = int(np.argmax(zs))
         return float(np.interp(z, zs[:top + 1], ws[:top + 1]) + (max(0.0, z - zs[top]) + min(0.0, z - zs[0])))
 
+    def crest(self) -> list[tuple[float, float]]:
+        """The middle of the foot, where the two sides meet: (x, w)."""
+        return [(float(x), float(w)) for x, w in zip(self.X, self.w[:, -1])]
+
     def rim(self) -> list[tuple[float, float]]:
         """The edge of the opening: (x, w) from the heel to the tongue."""
         out = []
@@ -139,13 +143,14 @@ def _prepare():
     os.makedirs(PLATES, exist_ok=True)
     plates = {}
     for s, u in sides.items():
-        plates[f'upper_{s}'] = ART.upper(s, u.lift, u.rim(), os.path.join(PLATES, f'shoe_upper_{s}.png'))
+        plates[f'upper_{s}'] = ART.upper(s, u.lift, u.rim(), u.crest(), os.path.join(PLATES, f'shoe_upper_{s}.png'))
     for left in (False, True):
         k = 'left' if left else 'right'
         plates[f'foam_outer_{k}'] = ART.foam('outer', os.path.join(PLATES, f'shoe_foam_outer_{k}.png'), left)
         plates[f'tongue_{k}'] = ART.tongue(os.path.join(PLATES, f'shoe_tongue_{k}.png'), left)
     plates['foam_inner'] = ART.foam('inner', os.path.join(PLATES, 'shoe_foam_inner.png'))
-    plates['tab'] = ART.tab(os.path.join(PLATES, 'shoe_tab.png'))
+    plates['pull_tab'] = ART.tab(os.path.join(PLATES, 'shoe_tab.png'))
+    plates['laces'] = ART.lace(os.path.join(PLATES, 'shoe_lace.png'))
     _shoe.update(parts=parts, sides=sides, plates=plates)
     return _shoe
 
@@ -157,11 +162,10 @@ def _material(key: str, plates: dict) -> bpy.types.Material:
         return M.image_diffuse(f'shoe_{key}', plates[key], 0.62)
     if key.startswith('tongue_'):
         return M.image_diffuse(f'shoe_mesh_{key}', plates[key], 0.85)
-    if key == 'pull_tab':
-        return M.image_diffuse('shoe_mesh_tab', plates['tab'], 0.85)
+    if key in ('pull_tab', 'laces'):
+        return M.image_diffuse({'pull_tab': 'shoe_mesh_tab', 'laces': 'shoe_lace_teal'}[key], plates[key], 0.85)
     return {
         'lining': lambda: M.matte('#35D877', 'shoe_lining', 0.95),
-        'laces': lambda: M.matte('#35CF98', 'shoe_lace_teal', 0.85),
         'insole': lambda: M.matte('#17191A', 'shoe_lining_black', 0.95),
         'outsole': lambda: M.matte('#1D1F20', 'shoe_rubber_black', 0.8),
     }[key]()
@@ -173,8 +177,8 @@ def megablast(name: str, coll, mirror: bool = False) -> list:
     side = 'left' if mirror else 'right'
     made = []
     for stem, (v, tri) in s['parts'].items():
-        if stem in THIN:
-            v, tri = PC.thin_out(v / 1000.0, tri, THIN[stem])
+        if len(tri) > KEEP[stem]:
+            v, tri = PC.thin_out(v / 1000.0, tri, KEEP[stem] / len(tri))
             v = v * 1000.0
         mid = v[tri].mean(1)
         out = mid[:, 1] < 0
@@ -200,6 +204,8 @@ def megablast(name: str, coll, mirror: bool = False) -> list:
             keys = [stem]
             if stem == 'pull_tab':
                 uv = _flat(v, tri, slice(None), ART.TAB, (1, 2))
+            elif stem == 'laces':
+                uv = _flat(v, tri, slice(None), ART.LACE, (0, 1))
         me = bpy.data.meshes.new(f'{name}_{stem}')
         # the left shoe is the right one mirrored: turn the faces round with it
         q = v / 1000.0 * np.array([1, -1, 1]) if mirror else v / 1000.0

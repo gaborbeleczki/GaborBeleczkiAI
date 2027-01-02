@@ -110,6 +110,9 @@ export async function screenshots(base) {
       // the runner's corner and the training log
       await page.evaluate(() => (window.__studio.focus('home'), window.__studio.step(1 / 30, 60), window.__studio.use('medal'), window.__studio.step(1 / 30, 110)));
       await shot(page, 'studio-run');
+      await page.evaluate(() => (window.__studio.use('shoes'), window.__studio.step(1 / 30, 110)));
+      await shot(page, 'studio-shoes');
+      await page.evaluate(() => (window.__studio.focus('run'), window.__studio.step(1 / 30, 60)));
       await page.evaluate(() => (window.__studio.use('runlog'), window.__studio.step(1 / 30, 140)));
       await shot(page, 'studio-runlog');
       for (let i = 0; i < 2; i++) await page.evaluate(() => (window.__studio.turn(1), window.__studio.step(1 / 30, 45)));

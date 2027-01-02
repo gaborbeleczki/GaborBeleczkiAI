@@ -172,19 +172,28 @@ const fragment = /* glsl */ `
     float dh = length(vec2(dx, up * 0.72)) / 0.21;
     float drop = max(0.0, 1.0 - dh * dh);
     drop *= drop;
-    // the streak behind it narrows with distance and breaks up into beads
+    // the film of water behind it narrows with distance
     float behind = smoothstep(0.0, 0.25, up) * (1.0 - smoothstep(2.0, 6.0, up));
     float w = 0.02 + 0.075 * (1.0 - smoothstep(0.0, 5.0, up));
-    float streak = (1.0 - smoothstep(w * 0.55, w, abs(dx))) * behind;
-    float pearl = smoothstep(0.55, 0.9, 0.5 + 0.5 * sin(y * 11.0 + r1 * 31.0));
-    float beads = streak * pearl * (1.0 - smoothstep(0.5, 4.0, up));
-    return vec2(drop + beads * 0.7, max(streak, drop));
+    float streak = (1.0 - smoothstep(w * 0.4, w, abs(dx))) * behind;
+    // and breaks up into round beads, unevenly spaced, that dry as they are left behind
+    float k = floor(y / 0.36);
+    float r3 = h11(k * 3.17 + id * 11.9 + seed);
+    float by = (k + 0.5 + (r3 - 0.5) * 0.45) * 0.36;
+    float bx = (r1 - 0.5) * 0.45 + 0.11 * sin(by * 1.7 + r2 * 6.2832) + (r3 - 0.5) * 0.05;
+    float age = head - by;
+    age += span * step(age, -span * 0.5);
+    float size = (0.055 + 0.075 * fract(r3 * 7.3)) * (1.0 - 0.55 * smoothstep(0.4, 5.0, age));
+    float db = length(vec2(fx - bx, (y - by) * 0.9)) / size;
+    float bead = max(0.0, 1.0 - db * db);
+    bead *= bead * step(0.22, r3) * smoothstep(0.3, 0.7, age) * (1.0 - smoothstep(4.0, 6.0, age));
+    return vec2(drop + bead * 0.75, max(streak, max(drop, bead)));
   }
 
   vec2 wetPane(vec2 p, float t, float a0, float a1, float a2) {
     float h = beadField(p, t, 0.012) * a0;
-    vec2 big = runField(p, t, 0.052, 1.0) * a1;
-    vec2 small = runField(p + vec2(0.021, 0.0), t * 1.25, 0.029, 7.0) * a2;
+    vec2 big = runField(p, t, 0.044, 1.0) * a1;
+    vec2 small = runField(p + vec2(0.021, 0.0), t * 1.25, 0.025, 7.0) * a2;
     return vec2(clamp(h + big.x + small.x, 0.0, 1.0), max(big.y, small.y));
   }
 
@@ -430,18 +439,19 @@ const fragment = /* glsl */ `
       float pxm = max(length(fwidth(pm)), 1e-6);
       float t = time;
       float a0 = smoothstep(0.1, 0.7, rain) * clamp(0.0035 / pxm / 2.5 - 1.0, 0.0, 1.0);
-      float a1 = smoothstep(0.0, 0.5, rain) * clamp(0.0105 / pxm / 2.5 - 1.0, 0.0, 1.0);
-      float a2 = smoothstep(0.2, 0.8, rain) * clamp(0.006 / pxm / 2.5 - 1.0, 0.0, 1.0);
+      float a1 = smoothstep(0.0, 0.5, rain) * clamp(0.0090 / pxm / 2.5 - 1.0, 0.0, 1.0);
+      float a2 = smoothstep(0.2, 0.8, rain) * clamp(0.0052 / pxm / 2.5 - 1.0, 0.0, 1.0);
       vec2 c = wetPane(pm, t, a0, a1, a2);
       float e = max(0.0006, pxm * 0.75);
       vec2 slope = vec2(wetPane(pm + vec2(e, 0.0), t, a0, a1, a2).x - c.x, wetPane(pm + vec2(0.0, e), t, a0, a1, a2).x - c.x) / e;
       // water wipes the mist: under a drop, and along the streak it left
       float clear = clamp(smoothstep(0.03, 0.2, c.x) + c.y, 0.0, 1.0);
       mist = (1.0 - clear) * rain;
-      // (inside a drop the look-up stays a little soft, or the lens would sparkle with aliasing)
-      gBlur = 1.5 + 1.7 * mist;
-      // each drop is a small lens: bend the view by the slope of its surface
-      dw = normalize(dw + vec3(clamp(slope * 0.0009, -0.22, 0.22), 0.0));
+      // each drop is a small lens: bend the view by the slope of its surface. A pixel inside one
+      // takes in a wide piece of the city, so the look-up is as blurred as the lens is strong
+      vec2 bend = clamp(slope * 0.0009, -0.22, 0.22);
+      gBlur = 1.5 + 1.7 * mist + min(0.7 * length(fwidth(bend)) / max(gPix, 1e-6), 40.0);
+      dw = normalize(dw + vec3(bend, 0.0));
     }
     vec3 col;
     if (mixT <= 0.001) col = photoA(Pw, dw) * gain.x;
@@ -906,7 +916,9 @@ export class WindowView {
     const evening = 1 - THREE.MathUtils.smoothstep(u.mixT.value as number, 0, 0.6);
     // a shower comes and goes over a couple of seconds
     this.wet += THREE.MathUtils.clamp(this.rain - this.wet, -dt * 0.25, dt * 0.25);
-    u.rain.value = this.wet * evening;
+    // through the telescope the pane is far out of focus: the drops on it are gone
+    const angle = Math.min(camera.fov, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
+    u.rain.value = this.wet * evening * THREE.MathUtils.smoothstep(angle, 16, 28);
     this.drops.update(time, reduceMotion ? 0 : this.wet * evening, camera, height);
     const v = u.viewer.value as THREE.Vector3;
     const p = camera.position;

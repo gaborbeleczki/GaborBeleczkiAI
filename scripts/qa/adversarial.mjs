@@ -460,6 +460,49 @@ export async function adversarial(base) {
     return { wall: wall.length, board: board.spots.length, card, parts: detail.parts, log: log.total };
   });
 
+  // The closer views: the running shoes, the telescope and the balcony. Escape goes back one step
+  // at a time; rain falls only when asked for, and only in the evening.
+  await run('closer views: running shoes, telescope, rain on request', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+    await waitForStudio(page);
+    const step = (n) => page.evaluate((n) => window.__studio.step(1 / 30, n), n);
+    const use = async (id, n = 110) => (await page.evaluate((x) => window.__studio.use(x), id), step(n));
+    const focus = () => page.evaluate(() => window.__studio.info().focus);
+    const caption = () => page.locator('.hud__caption.is-on h3').textContent().catch(() => null);
+    const back = async () => (await page.keyboard.press('Escape'), await step(60), focus());
+    await step(110);
+    await use('bib');
+    await use('shoes');
+    const shoes = { focus: await focus(), caption: await caption() };
+    await page.keyboard.press('Escape'); // the caption
+    const fromShoes = [await back(), await back()];
+    await use('telescope');
+    const scope = await focus();
+    const fromScope = [await back(), await back()];
+    await use('window');
+    await use('garden', 5);
+    const actions = () => page.locator('.hud__caption.is-on button').allTextContents();
+    const dry = await actions();
+    await page.locator('.hud__caption.is-on button', { hasText: 'Let it rain' }).click();
+    await step(5);
+    const wet = await actions();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('l');
+    await step(90);
+    await use('garden', 5);
+    const day = await actions();
+    await ctx.close();
+    if (shoes.focus !== 'shoes' || !/Megablasts/.test(shoes.caption ?? '')) throw new Error(`shoes: ${JSON.stringify(shoes)}`);
+    if (fromShoes.join() !== 'run,home') throw new Error(`back from the shoes: ${fromShoes}`);
+    if (scope !== 'scope' || fromScope.join() !== 'window,home') throw new Error(`telescope: ${scope}, back: ${fromScope}`);
+    if (!dry.some((x) => /Let it rain/.test(x)) || !wet.some((x) => /Stop the rain/.test(x))) throw new Error(`rain: ${dry} -> ${wet}`);
+    if (day.some((x) => /rain/i.test(x))) throw new Error(`rain is offered by day: ${day}`);
+    return { shoes: shoes.caption, fromShoes, fromScope, rain: `${dry.at(-1)} -> ${wet.at(-1)}` };
+  });
+
   // The Family Hub on the bench: the tablet opens the morning deck; the arrow keys and the
   // buttons sort all eight cards, each lights the integration it uses; Escape closes it.
   await run('family hub: sort the morning deck', async (errors) => {
