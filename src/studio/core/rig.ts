@@ -244,6 +244,11 @@ export class CameraRig {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Still on the way to the view asked for? From the very first moment, before it has picked up speed. */
+  get underway(): boolean {
+    return this.pos.value.distanceTo(this.to.pos) > 0.12 || this.target.value.distanceTo(this.to.target) > 0.2;
+  }
+
   /** Eye speed (m/s), for the air it stirs. */
   get speed(): number {
     return this.pos.follow.velocity.length();

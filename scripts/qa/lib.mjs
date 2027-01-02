@@ -68,8 +68,11 @@ export async function browser(extraArgs = []) {
 
 /** Attach console/page error collection to a page. */
 export function watch(page, bucket) {
+  // (the original portfolio asks for an unfilled '{{ cvHref }}' once before it renders, on its own
+  // site too: that one missing file is expected, any other is not)
+  const placeholder = (u) => /%7B%7B|\{\{/.test(u);
   page.on('console', (msg) => {
-    if (msg.type() === 'error') bucket.push(`console: ${msg.text()}`);
+    if (msg.type() === 'error' && !placeholder(msg.location().url)) bucket.push(`console: ${msg.text()} ${msg.location().url}`.trim());
   });
   page.on('pageerror', (err) => bucket.push(`pageerror: ${err.message}`));
   page.on('requestfailed', (r) => {

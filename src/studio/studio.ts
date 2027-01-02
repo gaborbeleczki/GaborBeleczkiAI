@@ -89,6 +89,9 @@ type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'scope' | 'record' | 'object
  */
 const IRIS: Partial<Record<Focus, [number, number]>> = { shoes: [0.75, 1.2] };
 
+/** Texels handed to WebGL in one frame: a quarter of the largest atlas, so small ones never add up to a stutter. */
+const UPLOAD_SHARE = 2048 * 2048;
+
 /**
  * The order things are drawn in, nearest first, so that nothing is coloured in only to be covered:
  * what moves or glows (0), what stands on the furniture, the furniture, the room itself, and last
@@ -476,7 +479,7 @@ export class Studio {
     };
     this.loadRear = async () => {
       const [back, ...rearSets] = await Promise.all([model('studio-rear.glb'), ...rear.map(atlasSet)]);
-      for (const t of rearSets) for (const x of new Set([t.albedo, t.evening, t.sun])) await this.upload(x);
+      await Promise.all([...new Set(rearSets.flatMap((t) => [t.albedo, t.evening, t.sun]))].map((t) => this.upload(t)));
       if (this.disposed) return;
       const meshes: THREE.Mesh[] = [];
       back.scene.traverse((o) => o.name.startsWith('bake_') && (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
@@ -655,8 +658,10 @@ export class Studio {
     // compile the shaders before the first visible frame, in parallel where the browser can
     // (KHR_parallel_shader_compile), so the first frame does not wait on them; and hand the
     // previews to WebGL now rather than in that frame
-    const warm = this.post ? this.post.warmScene() : null;
-    await Promise.all([this.renderer.compileAsync(this.scene, this.rig.camera), warm ? this.renderer.compileAsync(warm, this.rig.camera) : null]);
+    // (the light that rests on the papers comes first: with it their shaders are different ones)
+    this.desk.setLight(this.dayT, 0);
+    this.shelf.setLight(this.dayT, 0);
+    await Promise.all([this.post?.warm(this.renderer, this.scene, this.rig.camera), this.renderer.compileAsync(this.scene, this.rig.camera)]);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       for (const mat of m ? (Array.isArray(m) ? m : [m]) : []) {
@@ -731,13 +736,28 @@ export class Studio {
     }
   }
 
-  /** Hand a texture to WebGL in a frame of its own (at once while the room is not animating). */
+  /** Hand a texture to WebGL in one of the next frames (at once while the room is not animating). */
   private upload(t: THREE.Texture): Promise<THREE.Texture> {
     if (!this.running || this.disposed) {
       if (!this.disposed) this.renderer.initTexture(t);
       return Promise.resolve(t);
     }
     return new Promise((res) => this.uploads.push([t, () => res(t)]));
+  }
+
+  /** One frame's share of the waiting textures: a big one on its own, or a few small ones together. */
+  private uploadSome(): void {
+    let room = UPLOAD_SHARE;
+    while (this.uploads.length && room > 0) {
+      const [t, done] = this.uploads[0];
+      const { width = 0, height = 0 } = (t.image ?? {}) as { width?: number; height?: number };
+      if (width * height > room && room < UPLOAD_SHARE) return;
+      this.uploads.shift();
+      this.renderer.initTexture(t);
+      done();
+      // (however small, each costs the browser a little: no more than six at once)
+      room -= Math.max(width * height, UPLOAD_SHARE / 6);
+    }
   }
 
   private swapTexture(m: THREE.ShaderMaterial, uniform: string, tex: THREE.Texture): void {
@@ -1055,18 +1075,14 @@ export class Studio {
     this.shelf?.setLight(this.dayT, this.motion.dim.value);
     if (this.hotspots) {
       const r = this.renderer.domElement;
-      this.hotspots.update(this.rig.camera, this.focus, !this.inHand && this.rig.speed < 0.3, r.clientWidth, r.clientHeight, this.hud.clear);
+      // names wait until the camera is there: shown on the way, they would sit on the wrong things
+      this.hotspots.update(this.rig.camera, this.focus, !this.inHand && !this.rig.underway && this.rig.speed < 0.3, r.clientWidth, r.clientHeight, this.hud.clear);
       this.hotspots.nameAll(this.time < this.namedUntil && !this.inHand);
     }
     for (const f of this.flames) f.set(1 - this.dayT);
     this.clock?.update();
     if (this.arriving) this.fadeIn(dt);
-    // one waiting texture goes to WebGL per frame
-    const up = this.uploads.shift();
-    if (up) {
-      this.renderer.initTexture(up[0]);
-      up[1]();
-    }
+    this.uploadSome();
     if (!draw) return;
     this.renderer.toneMappingExposure = this.exposure * 2 ** THREE.MathUtils.lerp(this.iris[0].value, this.iris[1].value, this.dayT);
     this.renderer.render(this.scene, this.rig.camera);

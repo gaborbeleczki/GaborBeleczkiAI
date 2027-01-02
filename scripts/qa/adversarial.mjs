@@ -493,9 +493,11 @@ async function half(base, part, parts) {
           const d = [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2]);
           const t = k / d[2];
           const at = [m[12] + d[0] * t - o.x, m[13] + d[1] * t - o.y, 0];
+          // (the near trees slide against the city as seen from where the photo was taken)
+          const from = [at[0] - u.stand.value.x, at[1] - u.stand.value.y, -u.stand.value.z];
           if (!(t > 0) || Math.abs(at[0]) > width / 2 || Math.abs(at[1]) > height / 2) continue;
           for (const s of ['A', 'B']) {
-            const c = u[`cam${s}`].value, D = turn([d[0], d[1], -d[2]], c), P = turn(at, c), n = D[0] / D[2];
+            const c = u[`cam${s}`].value, D = turn([d[0], d[1], -d[2]], c), P = turn(from, c), n = D[0] / D[2];
             // at infinity, and on the nearest plane of the picture (the trees under the terrace)
             for (const near of [0, u[`fg${s}`].value.x]) {
               const x = 0.5 + (n + (P[0] - n * P[2]) * near) / (2 * c.x);
@@ -535,6 +537,33 @@ async function half(base, part, parts) {
     const said = `left ${worst.lo[0].toFixed(3)} (${worst.lo[1]}), right ${worst.hi[0].toFixed(3)} (${worst.hi[1]})`;
     if (worst.lo[0] < 0 || worst.hi[0] > 1) throw new Error(`past the edge of the photo: ${said}`);
     return said;
+  });
+
+  // Names belong to what you look at: none may show while the camera is still on its way, when they
+  // would sit on something else.
+  await run('names: none until the camera is there', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 960, height: 540 } });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+    await waitForStudio(page);
+    const go = (view, steps) => page.evaluate(([v, n]) => {
+      const s = window.__studio;
+      s.focus(v);
+      for (let i = 0; i < n; i++) s.step(1 / 60, 1);
+      const early = s.spots();
+      s.step(1 / 30, 150);
+      return { early, there: s.spots() };
+    }, [view, steps]);
+    const said = [];
+    for (const [view, steps] of [['objects', 1], ['quests', 3], ['board', 1], ['run', 2], ['home', 1]]) {
+      const { early, there } = await go(view, steps);
+      if (early.length) throw new Error(`on the way to ${view}: ${early.join(', ')}`);
+      if (!there.length) throw new Error(`nothing is named at ${view}`);
+      said.push(`${view} ${there.length}`);
+    }
+    await ctx.close();
+    return said.join(', ');
   });
 
   // The closer views: the running shoes, the telescope and the balcony. Escape goes back one step

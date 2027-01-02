@@ -12,6 +12,7 @@ export async function screenshots(base) {
     const file = path.join(OUT, `${name}.png`);
     // let the HUD's fades finish (frames are stepped by hand, CSS runs in real time)
     await page.waitForTimeout(450);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a instanceof CSSTransition && a.playState === 'running'), null, { timeout: 5000 }).catch(() => {});
     // software WebGL can take a while over a frame with the glow pass and the film playing
     await page.screenshot({ path: file, timeout: 120000, ...opts });
     shots.push(name);
