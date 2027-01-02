@@ -273,8 +273,8 @@ def build():
     # changed since the last build keeps its atlas, and so its bake
     atlas_file = os.path.join(OUT, 'atlas.npz')
     last = dict(np.load(atlas_file)) if os.path.exists(atlas_file) and os.environ.get('REPACK') != '1' else {}
-    sigs = {g: attention.signature(m) for g, m in baked.items()}
-    fresh = [g for g in baked if str(last.get(f'{g}_is', '')) != sigs[g]]
+    canon = {g: attention.canon(m) for g, m in baked.items()}
+    fresh = [g for g in baked if str(last.get(f'{g}_is', '')) != canon[g][0]]
     close = attention.density([baked[g] for g in fresh], poses, [baked[g] for g in baked if g not in fresh])
     keep = {}
     for g, merged in baked.items():
@@ -287,10 +287,11 @@ def build():
             layer.foreach_get('uv', uv)
             print(f'[atlas] {g}: {n} islands, {hidden:.0%} of the surface out of sight, {usual:.0f} pixels a metre where it shows')
         else:
-            uv = last[f'{g}_uv']
-            layer.foreach_set('uv', uv)
+            uv = np.empty((len(layer), 2), np.float32)
+            uv[canon[g][1]] = last[f'{g}_uv']
+            layer.foreach_set('uv', uv.reshape(-1))
             print(f'[atlas] {g}: unchanged')
-        keep[f'{g}_uv'], keep[f'{g}_is'] = uv, np.array(sigs[g])
+        keep[f'{g}_uv'], keep[f'{g}_is'] = uv.reshape(-1, 2)[canon[g][1]], np.array(canon[g][0])
         surf = surfaces.finalize(merged)
         print(f'[surfaces] {g}:', '; '.join(f"{k} = {', '.join(sorted(v))}" for k, v in surf.items()))
     np.savez_compressed(atlas_file, **keep)

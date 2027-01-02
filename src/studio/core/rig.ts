@@ -41,6 +41,9 @@ export const LOOKS: Record<string, Look> = {
   crt: { eye: [0, 0], target: [0, 0], drift: 0 },
 };
 
+/** The widest a view opens, in degrees: any wider and the room would bend. */
+const OPENS = 72;
+
 /**
  * Camera that glides between curated poses on critically damped springs (soft start, soft
  * landing, interruptible at any time). Each pose frames a rectangle around its target, so the
@@ -52,6 +55,8 @@ export class CameraRig {
   private readonly pos: Glide3;
   private readonly target: Glide3;
   private readonly fov: Glide;
+  /** what a narrow screen cuts off a pose's frame, metres a side: the gaze swings that much further */
+  private readonly cut: Glide;
   private to: Pose;
   private from: THREE.Vector3;
   private lift = 0;
@@ -80,6 +85,7 @@ export class CameraRig {
     this.pos = new Glide3(initial.pos);
     this.target = new Glide3(initial.target);
     this.fov = new Glide(this.fovFor(initial));
+    this.cut = new Glide(this.cutOff(initial));
     this.apply();
   }
 
@@ -87,14 +93,44 @@ export class CameraRig {
     const d = p.pos.distanceTo(p.target);
     const halfH = Math.max(p.fit[1] / 2, p.fit[0] / 2 / this.aspect);
     const fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfH / d));
-    return THREE.MathUtils.clamp(fov, 18, 72);
+    return THREE.MathUtils.clamp(fov, 18, OPENS);
+  }
+
+  /** Half the width of what a pose shows at its target, metres. */
+  private halfWidth(p: Pose): number {
+    return p.pos.distanceTo(p.target) * Math.tan(THREE.MathUtils.degToRad(this.fovFor(p) / 2)) * this.aspect;
+  }
+
+  private cutOff(p: Pose): number {
+    const cut = p.fit[0] / 2 - this.halfWidth(p);
+    return cut > 0.08 ? cut : 0;
+  }
+
+  /** Is this view wider than the screen? Then the pointer, or a finger, moves along it. */
+  get roams(): boolean {
+    return this.cut.goal > 0;
+  }
+
+  /** How far a finger travels for a full swing, in pixels of a picture this wide: the room follows it. */
+  swipe(width: number): number {
+    return this.roams ? ((this.look.target[0] + this.cut.goal) / (2 * this.halfWidth(this.to))) * width : 200;
+  }
+
+  /** Where the gaze is headed, -1 (left) .. 1. */
+  get aside(): number {
+    return this.lookX.target;
   }
 
   setAspect(aspect: number): void {
     this.aspect = aspect;
     this.camera.aspect = aspect;
-    if (this.moving) this.fov.to(this.fovFor(this.to));
-    else this.fov.snap(this.fovFor(this.to));
+    if (this.moving) {
+      this.fov.to(this.fovFor(this.to));
+      this.cut.to(this.cutOff(this.to));
+    } else {
+      this.fov.snap(this.fovFor(this.to));
+      this.cut.snap(this.cutOff(this.to));
+    }
     this.apply();
   }
 
@@ -119,12 +155,14 @@ export class CameraRig {
     this.pos.freq = f;
     this.target.freq = f;
     this.fov.freq = f;
+    this.cut.freq = f;
     // arc slightly upwards on long moves so the camera clears the furniture
     this.lift = Math.min(0.25, this.from.distanceTo(pose.pos) * 0.06);
     if (instant) {
       this.pos.snap(pose.pos);
       this.target.snap(pose.target);
       this.fov.snap(this.fovFor(pose));
+      this.cut.snap(this.cutOff(pose));
       this.from = pose.pos.clone();
       this.lift = 0;
       this.apply();
@@ -133,6 +171,7 @@ export class CameraRig {
     this.pos.to(pose.pos);
     this.target.to(pose.target);
     this.fov.to(this.fovFor(pose));
+    this.cut.to(this.cutOff(pose));
   }
 
   /** Switch how the pointer moves the camera (per pose). */
@@ -148,8 +187,9 @@ export class CameraRig {
     return !(this.pos.settled && this.target.settled);
   }
 
-  /** Pointer in normalised device coordinates (-1..1). */
-  setPointer(x: number, y: number): void {
+  /** Pointer in normalised device coordinates (-1..1). Under a finger the view follows closely. */
+  setPointer(x: number, y: number, finger = false): void {
+    this.lookX.freq = finger ? 1.8 : 0.55;
     this.lookX.target = x;
     this.lookY.target = y;
   }
@@ -159,6 +199,7 @@ export class CameraRig {
     this.pos.step(h);
     this.target.step(h);
     this.fov.step(h);
+    this.cut.step(h);
     this.lookX.step(h);
     this.lookY.step(h);
     this.blend.step(h);
@@ -196,7 +237,7 @@ export class CameraRig {
     this.eye
       .addScaledVector(this.right, lx * look.eye[0] + this.drift.x * look.drift)
       .addScaledVector(this.up, ly * look.eye[1] + this.drift.y * look.drift * 0.6);
-    this.gaze.addScaledVector(this.right, lx * look.target[0]).addScaledVector(this.up, ly * look.target[1]);
+    this.gaze.addScaledVector(this.right, lx * (look.target[0] + this.cut.value)).addScaledVector(this.up, ly * look.target[1]);
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.gaze);
     this.camera.fov = this.fov.value;

@@ -130,7 +130,7 @@ def build_shelves(coll) -> list:
     return parts
 
 
-def build_rug(coll, center=(-0.05, 1.18), size=(2.1, 1.5), image=None) -> list:
+def build_rug(coll, center=(-0.05, 1.05), size=(2.1, 1.5), image=None) -> list:
     """The rug under the desk and chair: a photographed wool rug (cream, with a charcoal lattice)
     on a thick pile that lies a little unevenly, with a knotted fringe at both ends."""
     import random

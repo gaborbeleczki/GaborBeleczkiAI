@@ -114,17 +114,40 @@ def _long_axis(q):
     return float(t[int(np.argmin(across))])
 
 
-def signature(ob) -> str:
-    """The same for the same mesh, so that an unchanged group can keep the atlas it has."""
+def canon(ob) -> tuple[str, np.ndarray]:
+    """A signature of a mesh's shape, and its corners in an order that depends on the shape alone.
+
+    A modifier may list the same faces in another order from one run to the next. With this order
+    an unchanged group can keep the atlas it has all the same (and with it, its bake)."""
     me = ob.data
     v = np.zeros(len(me.vertices) * 3, np.float32)
     me.vertices.foreach_get('co', v)
-    k = np.zeros(len(me.loops), np.int32)
-    me.loops.foreach_get('vertex_index', k)
-    m = np.zeros(len(me.polygons), np.int32)
-    me.polygons.foreach_get('material_index', m)
-    names = ','.join(x.name if x else '' for x in me.materials)
-    return hashlib.sha1(np.round(v, 5).tobytes() + k.tobytes() + m.tobytes() + names.encode()).hexdigest()
+    where, rank = np.unique(np.round(v.reshape(-1, 3) * 1e5).astype(np.int64), axis=0, return_inverse=True)
+    vert = np.zeros(len(me.loops), np.int32)
+    me.loops.foreach_get('vertex_index', vert)
+    rank = rank.reshape(-1)[vert]
+    start, count, mat = (np.zeros(len(me.polygons), np.int32) for _ in range(3))
+    me.polygons.foreach_get('loop_start', start)
+    me.polygons.foreach_get('loop_total', count)
+    me.polygons.foreach_get('material_index', mat)
+    # (`surfaces.finalize` gives metals a copy of their own, which changes nothing here)
+    named = ','.join(x.name.split('.')[0].removesuffix('_bake') if x else '' for x in me.materials)
+    h = hashlib.sha1(where.tobytes() + named.encode())
+    corners = []
+    for n in np.unique(count):
+        faces = np.flatnonzero(count == n)
+        c = start[faces][:, None] + np.arange(n)
+        r = rank[c]
+        # each face from its lowest corner (the lowest of all turns, where two corners coincide)
+        first = r.argmin(1)
+        for f in np.flatnonzero((r == r.min(1)[:, None]).sum(1) > 1):
+            first[f] = min(range(n), key=lambda k: tuple(np.roll(r[f], -k)))
+        turn = (first[:, None] + np.arange(n)) % n
+        c, r = np.take_along_axis(c, turn, 1), np.take_along_axis(r, turn, 1)
+        order = np.lexsort([*r.T[::-1], mat[faces]])
+        h.update(r[order].tobytes() + mat[faces][order].tobytes())
+        corners.append(c[order].reshape(-1))
+    return h.hexdigest(), np.concatenate(corners)
 
 
 def weigh(ob, per_face: np.ndarray, sheets=()):

@@ -29,6 +29,7 @@ import { Hotspots, type Spot } from './ui/hotspots.ts';
 import { Hud, type HudAction } from './ui/hud.ts';
 import { XgGame } from './ui/xg.ts';
 import { HubDeck, HubScreen } from './ui/hub.ts';
+import { ownSwipe } from './ui/touch.ts';
 
 interface StudioMeta {
   poses: Record<string, { pos: number[]; target: number[]; fit: [number, number] }>;
@@ -164,8 +165,10 @@ export class Studio {
   private raf = 0;
   private running = false;
   private disposed = false;
-  private down: { x: number; y: number; t: number } | null = null;
+  /** `aside`: where the gaze was when the finger came down */
+  private down: { x: number; y: number; t: number; aside: number } | null = null;
   private dragLook = false;
+  private readonly touch = matchMedia('(pointer: coarse)').matches;
   private hovered: THREE.Object3D | null = null;
   private time = 0;
   private frameTimes: number[] = [];
@@ -603,6 +606,7 @@ export class Studio {
     this.rig.goTo(from, 0, true);
     this.rig.goTo(start, this.reduceMotion ? 0.01 : 2.6);
     this.resize();
+    this.hud.setHint(this.hintFor('home'));
     // compile the shaders before the first visible frame, in parallel where the browser can
     // (KHR_parallel_shader_compile), so the first frame does not wait on them; and hand the
     // previews to WebGL now rather than in that frame
@@ -661,8 +665,7 @@ export class Studio {
     // the full 4K bake needs ~400 MB of video memory: desktops get it, tablets and
     // low-memory devices get the 2K set
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    const full = mem >= 8 && !coarse && this.renderer.capabilities.maxTextureSize >= 4096;
+    const full = mem >= 8 && !this.touch && this.renderer.capabilities.maxTextureSize >= 4096;
     // (the walls' albedo is 2K already, and the side-quest wall is small: neither has a smaller sibling)
     const sharp = (g: string, kind: string) => (full || g === 'quests' || g === 'shoes' || g === 'arcade' || (g === 'walls' && kind === 'albedo') ? `/textures/${g}_${kind}.webp` : `/textures/${g}_${kind}_md.webp`);
     const [cur, other]: ('evening' | 'day')[] = this.firstLight === 'evening' ? ['evening', 'day'] : ['day', 'evening'];
@@ -729,11 +732,19 @@ export class Studio {
     on(canvas, 'pointermove', (e) => this.onPointerMove(e as PointerEvent));
     on(canvas, 'pointerdown', (e) => this.onPointerDown(e as PointerEvent));
     on(canvas, 'pointerup', (e) => this.onPointerUp(e as PointerEvent));
-    on(canvas, 'pointerleave', () => {
+    on(canvas, 'touchmove', ownSwipe, { passive: false });
+    // (a phone reports a lifted finger as leaving too: then the view stays where it was swiped to)
+    on(canvas, 'pointerleave', (e) => {
       this.pointer.set(2, 2);
       this.hud.showTip(null);
       this.screen.pointer(0, 0, 'leave');
-      this.rig.setPointer(0, 0);
+      if ((e as PointerEvent).pointerType === 'mouse') this.rig.setPointer(0, 0);
+    });
+    // the system took the finger over (a call, a gesture at the edge): the swipe ends where it is
+    on(canvas, 'pointercancel', () => {
+      this.down = null;
+      this.dragLook = false;
+      if (!this.rig.roams) this.rig.setPointer(0, 0);
     });
     on(canvas, 'wheel', (e) => this.onWheel(e as WheelEvent), { passive: false });
     on(window, 'keydown', (e) => this.onKey(e as KeyboardEvent));
@@ -987,7 +998,7 @@ export class Studio {
     this.motion.dim.value += (reading - this.motion.dim.value) * Math.min(1, dt * 4);
     if (this.hotspots) {
       const r = this.renderer.domElement;
-      this.hotspots.update(this.rig.camera, this.focus, !this.inHand && this.rig.speed < 0.3, r.clientWidth, r.clientHeight);
+      this.hotspots.update(this.rig.camera, this.focus, !this.inHand && this.rig.speed < 0.3, r.clientWidth, r.clientHeight, this.hud.clear);
       this.hotspots.nameAll(this.time < this.namedUntil && !this.inHand);
     }
     // steady flames: a flicker at 13 Hz, bloomed, pulsed the whole corner
@@ -1040,9 +1051,14 @@ export class Studio {
     this.renderer.setSize(w, h, false);
     this.stale = true;
     if (this.rig) {
+      const roamed = this.rig.roams;
       this.rig.setAspect(w / h);
       this.hangWindow();
+      // a phone turned on its side may show the whole view after all, or no longer
+      // (the television and the film have hints of their own)
+      if (this.rig.roams !== roamed && this.focus !== 'crt' && !this.screen.introPlaying) this.hud.setHint(this.hintFor(this.focus));
     }
+    this.hud?.resized();
     this.post?.setSize(w * this.dpr, h * this.dpr);
   }
 
@@ -1101,6 +1117,11 @@ export class Studio {
     this.hud.setSound(on);
   }
 
+  /** On a narrow touch screen a view is wider than the picture: its hint starts with how to see the rest. */
+  private hintFor(f: Focus): string {
+    return this.touch && this.rig.roams ? `Swipe to see the rest · ${HINTS[f]}` : HINTS[f];
+  }
+
   private setFocus(f: Focus): void {
     if (f !== 'desk' && this.screen.introPlaying) this.screen.skipIntro();
     const arriving = f !== this.focus;
@@ -1109,11 +1130,13 @@ export class Studio {
     const time = f === 'home' ? 1.5 : 1.25;
     this.rig.goTo(pose, time);
     if (!this.inHand) this.rig.setLook(LOOKS[f] ?? LOOKS.home);
+    // (a mouse keeps its place; a finger has left the screen)
+    if (this.touch) this.rig.setPointer(0, 0);
     this.hangWindow(time);
     this.screen.attention(f === 'desk');
     this.hud.setFocused(f !== 'home');
     this.hud.atWall(atWall(f));
-    this.hud.setHint(HINTS[f]);
+    this.hud.setHint(this.hintFor(f));
     this.hud.showCaption(null);
     if (f === 'home' || f === 'objects' || f === 'quests' || f === 'board' || f === 'run' || f === 'console') this.namedUntil = this.time + 1.6 + 3.5;
     if (f === 'window') this.windowView?.hurry();
@@ -1627,7 +1650,7 @@ export class Studio {
       const dx = e.clientX - this.down.x;
       const dy = e.clientY - this.down.y;
       if (Math.hypot(dx, dy) > 8) this.dragLook = true;
-      if (this.dragLook) this.rig.setPointer(THREE.MathUtils.clamp(-dx / 200, -1, 1), THREE.MathUtils.clamp(dy / 200, -1, 1));
+      if (this.dragLook) this.rig.setPointer(THREE.MathUtils.clamp(this.down.aside - dx / this.rig.swipe(this.renderer.domElement.clientWidth), -1, 1), THREE.MathUtils.clamp(dy / 200, -1, 1), true);
       return;
     }
     if (e.pointerType === 'mouse') this.rig.setPointer(this.pointer.x, this.pointer.y);
@@ -1668,7 +1691,7 @@ export class Studio {
   }
 
   private onPointerDown(e: PointerEvent): void {
-    this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), aside: this.rig.roams ? this.rig.aside : 0 };
     this.dragLook = false;
     this.ndc(e);
     if (this.inHand) return;
@@ -1695,7 +1718,8 @@ export class Studio {
     }
     if (this.dragLook) {
       this.dragLook = false;
-      this.rig.setPointer(0, 0);
+      // a view wider than the screen stays where the finger left it, so what it uncovered can be tapped
+      this.rig.setPointer(this.rig.roams ? this.rig.aside : 0, 0, this.rig.roams);
       return;
     }
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
@@ -1839,7 +1863,8 @@ export class Studio {
       this.screenMesh ? { id: 'display', label: 'Sit at the desk', at: centre('screen', 0.12)!, focus: ['home'] } : null,
       { id: 'objects', label: 'On the desk', at: v3([0.32, 0.86, -1.72]), focus: ['home'] },
       { id: 'window', label: 'Budapest, outside', at: v3([0.62, 2.05, -2.3]), focus: ['home'] },
-      at('telescope', 0.05) && { id: 'telescope', label: 'Telescope · look closer', at: at('telescope', 0.05)!, focus: ['home', 'window'] },
+      // on the upper end of the tube, the first of it to come into sight from the window
+      at('telescope') && { id: 'telescope', label: 'Telescope · look closer', at: at('telescope')!.add(new THREE.Vector3(0.018, 0.05, -0.115)), focus: ['home', 'window'] },
       at('garden', 0.02) && { id: 'garden', label: 'Balcony flowers', at: at('garden', 0.02)!, focus: ['window'] },
       at('clock') && { id: 'clock', label: 'Budapest time', at: at('clock')!, focus: ['quests'] },
       at('cards', 0.03) && { id: 'cards', label: 'Business cards', at: at('cards', 0.03)!, focus: ['objects'] },

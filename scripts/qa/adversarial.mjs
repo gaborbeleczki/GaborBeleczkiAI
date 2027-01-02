@@ -569,6 +569,82 @@ export async function adversarial(base) {
     return { shoes: shoes.caption, fromShoes, fromScope, rain: `${dry.at(-1)} -> ${wet.at(-1)}` };
   });
 
+  // A phone held upright shows a third to two thirds of a view's width. A swipe goes along it and
+  // the view stays where the finger left it, so every dot a wide screen shows can be tapped; and
+  // the arrow at the screen's edge lies over none of them.
+  await run('phone: a swipe reaches every dot', async (errors) => {
+    const views = ['home', 'objects', 'quests', 'board', 'run', 'window'];
+    const open = async (options) => {
+      const ctx = await b.newContext(options);
+      const page = await ctx.newPage();
+      watch(page, errors);
+      await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+      await waitForStudio(page);
+      return { ctx, page, look: (v) => page.evaluate((f) => (window.__studio.focus(f), window.__studio.step(1 / 30, 170), window.__studio.spots()), v) };
+    };
+    const wide = await open({ viewport: { width: 1120, height: 630 } });
+    const all = {};
+    for (const v of views) all[v] = await wide.look(v);
+    await wide.ctx.close();
+    const phone = await open({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+    const { page } = phone;
+    const cdp = await phone.ctx.newCDPSession(page);
+    // a quick flick, as a thumb does it: about 2,500 pixels a second, lifted on the move
+    const swipe = async (dx) => {
+      const x0 = dx < 0 ? 372 : 18;
+      const t0 = Date.now() / 1000;
+      const touch = (type, i, x) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: t0 + i * 0.016, touchPoints: x === undefined ? [] : [{ x, y: 655 }] });
+      await touch('touchStart', 0, x0);
+      for (let i = 1; i <= 8; i++) {
+        await page.waitForTimeout(10);
+        await touch('touchMove', i, x0 + (dx * i) / 8);
+      }
+      await touch('touchEnd', 8.5);
+      await page.evaluate(() => window.__studio.step(1 / 30, 80));
+    };
+    // dots in view, and any that the edge arrow (or its name) lies over
+    const dots = () =>
+      page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const list = [...document.querySelectorAll('.spot:not(.is-hidden)')].map((el) => ({ name: el.getAttribute('aria-label'), edge: el.classList.contains('is-edge'), x: box(el).x + box(el).width / 2, y: box(el).y + box(el).height / 2, label: box(el.querySelector('.spot__label')) }));
+        const under = list.filter((d) => !d.edge && list.some((e) => e.edge && Math.abs(d.y - e.y) < 24 && d.x > Math.min(e.label.left, e.x - 22) - 6 && d.x < Math.max(e.label.right, e.x + 22) + 6));
+        // and any that a bar lies over, so that a finger would meet the bar first
+        under.push(...list.filter((d) => !under.includes(d) && !document.elementFromPoint(d.x, d.y)?.closest('.spot')));
+        return { names: list.map((d) => d.name), under: under.map((d) => d.name) };
+      });
+    const missed = [];
+    const covered = [];
+    for (const v of views) {
+      await phone.look(v);
+      const seen = new Set();
+      for (const dx of [0, -300, 340, 340]) {
+        if (dx) await swipe(dx);
+        const d = await dots();
+        d.names.forEach((n) => seen.add(n));
+        covered.push(...d.under.map((n) => `${v}: ${n}`));
+      }
+      missed.push(...all[v].filter((n) => !seen.has(n)).map((n) => `${v}: ${n}`));
+    }
+    // on its side the phone shows most of a view at once; the bars take up a third of the height
+    await page.setViewportSize({ width: 844, height: 390 });
+    for (const v of views) {
+      await phone.look(v);
+      covered.push(...(await dots()).under.map((n) => `${v}, on its side: ${n}`));
+    }
+    await page.setViewportSize({ width: 390, height: 780 });
+    // the card at the far right of the board: swiped to, then tapped
+    await phone.look('board');
+    await swipe(-300);
+    const spot = page.locator('.spot[aria-label="Matchday Lab"]');
+    await spot.tap();
+    const opened = await page.waitForSelector('.hud__caption.is-on h3', { timeout: 3000 }).then((h) => h.textContent(), () => null);
+    await phone.ctx.close();
+    if (missed.length) throw new Error(`out of reach: ${missed.join(', ')}`);
+    if (covered.length) throw new Error(`covered by the arrow or a bar: ${[...new Set(covered)].join(', ')}`);
+    if (opened !== 'Matchday Lab') throw new Error(`tapping the card at the far right, straight after the swipe, opens ${opened}`);
+    return `${Object.values(all).flat().length} dots in ${views.length} views; a tap straight after a swipe opens "${opened}"`;
+  });
+
   // The Family Hub on the bench: the tablet opens the morning deck; the arrow keys and the
   // buttons sort all eight cards, each lights the integration it uses; Escape closes it.
   await run('family hub: sort the morning deck', async (errors) => {

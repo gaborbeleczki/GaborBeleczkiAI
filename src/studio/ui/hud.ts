@@ -2,6 +2,7 @@ import { drawSnapshot } from './snapshots.ts';
 import { loadingLines, type Achievement } from '../../../content/gags.ts';
 import { folios, type FolioId } from '../../../content/profile.ts';
 import './hud.css';
+import type { Box, Clear } from './hotspots.ts';
 
 const ICON = {
   back: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -69,6 +70,7 @@ export class Hud {
   private readonly caption: HTMLDivElement;
   private readonly adoption: HTMLDivElement;
   private readonly toast: HTMLDivElement;
+  private free: Clear | null = null;
   private toastTimer = 0;
   private gagTimer = 0;
 
@@ -314,10 +316,32 @@ export class Hud {
 
   setHint(html: string): void {
     this.hint.innerHTML = html;
+    this.free = null;
   }
 
   setFocused(focused: boolean): void {
     this.backBtn.classList.toggle('is-on', focused);
+    this.free = null;
+  }
+
+  /** What the bars leave free of the picture. Measured once after a change, not in every frame. */
+  get clear(): Clear {
+    if (this.free) return this.free;
+    const o = this.root.getBoundingClientRect();
+    const box = (sel: string): Box | null => {
+      const r = this.root.querySelector(sel)?.getBoundingClientRect();
+      return r?.width ? { x0: r.left - o.left, y0: r.top - o.top, x1: r.right - o.left, y1: r.bottom - o.top } : null;
+    };
+    const back = box('.hud__back.is-on');
+    return (this.free = {
+      top: Math.max(box('.hud__brand')?.y1 ?? 0, box('.hud__controls')?.y1 ?? 0),
+      bottom: box('.hud__hint')?.y0 ?? innerHeight,
+      boxes: back ? [back] : [],
+    });
+  }
+
+  resized(): void {
+    this.free = null;
   }
 
   setNight(night: boolean): void {
