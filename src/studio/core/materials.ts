@@ -27,7 +27,8 @@ const vertex = /* glsl */ `
   uniform float wind;
   uniform vec2 pendant;   // pendulum tilt about x and z (radians)
   uniform vec3 pivot;     // where the pendant cord meets the ceiling
-  varying vec2 vUv;
+  uniform float wallId;   // the plaster's surface
+  centroid varying vec2 vUv;   // never read past the edge of an island, which showed as dots along edges
   varying vec3 vPos;
   varying vec3 vNor;
   varying float vSurf;
@@ -65,12 +66,16 @@ const vertex = /* glsl */ `
     vPos = wp.xyz;
     vNor = mat3(modelMatrix) * normal;
     gl_Position = projectionMatrix * viewMatrix * wp;
+    #ifdef USE_SWAY
+    // walls are seen from inside only: the camera arrives through the one behind the visitor
+    if (abs(floor(vSurf * 255.0 / 8.0) - wallId) < 0.5 && dot(vNor, cameraPosition - wp.xyz) < 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    #endif
   }
 `;
 
 /** lamps that give the relief its direction, per light */
 const LAMPS = 6;
-const SURFACES = 24;
+const SURFACES = 25;
 
 const fragment = /* glsl */ `
   uniform sampler2D albedoMap;
@@ -89,7 +94,7 @@ const fragment = /* glsl */ `
   uniform vec4 lampsB[${LAMPS}];
   uniform vec2 ambient;              // light from everywhere, evening and day
   uniform vec2 litLevel;             // what the light maps hold in a well-lit spot
-  varying vec2 vUv;
+  centroid varying vec2 vUv;
   varying vec3 vPos;
   varying vec3 vNor;
   varying float vSurf;
@@ -242,6 +247,7 @@ export interface SurfaceUniforms {
   surfB: { value: THREE.Vector4[] };
   reliefMap: { value: THREE.Texture };
   fine: { value: number };
+  wallId: { value: number };
   lampsA: { value: THREE.Vector4[] };
   lampsB: { value: THREE.Vector4[] };
   ambient: { value: THREE.Vector2 };
@@ -258,6 +264,7 @@ export function surfaceUniforms(rows: SurfaceRow[], floor: number, evening: Lamp
     surfB: { value: Array.from({ length: SURFACES }, (_, i) => new THREE.Vector4(at(i)[4] === 1 ? 1 : 0, at(i)[5], i === floor ? 1 : 0, 0)) },
     reliefMap: { value: flat },
     fine: { value: 1 },
+    wallId: { value: rows.findIndex((r) => r[4] === 1) },
     lampsA: { value: lamps(evening) },
     lampsB: { value: lamps(day) },
     ambient: { value: new THREE.Vector2(0.10, 0.22) },

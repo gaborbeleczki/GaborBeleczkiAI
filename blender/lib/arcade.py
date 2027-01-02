@@ -220,8 +220,8 @@ def controller(coll) -> list:
     body, _, _ = PC.place('console_shell', (cx, cy, z), PAD['rot'] + math.radians(-90), coll, skip=BODY_PARTS)
     parts = list(body.values())
     # the cable: from the pad's top edge, round in front of the television, into port 1
-    start = Vector((cx, cy, z)) + R @ Vector((0.03, 0.0, 0.012))
-    port = (CONSOLE['x'] - CONSOLE['d'] / 2 - 0.004, CONSOLE['y'] - 0.085, STAND['top'] + 0.022)
+    start = Vector((cx, cy, z)) + R @ Vector((0.032, 0.0, 0.012))
+    port = (CONSOLE['x'] - 0.099, CONSOLE['y'] - 0.085, STAND['top'] + 0.022)        # two millimetres into the socket
     pts = [tuple(start), (1.382, -0.56, z + 0.004), (1.386, -0.48, z + 0.003), (1.4, -0.425, z + 0.003), (1.43, -0.372, z + 0.006), (port[0] - 0.012, port[1] + 0.004, port[2] - 0.002), port]
     parts.append(tube_along('pad_cable', pts, 0.0021, coll, dark, segs=8))
     for p in parts:

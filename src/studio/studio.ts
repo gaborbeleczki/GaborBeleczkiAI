@@ -75,10 +75,10 @@ export interface StudioOptions {
   onFatal(reason: string): void;
 }
 
-type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'scope' | 'record' | 'objects' | 'quests' | 'board' | 'run' | 'console' | 'crt';
+type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'scope' | 'record' | 'objects' | 'quests' | 'board' | 'run' | 'shoes' | 'console' | 'crt';
 
 /** One step back from each place: the board and the console corner are on the side-quest wall. */
-const PARENT: Partial<Record<Focus, Focus>> = { board: 'quests', console: 'quests', crt: 'console', scope: 'window' };
+const PARENT: Partial<Record<Focus, Focus>> = { board: 'quests', console: 'quests', crt: 'console', scope: 'window', shoes: 'run' };
 const atWall = (f: Focus) => f === 'quests' || f === 'board' || f === 'console' || f === 'crt';
 
 /** What is in the visitor's hands: a dossier or the notebook (a Book), or a card, the CV, the phone. */
@@ -100,6 +100,7 @@ const HINTS: Record<Focus, string> = {
   quests: 'The side-quest wall: none of it was on the roadmap · pick a card · <kbd>Q</kbd> back to the desk',
   board: 'Nine things that shipped anyway · pick a card for what it does and what it is made of · <kbd>Q</kbd> back to the desk',
   run: 'The runner’s corner · the training log is on the sill · <kbd>Esc</kbd> to step back',
+  shoes: 'ASICS Megablast, Ekiden colourway · move to look around them · <kbd>Esc</kbd> to step back',
   console: 'The console corner · put the yellow disc in to play the game from my portfolio page · <kbd>Esc</kbd> to step back',
   crt: 'A day in the role · <kbd>Enter</kbd> start · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>P</kbd> pause · <kbd>Esc</kbd> step back',
 };
@@ -1415,7 +1416,9 @@ export class Studio {
       case 'shoes':
       case 'bib':
       case 'medal': {
-        if (this.focus !== 'run') this.setFocus('run');
+        // the shoes are worth crouching for
+        const view = id === 'shoes' && this.poses.shoes ? 'shoes' : 'run';
+        if (this.focus !== view) this.setFocus(view);
         const c = captions[id];
         return this.hud.showCaption({
           ...c,
@@ -1638,7 +1641,8 @@ export class Studio {
     else if (hitId === 'cv' || hitId === 'phone' || hitId === 'notebook' || hitId === 'runlog') label = `${label} · pick up`;
     else if (hitId.startsWith('quest:')) label = this.focus === 'board' ? `${label} · read` : 'Side quests · step closer';
     else if (hitId === 'board') label = this.focus === 'board' ? 'Step back' : 'Side quests · step closer';
-    else if (hitId === 'shoes' || hitId === 'bib' || hitId === 'medal') label = this.focus === 'run' ? label : `${label} · the runner’s corner`;
+    else if (hitId === 'shoes' && this.focus === 'run') label = `${label} · step closer`;
+    else if (hitId === 'shoes' || hitId === 'bib' || hitId === 'medal') label = this.focus === 'run' || this.focus === 'shoes' ? label : `${label} · the runner’s corner`;
     else if (hitId === 'console') label = this.arcade?.discIn ? 'Retro console · to the television' : this.focus === 'console' ? 'Retro console · put the disc in' : 'Retro console · step closer';
     else if (hitId === 'disc') label = this.arcade?.discIn ? 'The disc is in · play' : 'Yellow disc · put it in';
     else if (hitId === 'crt') label = !this.arcade?.discIn ? 'The television · put the disc in first' : this.focus !== 'crt' ? 'The television · play' : this.arcade.playing ? '' : 'Press start';

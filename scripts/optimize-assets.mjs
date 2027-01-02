@@ -1,5 +1,5 @@
 // Optimise the Blender export for the web and copy rendered images into public/.
-//   node scripts/optimize-assets.mjs
+//   node scripts/optimize-assets.mjs [models|atlases|stills|env|cv …]
 // - studio_raw.glb -> public/models/studio.glb and studio-rear.glb (weld, quantise, meshopt)
 // - baked atlases -> small *_lo.webp previews (shown while the full textures stream in)
 // - Cycles stills -> public/img/*.webp|jpg (hero, OG card)
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, prune, quantize, weld, meshopt } from '@gltf-transform/functions';
+import { dedup, prune, weld, meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,8 +41,8 @@ async function optimizeGlb() {
       dedup(),
       weld(),
       prune({ keepLeaves: false, keepExtras: true, keepAttributes: true }),
-      quantize({ quantizePosition: 14, quantizeTexcoord: 14, quantizeNormal: 10 }),
-      meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+      // 'high' packs normals as octahedra in two bytes: a quarter less to download than plain ones
+      meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeTexcoord: 14 }),
     );
     const dst = out(`public/models/${name}.glb`);
     await io.write(dst, doc);
@@ -107,8 +107,11 @@ async function printedArt() {
 fs.mkdirSync(out('public/models'), { recursive: true });
 fs.mkdirSync(out('public/textures'), { recursive: true });
 fs.mkdirSync(out('public/img'), { recursive: true });
-await optimizeGlb();
-await atlasPreviews();
-await stills();
-await envMaps();
-await printedArt();
+// node scripts/optimize-assets.mjs [models|atlases|stills|env|cv …]: all of it, or only some
+const only = process.argv.slice(2);
+const step = async (name, run) => { if (!only.length || only.includes(name)) await run(); };
+await step('models', optimizeGlb);
+await step('atlases', atlasPreviews);
+await step('stills', stills);
+await step('env', envMaps);
+await step('cv', printedArt);

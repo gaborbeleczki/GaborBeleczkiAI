@@ -233,8 +233,8 @@ def oak(name: str = 'oak', tone: str = 'light', axis: str = 'X', scale: float = 
         across = on_i.pick(p[j] + 0.37, p[i])
         u = end.pick(p[i] * 0.12, p[k])
         v = end.pick(p[j], across)
-    u, v = u * scale, v * scale
-    kind = 'oak_board' if boards else 'oak_rift'
+    kind, tile = ('oak_board', 1.2) if boards else ('oak_rift', 1.0)      # metres of oak per plate
+    u, v = u * (scale / tile), v * (scale / tile)
     col = _photo(nt, PLATES[kind], u, v)
     hgt = _photo(nt, PLATES[kind + '_h'], u, v, data=True)
     tint = {'light': None, 'warm': '#CDA67E', 'pale': '#F4E9DA', 'dark': '#8A6446'}[tone]
@@ -290,7 +290,7 @@ def throw_wool(length: float, name: str = 'throw_wool', color: str = '#F0E8DA', 
     uvn = nt.nodes.new('ShaderNodeUVMap')
     uvn.uv_map = ART_UV
     u, v, _ = _xyz(nt, uvn.outputs['UV'])
-    weave = _photo(nt, scan('wool'), u * (1 / 0.30), v * (1 / 0.30))
+    weave = _photo(nt, scan('wool'), u * (1 / 0.27), v * (1 / 0.276))
     bw = nt.nodes.new('ShaderNodeRGBToBW')
     _link(nt, weave, bw.inputs[0])
     grain = _ramp(nt, bw.outputs[0], [(0.36, '#8F857A'), (0.45, '#DDD6CB'), (0.53, '#FFFFFF')])
@@ -504,7 +504,7 @@ def linen(color: str = '#EDE6D8', name: str = 'linen_curtain') -> bpy.types.Mate
     uvn = nt.nodes.new('ShaderNodeUVMap')
     uvn.uv_map = ART_UV
     u, v, _ = _xyz(nt, uvn.outputs['UV'])
-    weave = _photo(nt, scan('linen'), u * (1 / 0.55), v * (1 / 0.55))
+    weave = _photo(nt, scan('linen'), u * (1 / 0.40), v * (1 / 0.40))
     slub = _noise(nt, _mapping(nt, uvn.outputs['UV'], scale=(70.0, 1.6, 1.0)), scale=1.0, detail=3.0)
     col = _mix(nt, hex_rgb(color), weave, 0.55, 'OVERLAY')
     col = _mix(nt, col, _mix(nt, col, hex_rgb('#C9BFAC'), 1.0, 'MULTIPLY'), (_E(nt, slub.outputs['Fac']) * 0.35).v)

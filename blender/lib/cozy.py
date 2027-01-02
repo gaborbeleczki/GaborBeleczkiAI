@@ -19,8 +19,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 from . import materials as M
-from .furniture import CHAIR, SHELF, SHELF_Z, SIDEBOARD, group_parent, parent_all, tapered_leg
-from .room import GLASS_Y, H, HANDLE_X, HANDLE_Z, WIN_X0, WIN_X1, WIN_Z0, WIN_Z1, X0, X1, Y1
+from .furniture import SHELF, SHELF_Z, group_parent, parent_all, tapered_leg
+from .room import GLASS_Y, H, HANDLE_X, HANDLE_Z, WIN_X0, WIN_X1, WIN_Z1, X0, X1, Y1
 from .util import add_bevel, box, cylinder, mesh_object, revolve, smooth, smooth_by_angle, sphere, tag, tube_along
 
 RND = random.Random(2027)
@@ -72,15 +72,6 @@ def on_wall(ob, origin, facing: str, roll: float = 0.0):
     rz = {'+x': math.radians(90), '-x': math.radians(-90), '-y': 0.0}[facing]
     ob.matrix_basis = Matrix.Translation(Vector(origin)) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Rotation(roll, 4, 'Y') @ ob.matrix_basis
     return ob
-
-
-def _interp(keys, s):
-    for (s0, v0), (s1, v1) in zip(keys, keys[1:]):
-        if s <= s1:
-            t = (s - s0) / (s1 - s0)
-            t = t * t * (3 - 2 * t)
-            return v0 + (v1 - v0) * t
-    return keys[-1][1]
 
 
 # ---------------------------------------------------------------- the throw on the chair
@@ -426,84 +417,8 @@ def framed(name, coll, image, origin, facing, pic=(0.56, 0.315), border=0.045, b
 
 # ---------------------------------------------------------------- running shoes
 
-def _loft(name, sections, coll, mats, face_mat, cap_mat):
-    """Skin a list of closed cross-sections (lists of points, heel to toe) into a capped solid."""
-    bm = bmesh.new()
-    rings = [[bm.verts.new(p) for p in sec] for sec in sections]
-    nr = len(rings[0])
-    for i in range(len(rings) - 1):
-        for k in range(nr):
-            k2 = (k + 1) % nr
-            f = bm.faces.new((rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]))
-            f.material_index = face_mat(i, sum((v.co for v in f.verts), Vector()) / 4)
-    for ring, first in ((rings[0], True), (rings[-1], False)):
-        c = bm.verts.new(sum((v.co for v in ring), Vector()) / nr)
-        for k in range(nr):
-            k2 = (k + 1) % nr
-            f = bm.faces.new((c, ring[k2], ring[k]) if first else (c, ring[k], ring[k2]))
-            f.material_index = cap_mat
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    ob = mesh_object(name, bm, coll, mats[0])
-    for m in mats[1:]:
-        ob.data.materials.append(m)
-    sub = ob.modifiers.new('Sub', 'SUBSURF')
-    sub.levels = 1
-    sub.render_levels = 1
-    smooth(ob)
-    return ob
-
-
-def running_shoe(name, coll, upper='#E0552F', accent='#1D2D3D', mirror=False) -> list:
-    """A road-racing shoe: a thick foam midsole with a rocker and a rubber outsole, a knit upper
-    with a darker heel counter, a padded collar and laces. Heel at the origin, toe along +x."""
-    L = 0.29
-    width = [(0, 0.05), (0.1, 0.068), (0.3, 0.074), (0.5, 0.084), (0.68, 0.098), (0.85, 0.09), (0.95, 0.066), (1.0, 0.034)]
-    top = [(0, 0.082), (0.06, 0.102), (0.2, 0.11), (0.36, 0.102), (0.48, 0.09), (0.62, 0.074), (0.8, 0.058), (0.93, 0.048), (1.0, 0.04)]
-    bottom = [(0, 0.014), (0.08, 0.002), (0.6, 0.0), (0.85, 0.005), (1.0, 0.022)]
-    mid = [(0, 0.046), (0.3, 0.041), (0.6, 0.032), (0.9, 0.026), (1.0, 0.033)]
-    sgn = -1.0 if mirror else 1.0
-    ns = 26
-
-    def section(s, w, z0, z1, n, e):
-        zc, hh = (z0 + z1) / 2, (z1 - z0)
-        bulge = sgn * 0.006 * math.sin(math.pi * s)     # the inside of the foot is straighter
-        pts = []
-        for k in range(n):
-            a = 2 * math.pi * k / n
-            cy, cz = math.sin(a), -math.cos(a)
-            pts.append(Vector((s * L, (w / 2) * math.copysign(abs(cy) ** (2 / e), cy) + bulge, zc + (hh / 2) * math.copysign(abs(cz) ** (2 / e), cz))))
-        return pts
-
-    st = [i / ns for i in range(ns + 1)]
-    foam = M.matte('#F3F1EA', 'shoe_foam', 0.75)
-    rubber = M.matte('#2A2C30', 'shoe_rubber', 0.8)
-    knit = M.matte(upper, f'shoe_upper_{upper}', 0.85)
-    dark = M.matte(accent, f'shoe_accent_{accent}', 0.8)
-    # the sole: wider than the foot, boxy in section
-    sole_secs = [section(s, _interp(width, s) + 0.009, _interp(bottom, s), _interp(mid, s), 14, 5.0) for s in st]
-    sole = _loft(f'{name}_sole', sole_secs, coll, [foam, rubber], lambda i, c: 1 if c.z < _interp(bottom, st[i]) + 0.0065 else 0, 0)
-    # the upper sits a little into the sole
-    up_secs = [section(s, _interp(width, s) - 0.003, _interp(mid, s) - 0.007, _interp(top, s), 16, 2.6) for s in st]
-    body = _loft(name, up_secs, coll, [knit, dark], lambda i, c: 1 if st[i] < 0.19 else 0, 0)
-    parts = [sole, body]
-    # the opening: a dark hollow and a padded collar around it
-    ox, oz = 0.24 * L, _interp(top, 0.24) - 0.001
-    parts.append(sphere(f'{name}_hollow', 1.0, (ox, sgn * 0.002, oz), coll, M.matte('#17181B', 'shoe_inside', 0.95), segs=24, rings=12, scale=(0.046, 0.021, 0.004)))
-    collar = [(ox + 0.05 * math.cos(a), sgn * 0.002 + 0.0245 * math.sin(a), oz + 0.001 + 0.006 * math.cos(a)) for a in [2 * math.pi * k / 24 for k in range(25)]]
-    parts.append(tube_along(f'{name}_collar', collar, 0.0046, coll, dark, segs=9))
-    # five laces over the tongue
-    lace = M.matte('#F6F4EE', 'shoe_lace', 0.8)
-    for j in range(5):
-        s = 0.45 + j * 0.05
-        zt = _interp(top, s) + 0.0015
-        hw = 0.017 + 0.002 * j
-        parts.append(tube_along(f'{name}_lace_{j}', [(s * L, -hw, zt - 0.004), (s * L + 0.004, 0, zt + 0.001), (s * L, hw, zt - 0.004)], 0.0017, coll, lace, segs=6))
-    # a pull tab at the heel
-    parts.append(tube_along(f'{name}_tab', [(0.006, -0.006, 0.1), (-0.008, 0.0, 0.114), (0.006, 0.006, 0.1)], 0.0022, coll, dark, segs=6))
-    return parts
-
-
-SHOE_SPOTS = (((0.648, 2.045), math.radians(7), False), ((0.63, 1.915), math.radians(-6), True))
+# heel, turn, left shoe? With the toes to the right, the right shoe is the one nearer the visitor
+SHOE_SPOTS = (((0.63, 1.915), math.radians(-6), False), ((0.648, 2.045), math.radians(7), True))
 
 
 def build_running_gear(coll, arts, shoe_coll=None) -> dict:

@@ -1,6 +1,6 @@
 """Scanned surfaces for the room: photographs of real oak, plaster and cloth (Poly Haven, CC0,
-blender/assets/scans), toned to one palette, given back the fine fibres a small scan has lost,
-and laid out: staves for the parquet, boards for the furniture.
+blender/assets/scans), toned to one palette and laid out at their true size: staves for the
+parquet, each cut from a single scanned board, and boards for the furniture.
 
 Everything here is numpy and Pillow; the plates it writes go to blender/out/art.
 """
@@ -77,28 +77,33 @@ def tone(a, colour, contrast=1.0, hue=.6):
     return target * shade[..., None] * chroma ** hue
 
 
-def fibres(n, seed, px_per_m):
-    """What a close look at oak shows: short dark pores and fine fibres along x. Mean 0, about +-1."""
-    rng = np.random.default_rng(seed)
+# the real width of each scan, in metres: one tile of it covers this much oak
+TILE = {'oak_planks': 1.2, 'oak_straight': 1.0, 'oak_veneer': 0.5}
+
+
+def wood(name, turn, colour, contrast, px_per_m):
+    """An oak plate, one tile of the scan at `px_per_m`. Returns linear colour and a height map
+    (0..1) with the pores as fine grooves."""
+    n = round(TILE[name] * px_per_m)
+    a = tone(load(name, n, turn), colour, contrast)
+    l = np.log(np.maximum(a @ np.array([.2126, .7152, .0722], np.float32), 1e-4))
     mm = px_per_m / 1000
-    fine = unit(blur(rng.standard_normal((n, n)).astype(np.float32), 9 * mm, .16 * mm))
-    long = unit(blur(rng.standard_normal((n, n)).astype(np.float32), 45 * mm, .45 * mm))
-    pores = blur((rng.random((n, n)) < .0016).astype(np.float32), 1.6 * mm, .12 * mm)
-    pores = np.clip(pores / (np.percentile(pores, 99.5) + 1e-6), 0, 1)
-    where = blur(rng.standard_normal((n, n)).astype(np.float32), 90 * mm, 5 * mm)          # pores come in bands
-    return fine * .45 + long * .55, pores * np.clip(.55 + unit(where) * .5, 0, 1)
+    near = blur(l, 1.6 * mm, 1.6 * mm)
+    pores = np.clip((near - l) / (2.5 * np.std(near - l) + 1e-6), 0, 1)
+    grain = unit(near - blur(near, 14 * mm, 14 * mm))
+    return a, np.clip(.62 + .09 * grain - .42 * pores, 0, 1)
 
 
-def wood(name, turn, colour, contrast, size, metres, seed):
-    """An oak plate: the photograph at `size` pixels for `metres`, with its fibres put back.
-    Returns linear colour and a height map (0..1)."""
-    a = tone(load(name, size, turn), colour, contrast)
-    f, p = fibres(size, seed, size / metres)
-    l = a.mean(-1)
-    grain = unit(l - blur(l, 24, 24))
-    a = a * (1 + .055 * f)[..., None] * (1 - .24 * p)[..., None]
-    height = np.clip(.5 + .11 * grain + .06 * f - .38 * p, 0, 1)
-    return a, height
+def sample(a, u, v):
+    """Bilinear look-up in a tiling plate, u and v in tiles."""
+    h, w = a.shape[:2]
+    x, y = u * w - .5, v * h - .5
+    x0, y0 = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32)
+    fx, fy = (x - x0).astype(np.float32), (y - y0).astype(np.float32)
+    if a.ndim == 3:
+        fx, fy = fx[..., None], fy[..., None]
+    x0, y0, x1, y1 = x0 % w, y0 % h, (x0 + 1) % w, (y0 + 1) % h
+    return (a[y0, x0] * (1 - fx) + a[y0, x1] * fx) * (1 - fy) + (a[y1, x0] * (1 - fx) + a[y1, x1] * fx) * fy
 
 
 def save(a, path, grey=False):
@@ -110,6 +115,8 @@ def save(a, path, grey=False):
 # ------------------------------------------------------------------ parquet
 
 STAVE = (0.48, 0.08)        # metres; laid in herringbone at 45 degrees to the window
+# where one board of the plank scan meets the next, as a share of the tile's height
+JOINTS = [0.0833, 0.1587, 0.2332, 0.3086, 0.3870, 0.4653, 0.5503, 0.6301, 0.6982, 0.7683, 0.8452, 0.9329, 0.9983]
 
 
 def herringbone(x, y, stave=STAVE):
@@ -130,16 +137,16 @@ def herringbone(x, y, stave=STAVE):
     return flat, a, b, along, across
 
 
-def parquet(path_colour, path_height, x0, x1, y0, y1, width=4096, seed=3):
+def parquet(path_colour, path_height, x0, x1, y0, y1, width=4096):
     """The floor of the room as one picture: every stave its own piece of the scanned oak."""
     w = width
     h = round(width * (y1 - y0) / (x1 - x0))
     X, Y = np.meshgrid(x0 + (np.arange(w) + .5) / w * (x1 - x0), y1 - (np.arange(h) + .5) / h * (y1 - y0))
     flat, a, b, along, across = herringbone(X, Y)
     L, W = STAVE
-    N = 2048
-    plate, height = wood('oak_planks', False, '#B98F63', 1.15, N, 1.0, seed)
-    rift, rh = wood('oak_veneer', True, '#B78E62', .9, N, 1.0, seed + 1)
+    px = width / (x1 - x0) * 1.2                     # a little finer than the picture of the floor
+    plate, height = wood('oak_planks', False, '#B98F63', 1.1, px)
+    rift, rh = wood('oak_veneer', True, '#B78E62', .95, px)
     # a random number per stave and purpose
     key = (a * 73856093) ^ (b * 19349663) ^ (flat.astype(int) * 83492791)
 
@@ -150,20 +157,21 @@ def parquet(path_colour, path_height, x0, x1, y0, y1, width=4096, seed=3):
         return ((q ^ (q >> 15)) & 0xffff) / 65535.0
 
     flip = np.where(rand(1) < .5, -1, 1)
-    # the scan's own boards are a good 9 cm wide: take each stave from the middle of one
-    board = np.floor(rand(2) * 11)
-    pv = (board + .5) / 11 + (across / W - .5) * flip * (W * .92)
-    pu = rand(3) + along * flip * .98
-    ix = np.mod((pu * N).astype(int), N)
-    iy = np.mod((pv * N).astype(int), N)
-    colour = plate[iy, ix]
-    hmap = height[iy, ix]
+    # every stave comes out of the middle of one scanned board, never across a joint
+    tile = TILE['oak_planks']
+    edges = np.array(JOINTS + [JOINTS[0] + 1])
+    mid = (edges[1:] + edges[:-1]) / 2
+    board = np.minimum((rand(2) * len(mid)).astype(int), len(mid) - 1)
+    pv = mid[board] + (across / W - .5) * flip * (W * .92) / tile
+    pu = rand(3) + along * flip / tile
+    colour = sample(plate, pu, pv)
+    hmap = sample(height, pu, pv)
     # one in three is rift sawn: straight grain from the other scan
-    rv = rand(4) + across * flip
-    jx, jy = np.mod(((rand(5) + along * flip) * N).astype(int), N), np.mod((rv * N).astype(int), N)
-    pick = rand(6) < .36
-    colour = np.where(pick[..., None], rift[jy, jx], colour)
-    hmap = np.where(pick, rh[jy, jx], hmap)
+    tile = TILE['oak_veneer']
+    ru, rv = rand(5) + along * flip / tile, rand(4) + across * flip / tile
+    pick = rand(6) < .34
+    colour = np.where(pick[..., None], sample(rift, ru, rv), colour)
+    hmap = np.where(pick, sample(rh, ru, rv), hmap)
     # boards differ: lighter, darker, a little redder or greyer
     shade = np.exp((rand(7) - .5) * .42)
     warm = (rand(8) - .5) * .12
@@ -179,13 +187,30 @@ def parquet(path_colour, path_height, x0, x1, y0, y1, width=4096, seed=3):
     save(hmap, path_height, grey=True)
 
 
+def boards(a, h):
+    """Glue up furniture boards from the calm ones of the scan: no big knots, no sapwood. Each
+    comes back a second time, turned round and shifted, so the top never looks like a wallpaper."""
+    n = a.shape[0]
+    edges = [round(j * n) for j in JOINTS + [JOINTS[0] + 1]]
+    strips, y = [], 0
+    for k, (i, shift, turn) in enumerate(((3, 0, 0), (10, .31, 0), (7, .62, 0), (4, .15, 0), (11, .8, 0), (8, .45, 0),
+                                          (3, .55, 1), (7, .2, 1), (10, .72, 1), (8, .9, 1), (4, .38, 1), (11, .05, 1), (5, .5, 0), (3, .33, 0))):
+        rows = np.arange(edges[i], edges[i + 1]) % n
+        pick = [np.roll(q[rows], round(shift * n), axis=1) for q in (a, h)]
+        pick = [q[::-1, ::-1] if turn else q for q in pick]
+        pick[0] = pick[0] * (1 + (.06 if k % 3 == 1 else -.04 if k % 3 == 2 else 0))
+        strips.append(pick)
+    a2, h2 = (np.concatenate([q[c] for q in strips])[:n] for c in (0, 1))
+    return a2, h2
+
+
 def make_all(out):
     """Write the plates the materials read; returns their paths."""
     os.makedirs(out, exist_ok=True)
     p = lambda n: os.path.join(out, n + '.png')
     made = {}
-    a, h = wood('oak_planks', False, '#C6A177', 1.0, 2048, 1.0, 11)          # solid boards, 9 cm wide
+    a, h = boards(*wood('oak_planks', False, '#C6A177', .95, 2000))  # solid boards, 8 to 10 cm wide
     made['oak_board'], made['oak_board_h'] = save(a, p('oak_board')), save(h, p('oak_board_h'), True)
-    a, h = wood('oak_veneer', True, '#C7A379', .95, 2048, 1.0, 12)            # straight grain: legs, rails, edges
+    a, h = wood('oak_straight', False, '#C7A379', .85, 2000)           # straight grain: legs, rails, edges
     made['oak_rift'], made['oak_rift_h'] = save(a, p('oak_rift')), save(h, p('oak_rift_h'), True)
     return made

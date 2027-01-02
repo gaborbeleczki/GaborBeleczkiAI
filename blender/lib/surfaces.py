@@ -36,6 +36,7 @@ TABLE = [
     ('print',   0.55, 0.040, 0, 0.0, 0, 0.00),
     ('washi',   0.92, 0.030, 0, 0.0, 0, 0.05),
     ('terra',   0.78, 0.038, 0, 0.3, 0, 0.00),
+    ('foam',    0.58, 0.042, 0, 0.0, 0, 0.00),
 ]
 INDEX = {row[0]: i for i, row in enumerate(TABLE)}
 
@@ -57,7 +58,7 @@ RULES = [
     ('pin_', 'plastic'), ('ball_white', 'leather'), ('ball_black', 'leather'), ('ball_seam', 'leather'), ('racket', 'plastic'), ('grip_tape', 'rubber'),
     ('bench_lid', 'print'), ('sleeve', 'print'), ('poster_art', 'print'), ('print_art', 'print'), ('case_insert', 'print'), ('ribbon', 'linen'),
     ('cover_', 'paper'), ('dossier', 'paper'), ('q_', 'print'), ('game_', 'print'), ('mag_', 'print'), ('kb_band', 'rubber'), ('kb_foot', 'rubber'), ('glass', 'glass'),
-    ('shoe_rubber', 'rubber'), ('shoe_foam', 'plastic'), ('shoe_mesh', 'cord'), ('shoe_lace', 'cord'),
+    ('shoe_rubber', 'rubber'), ('shoe_foam', 'foam'), ('shoe_mesh', 'cord'), ('shoe_lace', 'cord'),
 ]
 
 

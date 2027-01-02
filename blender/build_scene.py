@@ -14,9 +14,10 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
-from lib import arcade as A, art, cards, cozy as C, furniture as F, lighting as L, lookout as O, materials as M, plants as PL, props as P, room as R, scans, surfaces  # noqa: E402
+from lib import arcade as A, art, attention, cards, cozy as C, furniture as F, lighting as L, lookout as O, materials as M, plants as PL, props as P, room as R, scans, surfaces  # noqa: E402
 from lib.util import apply_modifiers, blender_to_three, collection, empty, join, reset_scene, tag, write_sway  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -213,6 +214,8 @@ def build():
         'quests': {'pos': (-0.42, 0.28, 1.22), 'target': (R.X1, 0.36, 0.96), 'fit': (2.75, 2.2)},
         # the runner's corner: shoes under the window, the race number, the medal, the log on the sill
         'run': {'pos': (1.32, 0.86, 1.2), 'target': (0.72, R.Y1, 0.72), 'fit': (1.3, 1.62)},
+        # crouching by the running shoes
+        'shoes': {'pos': (1.0, 1.3, 0.4), 'target': (0.785, 1.965, 0.075), 'fit': (0.5, 0.31)},
         'board': {'pos': (0.42, C.BOARD['y'], C.BOARD['z']), 'target': (R.X1, C.BOARD['y'], C.BOARD['z']), 'fit': (1.36, 0.94)},
         # kneeling by the console corner: the stand from above, then the television's screen
         'console': {'pos': (0.64, -0.36, 1.02), 'target': (1.5, -0.48, 0.6), 'fit': (1.02, 0.68)},
@@ -259,14 +262,38 @@ def build():
 
     # ---- finalize bake groups: apply modifiers, merge, unwrap into one atlas each
     bpy.context.view_layer.update()
+    baked = {}
     for g in BAKE_GROUPS:
         coll = bpy.data.collections[f'BAKE_{g}']
         objs = [o for o in coll.all_objects if o.type in ('MESH', 'CURVE')]
-        merged = join(objs, f'bake_{g}', coll)
-        tag(merged, bake=g)
-        unwrap(merged, g)
+        baked[g] = join(objs, f'bake_{g}', coll)
+        tag(baked[g], bake=g)
+        unwrap(baked[g])
+    # the closer a visitor gets to a face, the more of the atlas it is given; a group that has not
+    # changed since the last build keeps its atlas, and so its bake
+    atlas_file = os.path.join(OUT, 'atlas.npz')
+    last = dict(np.load(atlas_file)) if os.path.exists(atlas_file) and os.environ.get('REPACK') != '1' else {}
+    sigs = {g: attention.signature(m) for g, m in baked.items()}
+    fresh = [g for g in baked if str(last.get(f'{g}_is', '')) != sigs[g]]
+    close = attention.density([baked[g] for g in fresh], poses, [baked[g] for g in baked if g not in fresh])
+    keep = {}
+    for g, merged in baked.items():
+        layer = merged.data.uv_layers['BakeUV'].data
+        if g in fresh:
+            usual, n, hidden = attention.weigh(merged, close[merged.name])
+            pack(merged)
+            layer = merged.data.uv_layers['BakeUV'].data
+            uv = np.zeros(len(layer) * 2, np.float32)
+            layer.foreach_get('uv', uv)
+            print(f'[atlas] {g}: {n} islands, {hidden:.0%} of the surface out of sight, {usual:.0f} pixels a metre where it shows')
+        else:
+            uv = last[f'{g}_uv']
+            layer.foreach_set('uv', uv)
+            print(f'[atlas] {g}: unchanged')
+        keep[f'{g}_uv'], keep[f'{g}_is'] = uv, np.array(sigs[g])
         surf = surfaces.finalize(merged)
         print(f'[surfaces] {g}:', '; '.join(f"{k} = {', '.join(sorted(v))}" for k, v in surf.items()))
+    np.savez_compressed(atlas_file, **keep)
     # tidy empties used as parents
     for ob in list(bpy.data.objects):
         if ob.type == 'EMPTY' and not ob.name.startswith('CAM_') and not ob.children:
@@ -342,8 +369,8 @@ def build():
     print(f'[build] done in {time.time() - t0:.1f}s; objects={len(bpy.data.objects)}')
 
 
-def unwrap(ob, group):
-    """Smart-project a merged mesh, equalise texel density, then pack into 0-1."""
+def unwrap(ob):
+    """Smart-project a merged mesh into islands that are all at one scale."""
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = ob
     ob.select_set(True)
@@ -376,8 +403,22 @@ def unwrap(ob, group):
                 bk[li].uv = (uv.x + shift, uv.y + 20.0)
         bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(rotate=True, margin=0.004 if group != 'floor' else 0.002)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    ob.select_set(False)
+
+
+def pack(ob):
+    """Pack the islands into 0-1: four texels apart at 2048, one in the smallest previews."""
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    ob.data.uv_layers.active = ob.data.uv_layers['BakeUV']
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=0.002)
     bpy.ops.object.mode_set(mode='OBJECT')
     ob.select_set(False)
 

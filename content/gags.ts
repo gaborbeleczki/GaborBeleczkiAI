@@ -64,7 +64,7 @@ export const captions = {
   musicOn: { title: 'Budapest sessions', text: 'Lounge deep house, generated live in your browser. No playlist was harmed. Now playing.' },
   musicOff: { title: 'Budapest sessions', text: 'Lounge deep house, generated live in your browser. Stopped. The silence is also original.' },
   print: { title: '“Duna”', text: 'A print drawn for the studio in the site’s palette: a low sun, layered hills, the river. The Danube is the one stakeholder that never asks for a status update.' },
-  throw: { title: 'Status: cozy', text: 'A cable-knit throw, draped by an actual cloth simulation. The most successful change-management tool in the room: nobody has ever resisted it.' },
+  throw: { title: 'Status: cozy', text: 'A wool throw, folded over the chair and ready at any time. The most successful change-management tool in the room: nobody has ever resisted it.' },
   pouf: { title: 'Stakeholder seating', text: 'Low, soft, and close to the plant. Ideal for conversations that start with “quick question”.' },
   drawing: {
     title: 'Commissioned artwork',

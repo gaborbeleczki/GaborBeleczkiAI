@@ -1,0 +1,37 @@
+{
+ "piece": "shoe",
+ "parts": [
+  {
+   "file": "upper.stl",
+   "material": "shoe_mesh"
+  },
+  {
+   "file": "lining.stl",
+   "material": "shoe_mesh"
+  },
+  {
+   "file": "tongue.stl",
+   "material": "shoe_mesh"
+  },
+  {
+   "file": "laces.stl",
+   "material": "shoe_lace"
+  },
+  {
+   "file": "pull_tab.stl",
+   "material": "shoe_mesh"
+  },
+  {
+   "file": "insole.stl",
+   "material": "shoe_insole"
+  },
+  {
+   "file": "midsole.stl",
+   "material": "shoe_foam"
+  },
+  {
+   "file": "outsole.stl",
+   "material": "shoe_rubber"
+  }
+ ]
+}

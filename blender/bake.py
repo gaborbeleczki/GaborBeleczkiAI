@@ -3,8 +3,9 @@
 For each bake group (floor, walls, furniture, props, quests, shoes, arcade, lookout):
   albedo  DIFFUSE colour only, up to 4096², a few samples for anti-aliasing (no noise to remove)
   light   DIFFUSE direct + indirect, per lighting state, denoised with OpenImageDenoise. The path
-          tracer's own soft shadows and occlusion; walls and floor get twice the samples, because
-          on a plain surface every blotch shows
+          tracer's own soft shadows and occlusion; walls and floor get more samples, because on a
+          plain surface every blotch shows
+Edges thinner than a texel, which a bake misses, get their light and colour from lib/fill.py.
 The browser multiplies them back together (albedo × light), so day and evening share one
 albedo atlas and the lighting can cross-fade. Light maps are stored as sRGB(L / Lmax).
 
@@ -25,7 +26,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from lib import lighting as L  # noqa: E402
+from lib import fill, lighting as L  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT = os.path.join(ROOT, 'blender', 'out')
@@ -217,12 +218,13 @@ def main():
     t_all = time.time()
     for g in GROUPS:
         ob = bpy.data.objects[f'bake_{g}']
+        faces = fill.Faces(ob)
         if not SKIP_ALBEDO:
             scene_setup(12)
             L.evening(anchors)
             img = target_image(f'{g}_albedo', ALBEDO_RES[g])
             bake(ob, 'albedo', img, margin=ALBEDO_RES[g] // 128)
-            alb = pixels(img)
+            alb = fill.complete(faces, pixels(img), colour=True)
             save_webp(srgb_encode(alb), os.path.join(TEX_DIR, f'{g}_albedo.webp'), quality=88)
         for state in STATES:
             scene_setup(LIGHT_SAMPLES * EXTRA.get(g, 1))
@@ -235,6 +237,7 @@ def main():
             np.save(os.path.join(BAKE_DIR, f'{g}_light_{state}_den.npy'), den.astype(np.float16))
             mask = coverage_mask(raw)
             vals = den[mask].max(axis=1) if mask.any() else np.array([1.0])
+            den = fill.complete(faces, den, colour=False)
             # headroom for most of the surface; tiny hot spots right next to bulbs may clip
             lmax = float(np.clip(np.percentile(vals, 99.0), 1.0, 6.0))
             enc = srgb_encode(den / lmax)
