@@ -68,6 +68,8 @@ interface StudioMeta {
   atlases: string[];
   /** the atlases that stand behind the visitor: studio-rear.glb, loaded after the first frame */
   rear?: string[];
+  /** the atlases (`floor_albedo`, …) that come in a medium size too, for tablets and small machines */
+  medium?: string[];
   bake: Record<string, Record<string, { lmax: number }>>;
 }
 
@@ -169,6 +171,8 @@ export class Studio {
   private down: { x: number; y: number; t: number; aside: number } | null = null;
   private dragLook = false;
   private readonly touch = matchMedia('(pointer: coarse)').matches;
+  /** was it a finger that last touched the picture? (a laptop can have both) */
+  private finger = this.touch;
   private hovered: THREE.Object3D | null = null;
   private time = 0;
   private frameTimes: number[] = [];
@@ -666,8 +670,9 @@ export class Studio {
     // low-memory devices get the 2K set
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
     const full = mem >= 8 && !this.touch && this.renderer.capabilities.maxTextureSize >= 4096;
-    // (the walls' albedo is 2K already, and the side-quest wall is small: neither has a smaller sibling)
-    const sharp = (g: string, kind: string) => (full || g === 'quests' || g === 'shoes' || g === 'arcade' || (g === 'walls' && kind === 'albedo') ? `/textures/${g}_${kind}.webp` : `/textures/${g}_${kind}_md.webp`);
+    // (an atlas that is small already has no smaller copy: the optimiser lists those that do)
+    const medium = new Set(full ? [] : this.meta?.medium);
+    const sharp = (g: string, kind: string) => `/textures/${g}_${kind}${medium.has(`${g}_${kind}`) ? '_md' : ''}.webp`;
     const [cur, other]: ('evening' | 'day')[] = this.firstLight === 'evening' ? ['evening', 'day'] : ['day', 'evening'];
     const slot = (state: 'evening' | 'day') => (state === 'evening' ? 'lightA' : 'lightB');
     try {
@@ -1131,7 +1136,7 @@ export class Studio {
     this.rig.goTo(pose, time);
     if (!this.inHand) this.rig.setLook(LOOKS[f] ?? LOOKS.home);
     // (a mouse keeps its place; a finger has left the screen)
-    if (this.touch) this.rig.setPointer(0, 0);
+    if (this.finger) this.rig.setPointer(0, 0);
     this.hangWindow(time);
     this.screen.attention(f === 'desk');
     this.hud.setFocused(f !== 'home');
@@ -1639,6 +1644,7 @@ export class Studio {
 
   private onPointerMove(e: PointerEvent): void {
     this.ndc(e);
+    this.finger = e.pointerType !== 'mouse';
     if (this.inHand) {
       if (this.down && e.pointerType !== 'mouse') return;
       const t = this.handTarget();
@@ -1693,6 +1699,7 @@ export class Studio {
   private onPointerDown(e: PointerEvent): void {
     this.down = { x: e.clientX, y: e.clientY, t: performance.now(), aside: this.rig.roams ? this.rig.aside : 0 };
     this.dragLook = false;
+    this.finger = e.pointerType !== 'mouse';
     this.ndc(e);
     if (this.inHand) return;
     const hit = this.pick();

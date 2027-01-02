@@ -8,7 +8,7 @@ import { ROOT, browser, serve, waitForStudio } from './lib.mjs';
 export async function posters(base) {
   const b = await browser();
   const img = (f) => path.join(ROOT, 'public', 'img', f);
-  for (const state of ['evening', 'day']) {
+  const light = async (state) => {
     const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
     await page.goto(`${base}/?studio&capture&${state}`, { waitUntil: 'load' });
@@ -48,7 +48,8 @@ export async function posters(base) {
     await sharp(buf).resize(1600, 900).webp({ quality: 84, effort: 6 }).toFile(img(`studio-${state}.webp`));
     await sharp(buf).resize(1600, 900).jpeg({ quality: 82, mozjpeg: true }).toFile(img(`studio-${state}.jpg`));
     if (state === 'evening') await sharp(buf).resize(1200, 630, { fit: 'cover', position: 'centre' }).jpeg({ quality: 84, mozjpeg: true }).toFile(img('og.jpg'));
-  }
+  };
+  await Promise.all([light('evening'), light('day')]);
   await b.close();
 }
 

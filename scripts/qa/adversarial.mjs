@@ -4,18 +4,29 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { OUT, browser, serve, waitForStudio, watch, writeJson } from './lib.mjs';
 
-export async function adversarial(base) {
+/** All checks, in two halves side by side (QA_PARTS=1 for one after the other), in their usual order. */
+export async function adversarial(base, parts = Number(process.env.QA_PARTS || 2)) {
+  const done = await Promise.all(Array.from({ length: parts }, (_, part) => half(base, part, parts)));
+  const checks = done.flat().sort((a, b) => a.at - b.at).map(({ at, ...c }) => c);
+  const failed = checks.filter((c) => !c.pass || c.errors.length);
+  return { passed: checks.length - failed.length, total: checks.length, checks };
+}
+
+async function half(base, part, parts) {
   const checks = [];
   // QA_ONLY=legend node scripts/qa/adversarial.mjs runs just the checks whose name contains it
   const only = process.env.QA_ONLY;
+  let next = 0;
   const run = async (name, fn) => {
     if (only && !name.includes(only)) return;
+    const at = next++;
+    if (at % parts !== part) return;
     const errors = [];
     try {
       const detail = await fn(errors);
-      checks.push({ name, pass: true, detail, errors });
+      checks.push({ at, name, pass: true, detail, errors });
     } catch (e) {
-      checks.push({ name, pass: false, detail: String(e && e.message ? e.message : e), errors });
+      checks.push({ at, name, pass: false, detail: String(e && e.message ? e.message : e), errors });
     }
   };
 
@@ -748,15 +759,15 @@ export async function adversarial(base) {
     return out;
   });
   await b.close();
-  const failed = checks.filter((c) => !c.pass || c.errors.length);
-  return { passed: checks.length - failed.length, total: checks.length, checks };
+  return checks;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const srv = await serve(4324);
   const res = await adversarial(srv.url);
   srv.close();
-  writeJson('adversarial.json', res);
+  // (a run of a few checks leaves the last full report alone)
+  if (!process.env.QA_ONLY) writeJson('adversarial.json', res);
   for (const c of res.checks) console.log(`${c.pass && !c.errors.length ? 'PASS' : 'FAIL'}  ${c.name}${c.pass ? '' : ' — ' + c.detail}${c.errors.length ? ' — errors: ' + c.errors.join(' | ') : ''}`);
   console.log(`[qa] adversarial ${res.passed}/${res.total}`);
   process.exit(res.passed === res.total ? 0 : 1);

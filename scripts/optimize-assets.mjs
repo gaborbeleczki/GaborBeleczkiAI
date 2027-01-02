@@ -57,7 +57,9 @@ async function optimizeGlb() {
 async function atlasPreviews() {
   // The studio shows these first (a few hundred KB in all), then swaps in the full atlases.
   const dir = out('public/textures');
-  // _lo: shown first everywhere; _md: the sharp set for tablets and low-memory devices
+  // _lo: shown first everywhere; _md: the sharp set for tablets and low-memory devices, where the
+  // full one is any bigger. studio.json lists those that have one (the rest use the full one).
+  const medium = [];
   const tiers = { lo: { albedo: 1024, light_evening: 512, light_day: 512 }, md: { albedo: 2048, light_evening: 1024, light_day: 1024 } };
   for (const g of ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes', 'arcade', 'lookout']) {
     for (const [tier, sizes] of Object.entries(tiers)) {
@@ -65,11 +67,22 @@ async function atlasPreviews() {
         const src = path.join(dir, `${g}_${kind}.webp`);
         if (!exists(src)) continue;
         const meta = await sharp(src).metadata();
-        if ((meta.width ?? 0) <= px && tier === 'md') continue;
-        await sharp(src).resize(px, px).webp({ quality: tier === 'lo' ? 80 : 86, effort: 6 }).toFile(path.join(dir, `${g}_${kind}_${tier}.webp`));
+        const dst = path.join(dir, `${g}_${kind}_${tier}.webp`);
+        if (tier === 'md') {
+          if ((meta.width ?? 0) <= px) {
+            fs.rmSync(dst, { force: true });
+            continue;
+          }
+          medium.push(`${g}_${kind}`);
+        }
+        await sharp(src).resize(px, px).webp({ quality: tier === 'lo' ? 80 : 86, effort: 6 }).toFile(dst);
       }
     }
   }
+  const json = out('public/models/studio.json');
+  const meta = JSON.parse(fs.readFileSync(json, 'utf8'));
+  meta.medium = medium;
+  fs.writeFileSync(json, JSON.stringify(meta, null, 2));
   console.log('[assets] atlas previews written');
 }
 
