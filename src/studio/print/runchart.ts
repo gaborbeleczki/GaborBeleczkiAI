@@ -67,29 +67,31 @@ export function drawRunWeeks(g: CanvasRenderingContext2D, x: number, y: number, 
     }
   });
   g.textAlign = 'left';
-  // notes in the margin, by hand
-  const note = (i: number, text: string, dx: number, dy: number, align: CanvasTextAlign = 'left') => {
-    const wk = weeks[i];
-    const bx = px + step * i + step / 2;
-    const by = Y(wk.km) - s(6);
-    const tx = bx + s(dx);
-    const ty = by + s(dy);
-    g.strokeStyle = '#2A4058';
+  // notes by hand, written where the chart is empty (weeks across, kilometres up), each with a line
+  // to its week that starts beside the words
+  const note = (i: number, text: string, across: number, km: number, from: 'below' | 'right') => {
+    const lines = text.split('\n');
+    const tx = px + step * across;
+    const ty = Y(km);
+    g.fillStyle = g.strokeStyle = '#2A4058';
+    g.font = `600 ${s(26)}px ${HAND}`;
+    g.textAlign = from === 'below' ? 'center' : 'left';
+    g.textBaseline = 'alphabetic';
+    lines.forEach((line, li) => g.fillText(line, tx, ty + li * s(24)));
+    const bx = px + step * (i + 0.5);
+    const by = Y(weeks[i].km) - s(6);
+    const [sx, sy] = from === 'below' ? [tx, ty + s(24 * (lines.length - 1) + 12)] : [tx + g.measureText(lines[0]).width + s(8), ty - s(8)];
     g.lineWidth = 2;
     g.beginPath();
-    g.moveTo(bx, by);
-    g.quadraticCurveTo((bx + tx) / 2 + s(6), by - s(8), tx, ty + s(12));
+    g.moveTo(sx, sy);
+    if (from === 'below') g.quadraticCurveTo(bx + s(8), (sy + by) / 2, bx, by);
+    else g.quadraticCurveTo((sx + bx) / 2, sy - s(5), bx, by);
     g.stroke();
-    g.fillStyle = '#2A4058';
-    g.font = `600 ${s(26)}px ${HAND}`;
-    g.textAlign = align;
-    g.textBaseline = 'alphabetic';
-    text.split('\n').forEach((line, li) => g.fillText(line, tx, ty + li * s(24)));
     g.textBaseline = 'middle';
     g.textAlign = 'left';
   };
-  note(5, 'the week the dashboard\ndoes not mention', -6, -92, 'center');
-  note(17, '30 km. At night.\nOn purpose.', -150, -34, 'center');
+  note(5, 'the week the dashboard\ndoes not mention', 5.5, 56, 'below');
+  note(17, '30 km. At night.\nOn purpose.', 11.3, 70.5, 'right');
   // the target, as a line nobody has reached yet
   g.setLineDash([s(8), s(7)]);
   g.strokeStyle = theme.muted;
