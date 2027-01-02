@@ -24,7 +24,7 @@ Photos (credited on the page and in the README), kept in blender/assets/plates/:
            the edited plate is shared under the same licence.
 
 They are the real photographs, pixel for pixel: only their colour changes (blender/window_grade.py:
-blue hour and a golden autumn afternoon), and two boats in mid-river are painted out by day because
+blue hour and a mild autumn afternoon), and two boats in mid-river are painted out by day because
 the animated ones sail there.
 """
 
@@ -672,7 +672,7 @@ def main():
                         'changes': 'two blue neon lights turned warm, colour graded to blue hour, a dusk sky from an HDRI panorama (Poly Haven, CC0) behind the skyline'},
             'day': {'title': 'View from Buda Castle', 'author': 'Yair-haklai', 'license': 'CC BY-SA 4.0',
                     'url': 'https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg',
-                    'changes': 'cropped, a parked tram and two boats painted out, colour graded to a golden autumn afternoon; shared under the same licence'},
+                    'changes': 'cropped, a parked tram and two boats painted out, warmed a little towards an autumn afternoon; shared under the same licence'},
         },
         'evening': run('evening', NIGHT, evening_maps, evening_paths, fix_evening),
         'day': run('day', DAY, day_maps, day_paths, fix_day),

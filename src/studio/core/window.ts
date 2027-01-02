@@ -4,7 +4,7 @@ import { Rain } from './rain.ts';
 import { Glide } from './physics.ts';
 import { Sights, type Aim, type Hang } from './sight.ts';
 
-// The view out of the window: two real photographs of Budapest (blue hour and an autumn afternoon)
+// The view out of the window: two real photographs of Budapest (blue hour and a mild autumn afternoon)
 // rebuilt as a small 3D scene. Each photo comes with a data map (blender/window_photos.py):
 //   R  sqrt(10 m / depth) of the background (city, river, bridge), 0 = sky
 //   G  river surface (background) or how much a crown sways (foreground)

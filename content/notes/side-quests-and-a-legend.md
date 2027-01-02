@@ -26,7 +26,7 @@ In the evening it rains on the pane. The drops are procedural: they run down the
 
 *A day later:* the rain made the window too busy, so the glass now stays dry unless you ask for it with `?rain`. The view holds still too, and only tram 2 and the boats on the river move through it, slowly.
 
-*Later still:* the restyled weather went, and the photographs came back: a blue hour and a golden afternoon, with their colours graded and, in the evening, a photographed twilight where the sky had been plain black. Real stone beats a painted version of it. There is a balcony now, and if you click its geraniums in the evening you can have the rain back, falling past the rail as well as down the glass. That is how the picture above was taken.
+*Later still:* the restyled weather went, and the photographs came back: a blue hour and a mild autumn afternoon, their colours only nudged and, in the evening, a photographed twilight where the sky had been plain black. Real stone beats a painted version of it. There is a balcony now, and if you click its geraniums in the evening you can have the rain back, falling past the rail as well as down the glass. That is how the picture above was taken.
 
 ## Side quests
 

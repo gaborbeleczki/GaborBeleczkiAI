@@ -1,8 +1,9 @@
 """Colour for the window's two photographs. Every pixel of detail stays the photographer's own;
 only colour changes, so nothing is invented.
 
-  day      a golden autumn afternoon: a 3D colour table per depth band (blender/assets/grades/),
-           learned once from a reference grade of the same photo
+  day      a mild autumn afternoon: a 3D colour table per depth band (blender/assets/grades/),
+           learned once from a reference grade of the same photo and laid on at a good third of its
+           strength. At full strength it was a filter: a brown river under a pink sky
   evening  blue hour: sodium yellow turned to warm lamp light, blue in the shadows, and a real dusk
            sky (an HDRI panorama, CC0) behind the skyline, mirrored faintly in the river
 """
@@ -114,6 +115,9 @@ def sky_strip(name, w, h, hfov, el_top, el_bottom, az):
 
 # ---------------------------------------------------------------------------- day
 
+WARM = .38          # how much of the autumn grade the day gets: 0 is the photograph as taken
+
+
 def day(rgb, inv_depth):
     """rgb: the photograph (sRGB, 0..1); inv_depth: sqrt(10 m / depth), same size."""
     table = np.load(os.path.join(GRADES, 'day_autumn.npz'))
@@ -144,7 +148,8 @@ def day(rgb, inv_depth):
     near = ss(.14, .24, inv_depth)
     lab[..., 0] = lab[..., 0] + near * .10 * (lab[..., 0] - .52)
     lab[..., 1:] *= (1 + .10 * near)[..., None]
-    return np.clip(srgb(unlab(lab)), 0, 1)
+    taken = oklab(lin(rgb))
+    return np.clip(srgb(unlab(taken + (lab - taken) * WARM)), 0, 1)
 
 
 # ---------------------------------------------------------------------------- evening
