@@ -156,7 +156,7 @@ def main():
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     if args.preset == 'hero':
         for state in ('evening', 'day'):
-            render(os.path.join(OUT, 'stills', f'hero_{state}.png'), 'home', state, (1920, 1080), args.samples, anchors, args.exposure)
+            render(os.path.join(OUT, 'stills', f'hero_{state}.png'), 'home', state, (1600, 900), args.samples, anchors, args.exposure)
         return
     w, h = (int(x) for x in args.res.split('x'))
     render(args.out, args.pose, args.state, (w, h), args.samples, anchors, args.exposure)

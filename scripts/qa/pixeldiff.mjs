@@ -1,5 +1,5 @@
 // Pixel-difference check: the WebGL studio vs the Cycles reference render from the same
-// camera (home pose, 1920x1080, evening and day). Differences are expected where the bake
+// camera (home pose, at the reference's size, evening and day). Differences are expected where the bake
 // leaves out glossy reflections and where live objects are shaded in real time; the check
 // catches regressions such as wrong UVs, flipped textures, exposure or colour-space errors.
 import fs from 'node:fs';
@@ -47,7 +47,7 @@ export async function pixeldiff(base) {
     // settle the intro move, keep the camera centred (no look-around), freeze trams
     await page.evaluate(() => {
       window.__studio.lookAt(0, 0);
-      window.__studio.step(1 / 30, 120);
+      window.__studio.step(1 / 30, 170);
     });
     const buf = await page.locator('canvas.studio__gl').screenshot();
     const gl = PNG.sync.read(buf);

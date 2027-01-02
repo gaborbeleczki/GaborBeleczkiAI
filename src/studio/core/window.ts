@@ -376,7 +376,8 @@ const fragment = /* glsl */ `
     /* the river: where on the water this is (metres across, metres away), and its waves */           \\
     float D = 10.0 / max(dat.r * dat.r, 1e-4);                                                        \\
     float xw = (uv.x - 0.5) * D * 2.0 * cam.x;                                                        \\
-    vec2 wave = water > 0.01 ? waves(xw, D, fwidth(D) + 0.02) : vec2(0.0);                            \\
+    float foot = fwidth(D) + 0.02;   /* (measured for every pixel: undefined inside a condition) */   \\
+    vec2 wave = water > 0.01 ? waves(xw, D, foot) : vec2(0.0);                                        \\
     vec2 rip = vec2(wave.x * 0.5, wave.y) * (1.5 / D) * water;                                        \\
     vec2 cuv = edge(uv + rip);                                                                        \\
     vec3 base = textureGrad(PLATE, cuv, gx, gy).rgb;                                                            \\
