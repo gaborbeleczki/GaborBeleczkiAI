@@ -21,7 +21,7 @@ export class Post {
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private readonly scene = new THREE.Scene();
-  private readonly black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  private readonly black = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
   private readonly targets: THREE.WebGLRenderTarget[] = [];
   private readonly bright: THREE.ShaderMaterial;
   private readonly blur: THREE.ShaderMaterial;
@@ -113,15 +113,24 @@ export class Post {
     this.scene.add(this.quad);
   }
 
-  /** Every shader the glow draws with, on quads: for compiling ahead of the first frame. */
-  warmScene(): THREE.Scene {
-    const s = new THREE.Scene();
-    for (const m of [this.bright, this.blur, this.comp, this.black]) {
-      const q = new THREE.Mesh(this.quad.geometry, m);
-      q.frustumCulled = false;
-      s.add(q);
-    }
-    return s;
+  /**
+   * Build every shader the glow draws with ahead of the first frame. Three.js writes one program for
+   * a picture on the screen and another for one off it, and another again without lights (they are
+   * not on GLOW_LAYER), so this asks for each of them the way render() will.
+   */
+  warm(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Promise<unknown> {
+    const quads = (...of: THREE.Material[]) => new THREE.Scene().add(...of.map((m) => new THREE.Mesh(this.quad.geometry, m)));
+    const glowing: THREE.Object3D[] = [];
+    scene.traverse((o) => void ((o as THREE.Mesh).material && o.layers.isEnabled(GLOW_LAYER) && glowing.push(o)));
+    const mask = camera.layers.mask;
+    r.setRenderTarget(this.targets[0]);
+    const jobs = [r.compileAsync(quads(this.bright, this.blur), this.cam), r.compileAsync(quads(this.black), camera, scene)];
+    camera.layers.set(GLOW_LAYER);
+    for (const o of glowing) jobs.push(r.compileAsync(o, camera, scene));
+    camera.layers.mask = mask;
+    r.setRenderTarget(null);
+    jobs.push(r.compileAsync(quads(this.comp), this.cam));
+    return Promise.all(jobs);
   }
 
   /** `w`, `h` in device pixels. */

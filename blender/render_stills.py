@@ -69,15 +69,43 @@ def camera(name: str, res: tuple[int, int], fit=None):
     return math.degrees(vfov)
 
 
-def city_backdrop(state: str):
-    """Show the matching Budapest photo behind the window (the scene is saved with the evening one)."""
+# how the browser hangs each photo behind the glass (WINDOW_VIEW in src/studio/core/window.ts):
+# horizontal field of view, turn and tilt in degrees
+HANG = {'evening': (92, 5.2, 4), 'day': (92, 4.6, -3)}
+
+
+def city_backdrop(state: str, eye=(0.95, -0.8, 1.5), away=14.0):
+    """Hang the Budapest photo behind the window as the browser does: a picture of a pinhole camera
+    is right again when it stands square to that camera's axis, seen from the camera's place."""
+    from mathutils import Matrix
     m = bpy.data.materials.get('city_evening')
+    ob = bpy.data.objects.get('city_backdrop')
     path = os.path.join(ROOT, 'public', 'textures', f'window_{state}.webp')
-    if not m or not os.path.exists(path):
+    if not m or not ob or not os.path.exists(path):
         return
+    img = None
     for n in m.node_tree.nodes:
         if n.type == 'TEX_IMAGE':
-            n.image = bpy.data.images.load(path, check_existing=True)
+            img = n.image = bpy.data.images.load(path, check_existing=True)
+    if img is None:
+        return
+    hfov, yaw, pitch = (math.radians(v) for v in HANG[state])
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    # window space (x right, y up, z into the city) to the photo's camera
+    turn = Matrix(((1, 0, 0), (0, cp, sp), (0, -sp, cp))) @ Matrix(((c, 0, s_), (0, 1, 0), (-s_, 0, c)))
+    right, up, axis = (Vector((v[0], v[2], v[1])) for v in turn)      # rows of a rotation: its inverse
+    w = away * math.tan(hfov / 2)
+    h = w * img.size[1] / img.size[0]
+    mid = Vector(eye) + axis * away
+    me = ob.data
+    ob.matrix_world = Matrix.Identity(4)
+    uv = me.uv_layers[0].data
+    poly = me.polygons[0]
+    for li, (x, y) in zip(poly.loop_indices, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        me.vertices[me.loops[li].vertex_index].co = mid + right * (2 * x - 1) * w + up * (2 * y - 1) * h
+        uv[li].uv = (x, y)
+    me.update()
 
 
 def hide_helpers():
@@ -92,7 +120,7 @@ def render(path: str, pose_name: str, state: str, res, samples: int, anchors, ex
         L.evening(anchors)
     else:
         L.day(anchors)
-    city_backdrop(state)
+    city_backdrop(state, tuple(pose(pose_name)[0]))
     hide_helpers()
     vfov = camera(pose_name, res)
     sc.render.engine = 'CYCLES'
@@ -128,7 +156,7 @@ def main():
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     if args.preset == 'hero':
         for state in ('evening', 'day'):
-            render(os.path.join(OUT, 'stills', f'hero_{state}.png'), 'home', state, (1920, 1080), args.samples, anchors, args.exposure)
+            render(os.path.join(OUT, 'stills', f'hero_{state}.png'), 'home', state, (1600, 900), args.samples, anchors, args.exposure)
         return
     w, h = (int(x) for x in args.res.split('x'))
     render(args.out, args.pose, args.state, (w, h), args.samples, anchors, args.exposure)

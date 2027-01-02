@@ -77,7 +77,7 @@ export class Arcade {
   private readonly g: CanvasRenderingContext2D;
   private readonly screen?: THREE.Mesh;
   private readonly glass?: THREE.Material | THREE.Material[];
-  private readonly picture = new THREE.MeshBasicMaterial({ toneMapped: false });
+  private readonly picture = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
   private readonly lid?: THREE.Object3D;
   private readonly lidAxis = new THREE.Vector3(0, 0, -1);
   private readonly disc?: THREE.Mesh;

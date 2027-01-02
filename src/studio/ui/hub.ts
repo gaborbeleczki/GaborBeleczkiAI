@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ownSwipe } from './touch.ts';
 
 // The Family Hub on the side-quest wall. The real app reads the family mailbox every morning, has
 // Claude work out what each mail asks for, and deals the results as a deck of cards: swipe right
@@ -180,6 +181,7 @@ export class HubDeck {
       else if (h === 'left' || h === 'right' || h === 'up' || h === 'down') this.swipe(h);
       else if (e.target === this.root) this.close();
     });
+    this.deck.addEventListener('touchmove', ownSwipe, { passive: false });
     this.deck.addEventListener('pointerdown', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('.hub__item.is-top');
       if (!el || this.busy) return;
@@ -395,7 +397,7 @@ export class HubScreen {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.flipY = false;
     this.texture.anisotropy = 4;
-    mesh.material = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false });
+    mesh.material = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false, fog: false });
     this.draw();
   }
 

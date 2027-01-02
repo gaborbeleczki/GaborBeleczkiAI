@@ -1,0 +1,9 @@
+{
+ "piece": "rope_basket",
+ "parts": [
+  {
+   "file": "basket.stl",
+   "material": "rope"
+  }
+ ]
+}

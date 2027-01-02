@@ -92,16 +92,18 @@
         d.setAttribute('data-mode', mode);
         if (mode === 'studio') {
           // start fetching the 3D room while the page boots: the model (gzipped where the
-          // browser can unpack it) and the room's metadata
+          // browser can unpack it) and the room's metadata. src/studio/core/textures.ts picks these
+          // up. (Not <link rel=preload>: in Chrome a fetch that joins a preload still on its way
+          // fails at the end, and the model came twice.)
+          var early = (window.__early = {});
           var files = [typeof DecompressionStream !== 'undefined' ? '/models/studio.glb.gz' : '/models/studio.glb', '/models/studio.json', '/models/window.json', '/models/vehicles.json'];
-          for (var i = 0; i < files.length; i++) {
-            var l = document.createElement('link');
-            l.rel = 'preload';
-            l.as = 'fetch';
-            l.href = files[i] + '?v=%VITE_ASSET_V%';
-            l.crossOrigin = 'anonymous';
-            document.head.appendChild(l);
-          }
+          files.forEach(function (f) {
+            var url = f + '?v=%VITE_ASSET_V%';
+            early[url] = fetch(url).then(function (r) {
+              return r.blob().then(function (b) { return { ok: r.ok, status: r.status, blob: b }; });
+            });
+            early[url].catch(function () {});
+          });
         }
         d.setAttribute('data-studio-support', ok ? 'yes' : 'no');
         if (why) d.setAttribute('data-studio-why', why);

@@ -17,7 +17,8 @@ try {
 export const { chromium, devices } = pw;
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const DIST = path.join(ROOT, 'dist');
+/** the build under test (DIST=some/folder to look at another one) */
+export const DIST = path.resolve(ROOT, process.env.DIST || 'dist');
 export const OUT = path.join(ROOT, 'renders', 'qa');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -67,8 +68,11 @@ export async function browser(extraArgs = []) {
 
 /** Attach console/page error collection to a page. */
 export function watch(page, bucket) {
+  // (the original portfolio asks for an unfilled '{{ cvHref }}' once before it renders, on its own
+  // site too: that one missing file is expected, any other is not)
+  const placeholder = (u) => /%7B%7B|\{\{/.test(u);
   page.on('console', (msg) => {
-    if (msg.type() === 'error') bucket.push(`console: ${msg.text()}`);
+    if (msg.type() === 'error' && !placeholder(msg.location().url)) bucket.push(`console: ${msg.text()} ${msg.location().url}`.trim());
   });
   page.on('pageerror', (err) => bucket.push(`pageerror: ${err.message}`));
   page.on('requestfailed', (r) => {
@@ -83,6 +87,27 @@ export async function waitForStudio(page, timeout = 120000) {
   // the sharp window photos load after the first frames
   await page.evaluate(() => (window.__studio.sharpened ? window.__studio.sharpened() : true));
 }
+
+/**
+ * Hold the page's calendar at one moment (before it loads): the clocks in the room and on the
+ * display then suit the light of the picture, and don't run on while a clip is being recorded.
+ */
+export async function holdClock(page, iso) {
+  await page.addInitScript((t) => {
+    const Real = Date;
+    globalThis.Date = class extends Real {
+      constructor(...args) {
+        super(...(args.length ? args : [t]));
+      }
+      static now() {
+        return t;
+      }
+    };
+  }, Date.parse(iso));
+}
+
+/** Clock time in Budapest for each light. */
+export const CLOCK = { evening: '2027-01-08T18:40:00+01:00', day: '2027-01-08T10:10:00+01:00' };
 
 export function writeJson(name, data) {
   fs.writeFileSync(path.join(OUT, name), JSON.stringify(data, null, 2));

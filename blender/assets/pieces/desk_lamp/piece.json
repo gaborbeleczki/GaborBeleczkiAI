@@ -1,0 +1,21 @@
+{
+ "piece": "desk_lamp",
+ "parts": [
+  {
+   "file": "enamel.stl",
+   "material": "white_enamel"
+  },
+  {
+   "file": "brass.stl",
+   "material": "brass"
+  },
+  {
+   "file": "springs.stl",
+   "material": "aluminium"
+  },
+  {
+   "file": "bulb.stl",
+   "material": "glass"
+  }
+ ]
+}

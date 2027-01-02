@@ -1,25 +1,22 @@
 # QA report
 
-Generated 2026-12-10T16:08:18.714Z in 311s. Headless Chromium with software WebGL (SwiftShader).
+Generated 2027-01-02T16:46:30.932Z in 341s. Headless Chromium with software WebGL (SwiftShader).
 
 ## Screenshots
 
-44 captured: page-original-desktop, page-desktop-top, page-desktop-full, cv-desktop, note-desktop, note-side-quests, page-phone-original, page-phone-top, page-phone-full, page-dark-top, studio-evening-home, studio-display-hello, studio-display-approach, studio-display-role, studio-display-work, studio-display-career, studio-display-toolkit, studio-display-faq, studio-display-contact, studio-dossier-hello, studio-dossier-role, studio-dossier-work, studio-dossier-work-p2, studio-dossier-career, studio-dossier-contact, studio-objects, studio-hold-cards, studio-hold-phone, studio-hold-cv, studio-hold-notebook, studio-globe, studio-quests, studio-board-card, studio-run, studio-runlog, studio-runlog-chart, studio-dossier-approach, studio-adoption, studio-legend, studio-shelf, studio-record, studio-evening-window, studio-day-home, studio-day-window.
-Console errors: 2
-
-- console: Failed to load resource: the server responded with a status of 404 (Not Found)
-- console: Failed to load resource: the server responded with a status of 404 (Not Found)
+45 captured: page-original-desktop, page-desktop-top, page-desktop-full, cv-desktop, note-desktop, note-side-quests, page-phone-original, page-phone-top, page-phone-full, page-dark-top, studio-evening-home, studio-display-hello, studio-display-approach, studio-display-role, studio-display-work, studio-display-career, studio-display-toolkit, studio-display-faq, studio-display-contact, studio-dossier-hello, studio-dossier-role, studio-dossier-work, studio-dossier-work-p2, studio-dossier-career, studio-dossier-contact, studio-objects, studio-hold-cards, studio-hold-phone, studio-hold-cv, studio-hold-notebook, studio-globe, studio-quests, studio-board-card, studio-run, studio-shoes, studio-runlog, studio-runlog-chart, studio-dossier-approach, studio-adoption, studio-legend, studio-shelf, studio-record, studio-evening-window, studio-day-home, studio-day-window.
+No console errors.
 
 ## Performance
 
-- Page: 2311 KB transferred, load 652 ms, LCP 512 ms
-- Studio: 16808 KB transferred, ready in 34643 ms, frame time median 566.8 ms / p95 700 ms (software WebGL (SwiftShader) in headless Chromium)
-- dist: 40636 KB total (models 2203 KB, textures 14448 KB, JS 994 KB)
+- Page: 1853 KB transferred, load 535 ms, LCP 968 ms
+- Studio: 18882 KB transferred, ready in 64706 ms, frame time median 750 ms / p95 883.2 ms (software WebGL (SwiftShader) in headless Chromium)
+- dist: 42111 KB total (models 4223 KB, textures 14127 KB, JS 1037 KB)
 
 ## Pixel difference (WebGL vs Cycles reference, home camera)
 
-- evening: no Cycles reference yet
-- day: no Cycles reference yet
+- evening: 13.02% pixels differ beyond threshold, mean |Δluma| 13.18 (WebGL 97.4 vs Cycles 99.8)
+- day: 15.63% pixels differ beyond threshold, mean |Δluma| 16.07 (WebGL 119.6 vs Cycles 129.1)
 
 ## Adversarial checks
 
@@ -40,6 +37,11 @@ Console errors: 2
 - PASS page view: the original portfolio in a frame, a way back to the studio
 - PASS console: the disc, the portfolio game, the xG game
 - PASS side quests: wall, board, a card, the training log
+- PASS the window never looks past its photographs
+- PASS names: none until the camera is there
+- PASS closer views: running shoes, telescope, rain on request
+- PASS late arrivals: dropped downloads come again, the shoes fade in
+- PASS phone: a swipe reaches every dot
 - PASS family hub: sort the morning deck
 - PASS legend: plays on the display, Escape skips it
 - PASS adoption: counted once, remembered

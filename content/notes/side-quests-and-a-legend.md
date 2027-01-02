@@ -10,9 +10,11 @@ The first version of the studio was tidy. Tidy is not the same as lived in, so t
 
 The throw on the chair is not sculpted. It starts as a flat sheet lying across the back of the chair, and Blender's cloth solver lets it fall for five simulated seconds: one half slides down the outside, the other into the seat, and eight stitches stay where the sheet crosses the rim, the way a throw stays where it was put. The result is frozen into the mesh and baked like everything else.
 
+*Later still:* the chair was replaced, and its throw with it. The new one is wool, folded in three lengthways and laid over the rail; it follows the curve of the back, settles into a few lazy folds on the way down and ends in a twisted fringe. It looks more like a blanket somebody put there, which it is not: it is a hundred and some lines of geometry.
+
 Around it: a knitted pouf, a cream wool rug, a little lamp on a stack of books, a crayon drawing taped to the wall, and two strings of fairy lights. The seventy bulbs are one mesh that glows in the evening; for the light bake, fifteen small lamps stand in for them. A last pass in the browser lets anything that emits light spill softly into what is around it.
 
-![The room in the evening: fairy lights, the throw, rain on the window](/img/studio-evening.jpg)
+![The room in the evening: fairy lights, the throw, the city across the river](/img/studio-evening.jpg)
 
 ## Weather
 
@@ -22,7 +24,9 @@ In the evening it rains on the pane. The drops are procedural: they run down the
 
 ![The window up close: rain on the glass, the Chain Bridge behind it](/img/studio-window-rain.jpg)
 
-*A day later:* the rain made the window too busy, so the glass now stays dry unless you ask for it with `?rain`. The view holds still too, and only tram 2 and the boats on the river move through it, slowly. The picture above was taken with the rain on.
+*A day later:* the rain made the window too busy, so the glass now stays dry unless you ask for it with `?rain`. The view holds still too, and only tram 2 and the boats on the river move through it, slowly.
+
+*Later still:* the restyled weather went, and the photographs came back: a blue hour and a mild autumn afternoon, their colours only nudged and, in the evening, a photographed twilight where the sky had been plain black. Real stone beats a painted version of it. There is a balcony now, and if you click its geraniums in the evening you can have the rain back, falling past the rail as well as down the glass. That is how the picture above was taken.
 
 ## Side quests
 
@@ -63,9 +67,10 @@ The script is mine. The voice is a preset text-to-speech voice; the eight pictur
 
 Worth being exact about, on a site about applied AI:
 
-- **Image model** (GPT Image, through Higgsfield): the film's eight stills (one of them, cropped, is the portrait in the Hello dossier, another hangs on the side-quest wall), the crayon drawing, a photo print on the cork board, three fabric and rug textures, and the restyled weather in the two window photos.
+- **Image model** (GPT Image, through Higgsfield): the film's eight stills (one of them, cropped, is the portrait in the Hello dossier, another hangs on the side-quest wall), the crayon drawing, a photo print on the cork board, and a few fabric and rug textures. (The two window photos wore restyled weather for a while; they are the plain photographs again.)
 - **Video model** (Seedance 2.5, through Higgsfield): all eight scenes of the film, as hyper-realistic live action, each from its still.
 - **Text-to-speech** (a preset voice, through Higgsfield): the film's narration.
+- **3D Builds** (Claude's CAD workspace): the chair, the lamps, the clock, the record player, the headphones, the basket, the lantern, the telescope, the balcony, the shells of the television and the console, and the running shoes, each a design of its own.
 - **Code**: everything else. The room, the cloth, the light, the rain, the pages, the score, and the jokes.
 
 ## Adoption

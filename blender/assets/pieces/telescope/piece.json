@@ -1,0 +1,54 @@
+{
+ "piece": "telescope",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "brass.stl",
+   "material": "brass"
+  },
+  {
+   "file": "leather.stl",
+   "material": "leather_tan"
+  },
+  {
+   "file": "legs.stl",
+   "material": "oak"
+  },
+  {
+   "file": "baffle.stl",
+   "material": "plastic_dark"
+  },
+  {
+   "file": "eyecup.stl",
+   "material": "rubber"
+  },
+  {
+   "file": "lenses.stl",
+   "material": "glass"
+  }
+ ],
+ "note": "A household telescope for looking at the city. The origin is the middle of the circle that the three feet stand on (radius 100), one leg toward +Y. The tube points to +Y and up 6 deg, the eyepiece is toward the room (-Y).",
+ "anchors": {
+  "tube_pivot": [
+   0,
+   0,
+   215
+  ],
+  "tube_axis": [
+   0,
+   0.99452,
+   0.10453
+  ],
+  "feet_radius": 100,
+  "eyepiece_center": [
+   0,
+   -185,
+   195.6
+  ],
+  "front_center": [
+   0,
+   149.2,
+   230.7
+  ]
+ }
+}

@@ -74,7 +74,7 @@ export function footer(): string {
     <p class="footer__credits">
       Window photos: <a href="https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge_in_Budapest_at_night.jpg" rel="noopener" target="_blank">Széchenyi Chain Bridge at night</a> by Wilfredor (CC0) ·
       <a href="https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg" rel="noopener" target="_blank">View from Buda Castle</a> by Yair-haklai
-      (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" target="_blank">CC BY-SA 4.0</a>; cropped, a parked tram painted out, season and light restyled with an image model, depth added — the edited image is shared under the same licence). Both photos' weather was restyled with an image model; the film's stills and video clips, the narration and a few textures in the room were also made with generative models (<a href="/notes/side-quests-and-a-legend/">details</a>).
+      (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" target="_blank">CC BY-SA 4.0</a>; cropped, a parked tram, two boats, an aeroplane and a bird painted out, colour graded, depth added — the edited image is shared under the same licence). Oak, cloth, plaster and skies: <a href="https://polyhaven.com" rel="noopener" target="_blank">Poly Haven</a> (CC0). The film's stills and video clips, the narration and a few textures in the room were made with generative models (<a href="/notes/side-quests-and-a-legend/">details</a>).
     </p>
     <p class="footer__meta">
       <span>© ${new Date().getFullYear()} Gábor Béleczki · Budapest</span>
@@ -118,7 +118,7 @@ function hero(): string {
       <video class="hero__video" muted loop playsinline preload="none" poster="/img/studio-evening.webp" aria-hidden="true" tabindex="-1">
         <source src="/media/studio-loop.mp4" type="video/mp4" />
       </video>
-      <img class="hero__img" src="/img/studio-evening.webp" width="1600" height="900" alt="A cozy Nordic study at dusk: an oak desk under a rain-streaked window that looks across the Danube to the Chain Bridge, fairy lights, a knitted throw over the chair, chapter dossiers on a shelf, a record player and warm lamps." fetchpriority="high" />
+      <img class="hero__img" src="/img/studio-evening.webp" width="1600" height="900" alt="A cozy Nordic study at dusk: an oak desk under a wide window that looks across the Danube to the Chain Bridge, fairy lights, a knitted throw over the chair, chapter dossiers on a shelf, a record player and warm lamps." fetchpriority="high" />
       <button type="button" class="hero__enter lit-glass" data-set-mode="studio">${icon.cube}<span>Step inside</span></button>
     </div>
     <figcaption>The studio, modeled in Blender and baked with Cycles. Every dossier on the shelf opens a chapter of this page.</figcaption>

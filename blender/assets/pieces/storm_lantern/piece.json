@@ -1,0 +1,70 @@
+{
+ "piece": "storm_lantern",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "body.stl",
+   "material": "black_steel"
+  },
+  {
+   "file": "door.stl",
+   "material": "black_steel",
+   "moving": {
+    "pivot": [
+     -45,
+     -55.5,
+     79
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "panes.stl",
+   "material": "glass"
+  },
+  {
+   "file": "door_glass.stl",
+   "material": "glass",
+   "moving": {
+    "pivot": [
+     -45,
+     -55.5,
+     79
+    ],
+    "axis": [
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "file": "candle.stl",
+   "material": "wax"
+  },
+  {
+   "file": "wick.stl",
+   "material": "fabric_black"
+  }
+ ],
+ "note": "Door in front (-Y), hinged on its left edge; turn door.stl and door_glass.stl together by 0 to -110 deg to open it.",
+ "anchors": {
+  "wick_base": [
+   0,
+   0,
+   98.4
+  ],
+  "wick_tip": [
+   1.6,
+   0.6,
+   111.8
+  ],
+  "candle_top_z": 104,
+  "floor_inside_z": 14,
+  "ring_top_z": 250
+ }
+}

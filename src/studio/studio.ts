@@ -10,21 +10,28 @@ import { Lounge } from './audio/lounge.ts';
 import type { Book } from './core/book.ts';
 import { Desk, CARD_PX, PHONE_PX, type Held } from './core/desk.ts';
 import { Shelf, type DossierDims } from './core/shelf.ts';
-import { bakedMaterial, configureTexture, emitterMaterial, motionUniforms, type MotionUniforms } from './core/materials.ts';
+import { NO_SUN, bakedMaterial, configureTexture, displayGlass, emitterMaterial, glassMaterial, motionUniforms, surfaceUniforms, type Lamp, type MotionUniforms, type SurfaceRow, type SurfaceUniforms } from './core/materials.ts';
+import { airUniforms, installAir, type AirUniforms } from './core/air.ts';
+import { installGrade } from './core/grade.ts';
+import { Pace } from './core/pace.ts';
 import { Pendant } from './core/pendant.ts';
+import { reflectUniforms, setReflection, type ReflectUniforms } from './core/reflect.ts';
+import { Flame } from './core/flame.ts';
 import { GLOW_LAYER, Post } from './core/post.ts';
-import { FixedStep } from './core/physics.ts';
+import { FixedStep, Glide } from './core/physics.ts';
 import { CameraRig, LOOKS, type Pose } from './core/rig.ts';
-import { Turntable } from './core/turntable.ts';
+import { Turntable, type Glint } from './core/turntable.ts';
+import { WallClock } from './core/clock.ts';
 import { WindowView, type VehicleMeta, type WindowMeta, type WindowTextures } from './core/window.ts';
 import { Screen } from './screen/screen.ts';
-import { fetchGzipped, loadTexture, nextFrame, redecodeAll } from './core/textures.ts';
+import { download, fetchGzipped, loadTexture, nextFrame, redecodeAll } from './core/textures.ts';
 import { Arcade, type ArcadeMeta, type GamePhase } from './core/arcade.ts';
 import { Adoption } from './ui/adoption.ts';
 import { Hotspots, type Spot } from './ui/hotspots.ts';
 import { Hud, type HudAction } from './ui/hud.ts';
 import { XgGame } from './ui/xg.ts';
 import { HubDeck, HubScreen } from './ui/hub.ts';
+import { ownSwipe } from './ui/touch.ts';
 
 interface StudioMeta {
   poses: Record<string, { pos: number[]; target: number[]; fit: [number, number] }>;
@@ -43,13 +50,29 @@ interface StudioMeta {
   reading?: { spot: number[] };
   lights: Record<string, number[]>;
   flame: number[];
+  /** the candle and the lantern on the sill */
+  flames?: number[][];
   pendantPivot?: number[];
-  tonearm?: { pivot: number[] };
+  tonearm?: { pivot: number[]; start: number; end: number };
+  /** the wall clock's middle */
+  clock?: number[];
   window: { center: number[]; size: [number, number] };
+  /** what each kind of surface is like to the eye (blender/lib/surfaces.py) */
+  surfaces?: SurfaceRow[];
+  floorSurface?: number;
+  /** the sunbeams: direction, the window's plane, its clear panes, the desk top that shades */
+  sun?: { dir: number[]; light?: number[]; plane: number; panes: number[][]; desk: { y: number; rect: number[] } };
+  room?: { min: number[]; max: number[] };
+  /** where the reflections were rendered from */
+  probe?: number[];
   /** the console corner: the television, the console's lid, the disc */
   arcade?: ArcadeMeta;
   atlases: string[];
-  bake: Record<string, Record<string, { lmax: number }>>;
+  /** the atlases the first view does without (the side-quest wall, the shoes): studio-rear.glb, loaded after the first frame */
+  rear?: string[];
+  /** the atlases (`floor_albedo`, …) that come in a medium size too, for tablets and small machines */
+  medium?: string[];
+  bake: Record<string, { evening?: { scale: number[] }; day?: { scale: number[] }; sun?: boolean }>;
 }
 
 export interface StudioOptions {
@@ -57,10 +80,28 @@ export interface StudioOptions {
   onFatal(reason: string): void;
 }
 
-type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'record' | 'objects' | 'quests' | 'board' | 'run' | 'console' | 'crt';
+type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'scope' | 'record' | 'objects' | 'quests' | 'board' | 'run' | 'shoes' | 'console' | 'crt';
+
+/**
+ * How far the camera's iris opens for a view, in stops: in the evening, by day. The room is shown
+ * as bright as it is; only down by the shoes, in the shade of the window sill, does it open up, as
+ * a photographer would.
+ */
+const IRIS: Partial<Record<Focus, [number, number]>> = { shoes: [0.75, 1.2] };
+
+/** Texels handed to WebGL in one frame: a quarter of the largest atlas, so small ones never add up to a stutter. */
+const UPLOAD_SHARE = 2048 * 2048;
+
+/**
+ * The order things are drawn in, nearest first, so that nothing is coloured in only to be covered:
+ * what moves or glows (0), what stands on the furniture, the furniture, the room itself, and last
+ * what is outside (the city is at 1). Within a group the nearer pieces come first, too
+ * (scripts/optimize-assets.mjs).
+ */
+const FRONT_TO_BACK: Record<string, number> = { props: 0.1, furniture: 0.2, quests: 0.2, arcade: 0.2, shoes: 0.2, walls: 0.5, floor: 0.6, lookout: 0.7 };
 
 /** One step back from each place: the board and the console corner are on the side-quest wall. */
-const PARENT: Partial<Record<Focus, Focus>> = { board: 'quests', console: 'quests', crt: 'console' };
+const PARENT: Partial<Record<Focus, Focus>> = { board: 'quests', console: 'quests', crt: 'console', scope: 'window', shoes: 'run' };
 const atWall = (f: Focus) => f === 'quests' || f === 'board' || f === 'console' || f === 'crt';
 
 /** What is in the visitor's hands: a dossier or the notebook (a Book), or a card, the CV, the phone. */
@@ -76,11 +117,13 @@ const HINTS: Record<Focus, string> = {
   desk: 'Use the dock on the display · <kbd>←</kbd> <kbd>→</kbd> to switch chapters · <kbd>Esc</kbd> to step back',
   shelf: 'Eight dossiers, one chapter each · click one to take it down and read',
   objects: 'Pick something up: the cards, the CV, the phone, the notebook · <kbd>Esc</kbd> to step back',
-  window: 'Budapest across the Danube · move to look around · watch for tram 2<br><small>Photos: Wilfredor (CC0) · Yair-haklai (CC BY-SA 4.0), Wikimedia Commons; weather restyled with an image model</small>',
+  window: 'Budapest across the Danube · move to look around · watch for tram 2<br><small>Photos: Wilfredor (CC0) · Yair-haklai (CC BY-SA 4.0), Wikimedia Commons; evening sky: Poly Haven (CC0)</small>',
+  scope: 'Through the telescope · move to look along the river · <kbd>L</kbd> day or evening · <kbd>Esc</kbd> to step back',
   record: 'Budapest sessions: lounge deep house, generated live · click again to stop',
   quests: 'The side-quest wall: none of it was on the roadmap · pick a card · <kbd>Q</kbd> back to the desk',
   board: 'Nine things that shipped anyway · pick a card for what it does and what it is made of · <kbd>Q</kbd> back to the desk',
   run: 'The runner’s corner · the training log is on the sill · <kbd>Esc</kbd> to step back',
+  shoes: 'ASICS Megablast, Ekiden colourway · move to look around them · <kbd>Esc</kbd> to step back',
   console: 'The console corner · put the yellow disc in to play the game from my portfolio page · <kbd>Esc</kbd> to step back',
   crt: 'A day in the role · <kbd>Enter</kbd> start · <kbd>←</kbd> <kbd>→</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · <kbd>P</kbd> pause · <kbd>Esc</kbd> step back',
 };
@@ -104,6 +147,9 @@ export class Studio {
   private screenMesh?: THREE.Mesh;
   private windowView?: WindowView;
   private windowMeta?: WindowMeta;
+  private loadRear?: () => Promise<void>;
+  /** what fades in because it arrived after the first frame, though the first view shows it */
+  private arriving?: { mesh: THREE.Mesh; drawn: boolean };
   private sharpening?: Promise<boolean>;
   /** the other light's previews, window photo, traffic and reflections: fetched after the first frame */
   private otherState?: Promise<void>;
@@ -127,22 +173,41 @@ export class Studio {
   private turntable?: Turntable;
   private readonly music = new Lounge();
   private envs: { evening?: THREE.Texture; day?: THREE.Texture } = {};
-  private flame?: THREE.Sprite;
+  /** what shiny surfaces mirror: the room as seen from Blender's probe */
+  private reflect!: ReflectUniforms;
+  /** the lantern's panes follow the light in the room */
+  private readonly glassMix = { value: 0 };
+  private surfaces?: SurfaceUniforms;
+  private readonly air: AirUniforms = airUniforms();
+  private readonly flames: Flame[] = [];
+  private clock?: WallClock;
   private warmLight = new THREE.PointLight('#ffb36b', 0, 6, 1.6);
   private sunLight = new THREE.DirectionalLight('#fff3e2', 0);
   private night = true;
   private dayT = 0;
+  /** calibrated against the Cycles reference renders (scripts/qa/pixeldiff.mjs): three.js AgX
+   *  reads ~18% brighter than Blender's AgX at the same exposure */
+  private exposure = 0.82;
+  private readonly iris = [new Glide(0), new Glide(0)];
   private dayGoal = 0;
   private raf = 0;
   private running = false;
   private disposed = false;
-  private down: { x: number; y: number; t: number } | null = null;
+  /** `aside`: where the gaze was when the finger came down */
+  private down: { x: number; y: number; t: number; aside: number } | null = null;
   private dragLook = false;
+  private readonly touch = matchMedia('(pointer: coarse)').matches;
+  /** was it a finger that last touched the picture? (a laptop can have both) */
+  private finger = this.touch;
   private hovered: THREE.Object3D | null = null;
   private time = 0;
-  private frameTimes: number[] = [];
   private stale = false;
   private dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // on a standard-density screen a fast GPU may draw at up to 1.5x and let the browser scale it
+  // down: thin edges (the display's bezel, the sideboard's ribs) no longer crawl as the view moves
+  private readonly pace = new Pace(this.dpr, Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2));
+  /** every texture is in, at full size */
+  private settled = false;
   private contextLostTimer = 0;
   private readonly cleanups: (() => void)[] = [];
   private readonly stepper = new FixedStep();
@@ -174,10 +239,8 @@ export class Studio {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]capture\b/.test(location.search) });
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.AgXToneMapping;
-    // calibrated against the Cycles reference renders (scripts/qa/pixeldiff.mjs): three.js AgX
-    // reads ~18% brighter than Blender's AgX at the same exposure
-    this.renderer.toneMappingExposure = 0.82;
+    const graded = installGrade();
+    this.renderer.toneMapping = graded; // AgX with the studio's grade (core/grade.ts)
     if (!/[?&]nopost\b/.test(location.search)) {
       const ext = this.renderer.extensions;
       this.post = new Post(ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float'));
@@ -232,11 +295,7 @@ export class Studio {
         (e) => (manager.itemError(url), manager.itemEnd(url), Promise.reject(e)),
       );
     };
-    const json = <T>(url: string): Promise<T> =>
-      fetch(asset(url)).then((r) => {
-        if (!r.ok) throw new Error(url);
-        return r.json() as Promise<T>;
-      });
+    const json = async <T>(url: string): Promise<T> => JSON.parse(await (await download(asset(url))).text()) as T;
     // everything starts at once: the room's metadata, the model, the handwriting font
     const metaJob = json<StudioMeta>('/models/studio.json');
     const viewJob = json<WindowMeta>('/models/window.json');
@@ -248,16 +307,18 @@ export class Studio {
     const gltfLoader = new GLTFLoader(manager);
     gltfLoader.setMeshoptDecoder(MeshoptDecoder);
     // (published gzipped too: the host sends models and HDR images uncompressed)
-    const modelJob = tracked(
-      'studio.glb',
-      fetchGzipped(asset('/models/studio.glb')).then(async (url) => {
-        try {
-          return await gltfLoader.loadAsync(url);
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-      }),
-    );
+    const model = (name: string) =>
+      tracked(
+        name,
+        fetchGzipped(asset(`/models/${name}`)).then(async (url) => {
+          try {
+            return await gltfLoader.loadAsync(url);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        }),
+      );
+    const modelJob = model('studio.glb');
     const aniso = this.renderer.capabilities.getMaxAnisotropy() >= 8 ? 8 : 4;
     const tex = (url: string, srgb: boolean, flipY: boolean) => tracked(url, loadTexture(asset(url), { srgb, flipY, aniso }));
     const hdr = new HDRLoader(manager);
@@ -289,7 +350,7 @@ export class Studio {
     const windowSet = async (state: 'evening' | 'day'): Promise<WindowTextures> => {
       const [plate, data, fill] = await Promise.all([
         tex(`/textures/window_${state}_lo.webp`, true, true),
-        tex(`/textures/window_${state}_data.png`, false, true),
+        tex(`/textures/window_${state}_data.webp`, false, true),
         tex(`/textures/window_${state}_fill.webp`, true, true),
       ]);
       data.generateMipmaps = false;
@@ -315,34 +376,55 @@ export class Studio {
     this.meta = meta;
     this.windowMeta = view;
     for (const [k, p] of Object.entries(meta.poses)) this.poses[k] = { pos: v3(p.pos), target: v3(p.target), fit: p.fit };
+    // the telescope: close to the glass and above the balcony's rail, some 15 degrees of city in
+    // the eyepiece. It starts a few degrees left of both photographs' middle (WINDOW_VIEW), at night
+    // on the bridge's near tower, and pans 25 degrees each way (LOOKS.scope), inside their edges.
+    this.poses.scope = { pos: v3([0.1, 1.46, -2.16]), target: v3([0.1 - 4 * Math.tan(THREE.MathUtils.degToRad(9)), 1.4, -6.16]), fit: [1.1, 1.1] };
 
-    const atlasJobs = meta.atlases.map(async (g) => {
-      const [albedo, light] = await Promise.all([tex(`/textures/${g}_albedo_lo.webp`, true, false), tex(`/textures/${g}_light_${cur}_lo.webp`, true, false)]);
-      return [g, { albedo, evening: light, day: light }] as const;
-    });
-    const [gltf, atlases, win, veh, env] = await Promise.all([modelJob, Promise.all(atlasJobs), winJob, vehJob, envJob, handJob]);
+    // what the first view does without (the side-quest wall behind the visitor, the shoes) follows just after the first frame
+    const rear = meta.rear ?? [];
+    type AtlasSet = { albedo: THREE.Texture; evening: THREE.Texture; day: THREE.Texture; sun: THREE.Texture };
+    const sunMap = async (g: string): Promise<THREE.Texture> => {
+      const url = `/textures/${g}_sun.webp`;
+      return meta.bake?.[g]?.sun ? tracked(url, loadTexture(asset(url), { srgb: false, flipY: false, grey: true, aniso })) : NO_SUN;
+    };
+    const atlasSet = async (g: string): Promise<AtlasSet> => {
+      const [albedo, light, sun] = await Promise.all([tex(`/textures/${g}_albedo_lo.webp`, true, false), tex(`/textures/${g}_light_${cur}_lo.webp`, true, false), cur === 'day' ? sunMap(g) : NO_SUN]);
+      return { albedo, evening: light, day: light, sun };
+    };
+    const atlasJobs = meta.atlases.filter((g) => !rear.includes(g)).map(async (g) => [g, await atlasSet(g)] as const);
+    const [gltf, atlases, photos, veh, env] = await Promise.all([modelJob, Promise.all(atlasJobs), winJob, vehJob, envJob, handJob]);
     this.envs[cur] = toEnv(env);
+    this.reflect = reflectUniforms(
+      { min: v3(meta.room?.min ?? [-1.9, 0, -2.2]), max: v3(meta.room?.max ?? [1.7, 2.75, 1.05]) },
+      v3(meta.probe ?? [-0.9, 1.25, -0.7]),
+    );
+    if (this.envs[cur]) setReflection(this.reflect, cur, this.envs[cur], true);
 
     this.loadOther = async () => {
-      const [lights, otherWin, otherVeh, otherEnv] = await Promise.all([
+      const [lights, suns, otherWin, otherVeh, otherEnv] = await Promise.all([
         Promise.all(meta.atlases.map((g) => tex(`/textures/${g}_light_${other}_lo.webp`, true, false).then((t) => [g, t] as const))),
+        Promise.all(meta.atlases.map(async (g) => [g, other === 'day' ? await sunMap(g) : NO_SUN] as const)),
         windowSet(other),
         sprites(other),
         loadHdr(`/textures/room_${other}.hdr`).catch(() => null),
       ]);
       // one upload per frame, so the room never stutters while they arrive
-      await Promise.all([...lights.map(([, t]) => t), otherWin.plate, otherWin.data, otherWin.fill, otherVeh].map((t) => this.upload(t)));
+      const sunny = suns.filter(([, t]) => t !== NO_SUN);
+      await Promise.all([...lights.map(([, t]) => t), ...sunny.map(([, t]) => t), otherWin.plate, otherWin.data, otherWin.fill, otherVeh].map((t) => this.upload(t)));
       if (this.disposed) return;
-      const byAtlas = new Map(lights);
+      const byAtlas = new Map(lights), sunOf = new Map(sunny);
       for (const m of this.baked) {
-        const t = byAtlas.get(m.userData.atlas as string);
+        const g = m.userData.atlas as string, t = byAtlas.get(g), s = sunOf.get(g);
         if (t) this.swapTexture(m, other === 'evening' ? 'lightA' : 'lightB', t);
+        if (s) m.uniforms.sunMap.value = s;
       }
       this.windowView?.setTextures(other, otherWin);
       this.windowView?.setVehicles(other, otherVeh);
       await nextFrame();
       if (this.disposed) return;
       this.envs[other] = toEnv(otherEnv);
+      if (this.envs[other]) setReflection(this.reflect, other, this.envs[other], false);
       pmrem.dispose();
       this.applyState(this.dayT);
     };
@@ -350,38 +432,69 @@ export class Studio {
     const sets = new Map(atlases);
     const root = gltf.scene;
     this.motion = motionUniforms(v3(meta.pendantPivot ?? [-0.15, 2.85, -1.62]));
+    // where the light comes from, for the grain of things (weights: roughly the lamps' watts)
+    const lamp = (at: number[] | undefined, weight: number): Lamp[] => (at ? [{ pos: v3(at), weight }] : []);
+    const L = meta.lights;
+    const win = v3(meta.window.center);
+    const surfaces = surfaceUniforms(
+      meta.surfaces ?? [],
+      meta.floorSurface ?? -1,
+      [...lamp(L.pendant, 0.5), ...lamp(L.desk_lamp, 0.2), ...lamp(L.paper_lantern, 0.28), ...lamp(L.sconce, 0.16), ...lamp(L.mushroom, 0.1), { pos: win, weight: 0.12 }],
+      [{ pos: win.clone().add(new THREE.Vector3(-0.6, 0.25, 0)), weight: 1.1 }, { pos: win.clone().add(new THREE.Vector3(0.6, 0.1, 0)), weight: 0.7 }],
+      v3(meta.sun?.light ?? [0, 0, 0]),
+    );
+    this.surfaces = surfaces;
+    // the sun in the air: the clear panes, as the sun sees them
+    const sun = meta.sun;
+    if (sun) {
+      const u = this.air;
+      u.airSun.value.copy(v3(sun.dir)).normalize();
+      u.airPlane.value.set(sun.plane, sun.desk.y);
+      u.airDesk.value.fromArray(sun.desk.rect);
+      sun.panes.forEach((p, i) => u.airPanes.value[i]?.fromArray(p));
+      const edge = (i: number, of: (...v: number[]) => number) => of(...sun.panes.map((p) => p[i]));
+      u.airAll.value.set(edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max));
+    }
+    this.scene.fog = installAir(this.air);
+    const dress = (mesh: THREE.Mesh, set: AtlasSet | undefined) => {
+      const g = mesh.name.slice(5);
+      const scales = meta.bake?.[g] ?? {};
+      // Blender's 'sway' colour (movement, and in its alpha the surface) arrives as glTF COLOR_0
+      const geo = mesh.geometry;
+      const sway = geo.getAttribute('color');
+      if (sway) {
+        geo.setAttribute('sway', sway);
+        geo.deleteAttribute('color');
+      }
+      if (set) {
+        const white = (s: 'evening' | 'day') => new THREE.Vector3(...(scales[s]?.scale ?? [1, 1, 1]));
+        const m = bakedMaterial({ ...set, scaleEvening: white('evening'), scaleDay: white('day') }, this.motion, surfaces, this.reflect, this.air, !!sway);
+        mesh.material = m;
+        m.userData.atlas = g;
+        mesh.renderOrder = FRONT_TO_BACK[g] ?? 0.2;
+        this.baked.push(m);
+      }
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+    };
+    this.loadRear = async () => {
+      const [back, ...rearSets] = await Promise.all([model('studio-rear.glb'), ...rear.map(atlasSet)]);
+      await Promise.all([...new Set(rearSets.flatMap((t) => [t.albedo, t.evening, t.sun]))].map((t) => this.upload(t)));
+      if (this.disposed) return;
+      const meshes: THREE.Mesh[] = [];
+      back.scene.traverse((o) => o.name.startsWith('bake_') && (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
+      for (const mesh of meshes) {
+        dress(mesh, rearSets[rear.indexOf(mesh.name.slice(5))]);
+        root.add(mesh);
+        if (mesh.name === 'bake_shoes') this.arrive(mesh);
+      }
+      this.applyState(this.dayT);
+    };
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       const ud = o.userData || {};
       if (o.name.startsWith('bake_') && mesh.isMesh) {
-        const g = o.name.slice(5);
-        const set = sets.get(g);
-        const scales = meta.bake?.[g] ?? {};
-        // Blender's per-vertex 'sway' attribute arrives as glTF COLOR_0
-        const geo = mesh.geometry;
-        const sway = geo.getAttribute('color');
-        if (sway) {
-          geo.setAttribute('sway', sway);
-          geo.deleteAttribute('color');
-        }
-        if (set) {
-          const m = bakedMaterial(
-            {
-              albedo: set.albedo,
-              evening: set.evening,
-              day: set.day,
-              scaleEvening: scales.evening?.lmax ?? 1,
-              scaleDay: scales.day?.lmax ?? 1,
-            },
-            this.motion,
-            !!sway,
-          );
-          mesh.material = m;
-          m.userData.atlas = g;
-          this.baked.push(m);
-        }
-        mesh.matrixAutoUpdate = false;
-        mesh.updateMatrix();
+        dress(mesh, sets.get(o.name.slice(5)));
       } else if (ud.hit && ud.invisible) {
         mesh.visible = false;
         this.hitTargets.push(o);
@@ -392,6 +505,8 @@ export class Studio {
         this.emitters.push(m);
       } else if (ud.dyn === 'screen' && mesh.isMesh) {
         this.screenMesh = mesh;
+      } else if (ud.dyn === 'glass' && mesh.isMesh) {
+        mesh.material = glassMaterial(this.reflect, this.glassMix);
       } else if (mesh.isMesh) {
         const m = mesh.material as THREE.MeshStandardMaterial;
         if (m && 'envMapIntensity' in m) m.envMapIntensity = 1.0;
@@ -419,7 +534,7 @@ export class Studio {
       },
       this.reduceMotion,
     );
-    if (this.screenMesh) this.screenMesh.material = new THREE.MeshBasicMaterial({ map: this.screen.texture, toneMapped: false });
+    if (this.screenMesh) this.screenMesh.material = new THREE.MeshBasicMaterial({ map: this.screen.texture, toneMapped: false, fog: false });
     await this.screen.show('hello');
 
     // window
@@ -428,13 +543,14 @@ export class Studio {
       size: meta.window.size,
       meta: view,
       // (the other light borrows this one's photo and traffic until loadOther brings its own)
-      evening: win,
-      day: win,
+      evening: photos,
+      day: photos,
       vehicles,
       vehicleTextures: { day: veh, night: veh },
+      reflect: this.reflect,
     });
     // (the window stays out of the glow pass: blooming city lights shimmered as the view moved)
-    this.scene.add(this.windowView.mesh);
+    this.scene.add(this.windowView.mesh, this.windowView.drops.mesh, this.windowView.pane);
 
     // the dossiers on the shelf, the things on the desk, the record player
     const photo = new Image();
@@ -446,7 +562,7 @@ export class Studio {
       () => (photo.onload = () => (this.photo = photo)),
     );
     this.shelf = new Shelf(root, meta.dossier, () => this.photo, this.reduceMotion);
-    this.desk = new Desk(root, meta.objects?.coffee ? v3(meta.objects.coffee) : null, this.reduceMotion, { runlog: meta.runlog });
+    this.desk = new Desk(root, meta.objects?.coffee ? v3(meta.objects.coffee) : null, this.reduceMotion, (picture) => displayGlass(picture, this.reflect, this.glassMix), { runlog: meta.runlog });
     // every book is read lying open on the desk (not held up and tilted): how far each reaches
     // below its page surface keeps it resting on the desk rather than in it
     if (meta.reading?.spot) this.readingSpot = v3(meta.reading.spot);
@@ -466,7 +582,20 @@ export class Studio {
       pivot.attach(arm);
       arm = pivot;
     }
-    this.turntable = new Turntable(root.getObjectByName('tt_platter'), root.getObjectByName('tt_record'), arm);
+    // what its grooves mirror: the lamps in the evening, the window's two halves by day
+    const glint = (k: string, power: number, wide: number): Glint[] => (L[k] ? [{ pos: v3(L[k]), wide, evening: [power, power * 0.76, power * 0.5], day: [0, 0, 0] }] : []);
+    const pane = (dx: number, power: number): Glint => ({ pos: win.clone().add(new THREE.Vector3(dx, 0.15, 0)), wide: 0.17, evening: [0.03, 0.045, 0.075], day: [power, power * 0.97, power * 0.92] });
+    this.turntable = new Turntable(root.getObjectByName('tt_platter'), root.getObjectByName('tt_record'), arm, meta.tonearm ?? { start: -20, end: -42 }, [
+      ...glint('mushroom', 0.24, 0.13),
+      ...glint('pendant', 0.75, 0.1),
+      ...glint('desk_lamp', 0.3, 0.08),
+      ...glint('paper_lantern', 0.4, 0.1),
+      ...glint('sconce', 0.2, 0.07),
+      pane(-0.6, 1.9),
+      pane(0.55, 1.25),
+    ]);
+    // the clock on the side-quest wall tells the time in Budapest
+    if (meta.clock) this.clock = new WallClock(root, v3(meta.clock), this.capture);
 
     // the console corner: a disc, a top-loader and a small television that plays the portfolio's game
     if (meta.arcade) {
@@ -496,13 +625,13 @@ export class Studio {
       reduceMotion: this.reduceMotion,
     });
 
-    // candle flame
-    const flameTex = this.flameTexture();
-    this.flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: '#ffc27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    this.flame.position.copy(v3(meta.flame));
-    this.flame.scale.set(0.022, 0.05, 1);
-    this.flame.layers.enable(GLOW_LAYER);
-    this.scene.add(this.flame);
+    // the flames of the candle and the lantern
+    for (const at of meta.flames ?? [meta.flame]) {
+      // (the light itself sits in the middle of the flame)
+      const f = new Flame(v3(at).add(new THREE.Vector3(0, -0.018, 0)));
+      this.flames.push(f);
+      this.scene.add(f);
+    }
 
     // a little directional help for the live-lit objects
     this.warmLight.position.copy(v3(meta.lights.pendant ?? [0, 1.9, -1.6]));
@@ -525,11 +654,14 @@ export class Studio {
     this.rig.goTo(from, 0, true);
     this.rig.goTo(start, this.reduceMotion ? 0.01 : 2.6);
     this.resize();
+    this.hud.setHint(this.hintFor('home'));
     // compile the shaders before the first visible frame, in parallel where the browser can
     // (KHR_parallel_shader_compile), so the first frame does not wait on them; and hand the
     // previews to WebGL now rather than in that frame
-    const warm = this.post ? this.post.warmScene() : null;
-    await Promise.all([this.renderer.compileAsync(this.scene, this.rig.camera), warm ? this.renderer.compileAsync(warm, this.rig.camera) : null]);
+    // (the light that rests on the papers comes first: with it their shaders are different ones)
+    this.desk.setLight(this.dayT, 0);
+    this.shelf.setLight(this.dayT, 0);
+    await Promise.all([this.post?.warm(this.renderer, this.scene, this.rig.camera), this.renderer.compileAsync(this.scene, this.rig.camera)]);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       for (const mat of m ? (Array.isArray(m) ? m : [m]) : []) {
@@ -538,25 +670,6 @@ export class Studio {
         if (map) this.renderer.initTexture(map);
       }
     });
-  }
-
-  private flameTexture(): THREE.Texture {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 128;
-    const g = c.getContext('2d')!;
-    const grd = g.createRadialGradient(32, 84, 2, 32, 76, 46);
-    grd.addColorStop(0, 'rgba(255,248,230,1)');
-    grd.addColorStop(0.25, 'rgba(255,200,120,0.9)');
-    grd.addColorStop(0.6, 'rgba(255,140,60,0.25)');
-    grd.addColorStop(1, 'rgba(255,120,40,0)');
-    g.fillStyle = grd;
-    g.beginPath();
-    g.ellipse(32, 72, 22, 50, 0, 0, Math.PI * 2);
-    g.fill();
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
   }
 
   /**
@@ -580,30 +693,38 @@ export class Studio {
       }
     };
     const load = (url: string, flipY: boolean) => gate(() => loadTexture(asset(url), { srgb: true, flipY, aniso })).then((t) => this.upload(t));
-    // the full 4K bake needs ~400 MB of video memory: desktops get it, tablets and
-    // low-memory devices get the 2K set
+    // the full 4K bake needs about 570 MB of video memory: desktops get it, tablets and
+    // low-memory devices get the 2K set (270 MB)
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    const full = mem >= 8 && !coarse && this.renderer.capabilities.maxTextureSize >= 4096;
-    // (the walls' albedo is 2K already, and the side-quest wall is small: neither has a smaller sibling)
-    const sharp = (g: string, kind: string) => (full || g === 'quests' || g === 'shoes' || g === 'arcade' || (g === 'walls' && kind === 'albedo') ? `/textures/${g}_${kind}.webp` : `/textures/${g}_${kind}_md.webp`);
+    const full = mem >= 8 && !this.touch && this.renderer.capabilities.maxTextureSize >= 4096;
+    // (an atlas that is small already has no smaller copy: the optimiser lists those that do)
+    const medium = new Set(full ? [] : this.meta?.medium);
+    const sharp = (g: string, kind: string) => `/textures/${g}_${kind}${medium.has(`${g}_${kind}`) ? '_md' : ''}.webp`;
     const [cur, other]: ('evening' | 'day')[] = this.firstLight === 'evening' ? ['evening', 'day'] : ['day', 'evening'];
     const slot = (state: 'evening' | 'day') => (state === 'evening' ? 'lightA' : 'lightB');
     try {
       // the light on view first: each surface swaps once its colour and its light are both in
       const plate = load(`/textures/window_${cur}.webp`, true);
-      await Promise.all(
-        this.baked.map(async (m) => {
-          const g = m.userData.atlas as string;
-          const [albedo, light] = await Promise.all([load(sharp(g, 'albedo'), false), load(sharp(g, `light_${cur}`), false)]);
-          if (this.disposed) return;
-          this.swapTexture(m, 'albedoMap', albedo);
-          this.swapTexture(m, slot(cur), light);
-        }),
-      );
+      const front = [...this.baked];
+      const now = async (m: THREE.ShaderMaterial) => {
+        const g = m.userData.atlas as string;
+        const [albedo, light] = await Promise.all([load(sharp(g, 'albedo'), false), load(sharp(g, `light_${cur}`), false)]);
+        if (this.disposed) return;
+        this.swapTexture(m, 'albedoMap', albedo);
+        this.swapTexture(m, slot(cur), light);
+      };
+      await Promise.all(front.map(now));
       this.windowView?.setTextures(cur, { plate: await plate });
+      // the plaster's relief: a scan of a real wall, normals tiled over the walls and the ceiling
+      if (this.surfaces) {
+        const relief = await gate(() => loadTexture(asset('/textures/plaster_n.webp'), { srgb: false, flipY: true, aniso }));
+        relief.wrapS = relief.wrapT = THREE.RepeatWrapping;
+        this.surfaces.reliefMap.value = await this.upload(relief);
+      }
       // then the other light, once its own previews are in place
       await this.otherState;
+      if (this.disposed) return false;
+      await Promise.all(this.baked.filter((m) => !front.includes(m)).map(now));
       if (this.disposed) return false;
       const [otherPlate, ...lights] = await Promise.all([load(`/textures/window_${other}.webp`, true), ...this.baked.map((m) => load(sharp(m.userData.atlas as string, `light_${other}`), false))]);
       if (this.disposed) return false;
@@ -615,13 +736,28 @@ export class Studio {
     }
   }
 
-  /** Hand a texture to WebGL in a frame of its own (at once while the room is not animating). */
+  /** Hand a texture to WebGL in one of the next frames (at once while the room is not animating). */
   private upload(t: THREE.Texture): Promise<THREE.Texture> {
     if (!this.running || this.disposed) {
       if (!this.disposed) this.renderer.initTexture(t);
       return Promise.resolve(t);
     }
     return new Promise((res) => this.uploads.push([t, () => res(t)]));
+  }
+
+  /** One frame's share of the waiting textures: a big one on its own, or a few small ones together. */
+  private uploadSome(): void {
+    let room = UPLOAD_SHARE;
+    while (this.uploads.length && room > 0) {
+      const [t, done] = this.uploads[0];
+      const { width = 0, height = 0 } = (t.image ?? {}) as { width?: number; height?: number };
+      if (width * height > room && room < UPLOAD_SHARE) return;
+      this.uploads.shift();
+      this.renderer.initTexture(t);
+      done();
+      // (however small, each costs the browser a little: no more than six at once)
+      room -= Math.max(width * height, UPLOAD_SHARE / 6);
+    }
   }
 
   private swapTexture(m: THREE.ShaderMaterial, uniform: string, tex: THREE.Texture): void {
@@ -643,11 +779,19 @@ export class Studio {
     on(canvas, 'pointermove', (e) => this.onPointerMove(e as PointerEvent));
     on(canvas, 'pointerdown', (e) => this.onPointerDown(e as PointerEvent));
     on(canvas, 'pointerup', (e) => this.onPointerUp(e as PointerEvent));
-    on(canvas, 'pointerleave', () => {
+    on(canvas, 'touchmove', ownSwipe, { passive: false });
+    // (a phone reports a lifted finger as leaving too: then the view stays where it was swiped to)
+    on(canvas, 'pointerleave', (e) => {
       this.pointer.set(2, 2);
       this.hud.showTip(null);
       this.screen.pointer(0, 0, 'leave');
-      this.rig.setPointer(0, 0);
+      if ((e as PointerEvent).pointerType === 'mouse') this.rig.setPointer(0, 0);
+    });
+    // the system took the finger over (a call, a gesture at the edge): the swipe ends where it is
+    on(canvas, 'pointercancel', () => {
+      this.down = null;
+      this.dragLook = false;
+      if (!this.rig.roams) this.rig.setPointer(0, 0);
     });
     on(canvas, 'wheel', (e) => this.onWheel(e as WheelEvent), { passive: false });
     on(window, 'keydown', (e) => this.onKey(e as KeyboardEvent));
@@ -671,10 +815,42 @@ export class Studio {
     this.exposeHooks();
     if (!this.capture) window.setTimeout(() => this.nudge(), 9000);
     void this.screen.prefetch();
-    this.otherState = (this.loadOther?.() ?? Promise.resolve()).catch(() => undefined).then(() => void (this.otherSettled = true));
+    const quietly = (job?: () => Promise<void>) => (job?.() ?? Promise.resolve()).catch(() => undefined);
+    // (each on its own: should the wall behind fail to arrive, the other light still does)
+    this.otherState = quietly(this.loadRear)
+      .then(() => quietly(this.loadOther))
+      .then(() => void (this.otherSettled = true));
     this.sharpening = this.sharpen();
+    void this.sharpening.then(() => (this.settled = true));
     if (!this.capture) this.resume();
     canvas.focus({ preventScroll: true });
+  }
+
+  /** Let a baked mesh fade in over half a second. */
+  private arrive(mesh: THREE.Mesh): void {
+    if (this.capture) return;
+    // Three.js compiles a shader once more for a see-through material. So the first frame draws the
+    // mesh solid, but none of its triangles: it gets the shader the room already uses, and keeps it.
+    mesh.geometry.setDrawRange(0, 0);
+    this.arriving = { mesh, drawn: false };
+  }
+
+  private fadeIn(dt: number): void {
+    const a = this.arriving!;
+    if (!a.drawn) {
+      a.drawn = true;
+      return;
+    }
+    const m = a.mesh.material as THREE.ShaderMaterial;
+    if (!m.transparent) {
+      a.mesh.geometry.setDrawRange(0, Infinity);
+      m.transparent = true;
+      m.uniforms.seen.value = 0;
+    }
+    m.uniforms.seen.value = Math.min(1, m.uniforms.seen.value + dt / 0.5);
+    if (m.uniforms.seen.value < 1) return;
+    m.transparent = false;
+    this.arriving = undefined;
   }
 
   /** Once per browser: point at the side-quest wall, which is behind the visitor. */
@@ -693,13 +869,15 @@ export class Studio {
   private exposeHooks(): void {
     const api = {
       ready: true,
-      info: () => ({ focus: this.focus, module: this.screen.current, screenReady: this.screen.ready, night: this.night, dpr: this.dpr, size: [this.renderer.domElement.width, this.renderer.domElement.height] }),
+      info: () => ({ focus: this.focus, arriving: this.arriving ? ((this.arriving.mesh.material as THREE.ShaderMaterial).uniforms.seen.value as number) : null, module: this.screen.current, screenReady: this.screen.ready, night: this.night, dpr: this.dpr, size: [this.renderer.domElement.width, this.renderer.domElement.height] }),
       prefetched: () => this.screen.prefetch().then(() => true),
       sharpened: () => this.sharpening ?? Promise.resolve(false),
       window: (state: 'evening' | 'day', v: { hfov?: number; yaw?: number; pitch?: number; gain?: number }) => this.windowView?.frame(state, v),
-      rain: (v: number) => this.windowView && (this.windowView.rain = v),
+      rain: (v: number) => this.windowView && (this.windowView.rain = this.windowView['wet'] = v),
       post: (on: boolean) => this.post && (this.post.enabled = on),
-      exposure: (v: number) => (this.renderer.toneMappingExposure = v),
+      exposure: (v: number) => (this.exposure = v),
+      // (pictures and tests only) the shared uniforms, for tuning the look on screen
+      tune: this.capture ? { air: this.air, surfaces: this.surfaces, reflect: this.reflect, motion: this.motion, baked: this.baked, scene: this.scene, camera: this.rig.camera, view: this.windowView, state: (t: number) => this.applyState(t) } : undefined,
       open: (id: FolioId, page = 0) => this.openDossier(id, page),
       use: (id: string) => this.use(id),
       turn: (dir: number) => this.turnPage(dir),
@@ -887,28 +1065,26 @@ export class Studio {
       this.dayT = this.dayGoal > this.dayT ? Math.min(this.dayGoal, this.dayT + step) : Math.max(this.dayGoal, this.dayT - step);
       this.applyState(this.dayT);
     }
-    this.windowView?.update(dt, this.time, this.rig.camera, this.reduceMotion);
+    this.windowView?.update(dt, this.time, this.rig.camera, this.reduceMotion, this.renderer.domElement.height);
     this.screen.update(dt);
     this.arcade?.update(dt);
     // the room recedes a little while something is held up to read
     const reading = this.inHand ? 1 : 0;
     this.motion.dim.value += (reading - this.motion.dim.value) * Math.min(1, dt * 4);
+    this.desk?.setLight(this.dayT, this.motion.dim.value);
+    this.shelf?.setLight(this.dayT, this.motion.dim.value);
     if (this.hotspots) {
       const r = this.renderer.domElement;
-      this.hotspots.update(this.rig.camera, this.focus, !this.inHand && this.rig.speed < 0.3, r.clientWidth, r.clientHeight);
+      // names wait until the camera is there: shown on the way, they would sit on the wrong things
+      this.hotspots.update(this.rig.camera, this.focus, !this.inHand && !this.rig.underway && this.rig.speed < 0.3, r.clientWidth, r.clientHeight, this.hud.clear);
       this.hotspots.nameAll(this.time < this.namedUntil && !this.inHand);
     }
-    if (this.flame) {
-      // a steady flame: a flicker at 13 Hz, bloomed, pulsed the whole corner
-      (this.flame.material as THREE.SpriteMaterial).opacity = (1 - this.dayT) * 0.95;
-    }
-    // one waiting texture goes to WebGL per frame
-    const up = this.uploads.shift();
-    if (up) {
-      this.renderer.initTexture(up[0]);
-      up[1]();
-    }
+    for (const f of this.flames) f.set(1 - this.dayT);
+    this.clock?.update();
+    if (this.arriving) this.fadeIn(dt);
+    this.uploadSome();
     if (!draw) return;
+    this.renderer.toneMappingExposure = this.exposure * 2 ** THREE.MathUtils.lerp(this.iris[0].value, this.iris[1].value, this.dayT);
     this.renderer.render(this.scene, this.rig.camera);
     this.post?.render(this.renderer, this.scene, this.rig.camera, this.reduceMotion ? 0 : this.time, 1 - this.dayT);
     if (!this.capture) this.adapt(dt);
@@ -916,24 +1092,21 @@ export class Studio {
 
   private physics(h: number): void {
     this.rig.step(h);
+    for (const g of this.iris) g.step(h);
+    this.windowView?.step(h);
     this.shelf?.step(h);
     this.desk?.step(h);
     this.turntable?.step(h);
   }
 
-  /** Lower the pixel ratio when frames run long; raise it back carefully. */
+  /** As sharp and as rich as this machine can draw without dropping frames (core/pace.ts). */
   private adapt(dt: number): void {
-    this.frameTimes.push(dt);
-    if (this.frameTimes.length < 90) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    this.frameTimes.length = 0;
-    // on a standard-density screen a fast GPU may draw at up to 1.5x and let the browser scale it
-    // down: thin edges (the display's bezel, the sideboard's ribs) no longer crawl as the view moves
-    const max = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
-    if (avg > 1 / 34 && this.post?.enabled && this.dpr <= 1) this.post.enabled = false; // the glow goes first
-    if (avg > 1 / 40 && this.dpr > 0.75) this.dpr = Math.max(0.75, this.dpr - 0.25);
-    else if (avg < 1 / 58 && this.dpr < max) this.dpr = Math.min(max, this.dpr + 0.25);
-    else return;
+    const to = this.pace.frame(dt, this.time, this.settled);
+    if (!to) return;
+    if (this.post) this.post.enabled = to.glow;
+    if (this.surfaces) this.surfaces.fine.value = to.relief ? 1 : 0;
+    if (to.dpr === this.dpr) return;
+    this.dpr = to.dpr;
     this.renderer.setPixelRatio(this.dpr);
     this.resize();
   }
@@ -943,25 +1116,45 @@ export class Studio {
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.stale = true;
-    this.rig?.setAspect(w / h);
+    if (this.rig) {
+      const roamed = this.rig.roams;
+      this.rig.setAspect(w / h);
+      this.hangWindow();
+      // a phone turned on its side may show the whole view after all, or no longer
+      // (the television and the film have hints of their own)
+      if (this.rig.roams !== roamed && this.focus !== 'crt' && !this.screen.introPlaying) this.hud.setHint(this.hintFor(this.focus));
+    }
+    this.hud?.resized();
     this.post?.setSize(w * this.dpr, h * this.dpr);
+  }
+
+  /**
+   * Hang the photographs outside for the view at hand: none of it looks past their edges, and at
+   * the window and the telescope they are seen from exactly where they were taken.
+   */
+  private hangWindow(duration = 0): void {
+    const sees = (f: Focus) => this.rig.extremes(this.poses[f] ?? this.poses.home, LOOKS[f] ?? LOOKS.home);
+    this.windowView?.aim(sees(this.focus), sees(this.focus === 'scope' ? 'scope' : 'window')[0].position, duration);
   }
 
   // ------------------------------------------------------------------ state
 
   private applyState(t: number): void {
     for (const m of this.baked) m.uniforms.mixT.value = t;
+    this.glassMix.value = t;
     this.windowView?.setState(t);
     for (const m of this.emitters) m.emissiveIntensity = (m.userData.glowStrength as number) * (1 - t);
     this.scene.environment = (t < 0.5 ? (this.envs.evening ?? this.envs.day) : (this.envs.day ?? this.envs.evening)) ?? null;
     this.scene.environmentIntensity = 1;
     this.warmLight.intensity = 1.2 * (1 - t);
     this.sunLight.intensity = 1.4 * t;
+    this.air.airLight.value.setRGB(1.0, 0.84, 0.62).multiplyScalar(0.012 * t);
     this.screen?.setNight(t < 0.5);
     // paper under a reading lamp in the evening, in daylight by day
     this.paperTint.setRGB(0.95 + 0.05 * t, 0.91 + 0.09 * t, 0.83 + 0.15 * t);
     for (const e of this.shelf?.list ?? []) e.book.setTint(this.paperTint);
     this.desk?.setTint(this.paperTint);
+    this.turntable?.setLight(t);
   }
 
   private setNight(night: boolean): void {
@@ -994,20 +1187,34 @@ export class Studio {
     this.hud.setSound(on);
   }
 
+  /** On a narrow touch screen a view is wider than the picture: its hint starts with how to see the rest. */
+  private hintFor(f: Focus): string {
+    return this.touch && this.rig.roams ? `Swipe to see the rest · ${HINTS[f]}` : HINTS[f];
+  }
+
   private setFocus(f: Focus): void {
     if (f !== 'desk' && this.screen.introPlaying) this.screen.skipIntro();
     const arriving = f !== this.focus;
     this.focus = f;
     const pose = this.poses[f] ?? this.poses.home;
-    this.rig.goTo(pose, f === 'home' ? 1.5 : 1.25);
+    const time = f === 'home' ? 1.5 : 1.25;
+    this.rig.goTo(pose, time);
     if (!this.inHand) this.rig.setLook(LOOKS[f] ?? LOOKS.home);
+    // (a mouse keeps its place; a finger has left the screen)
+    if (this.finger) this.rig.setPointer(0, 0);
+    this.hangWindow(time);
+    this.iris.forEach((g, i) => {
+      g.freq = 1 / time;
+      g.to(IRIS[f]?.[i] ?? 0);
+    });
     this.screen.attention(f === 'desk');
     this.hud.setFocused(f !== 'home');
     this.hud.atWall(atWall(f));
-    this.hud.setHint(HINTS[f]);
+    this.hud.setHint(this.hintFor(f));
     this.hud.showCaption(null);
     if (f === 'home' || f === 'objects' || f === 'quests' || f === 'board' || f === 'run' || f === 'console') this.namedUntil = this.time + 1.6 + 3.5;
     if (f === 'window') this.windowView?.hurry();
+    this.host.classList.toggle('is-scope', f === 'scope');
     if (f === 'desk') this.adoption.mark('desk');
     if (f === 'window') this.adoption.mark('window');
     if (atWall(f)) this.adoption.mark('quests');
@@ -1275,6 +1482,18 @@ export class Studio {
         return this.setFocus('desk');
       case 'window':
         return this.setFocus(this.focus === 'window' ? 'home' : 'window');
+      case 'telescope':
+        return this.setFocus(this.focus === 'scope' ? 'window' : 'scope');
+      case 'clock':
+        if (this.focus !== 'quests' && this.focus !== 'board') this.setFocus('quests');
+        return this.hud.showCaption({ title: `${captions.clock.title}: ${WallClock.now().label}`, text: captions.clock.text });
+      case 'garden': {
+        const wet = (this.windowView?.rain ?? 0) > 0;
+        return this.hud.showCaption({ ...captions.garden, actions: this.night ? [{ label: wet ? 'Stop the rain' : 'Let it rain', act: 'rain', quiet: wet }] : undefined });
+      }
+      case 'basket':
+        if (this.focus !== 'quests') this.setFocus('quests');
+        return this.hud.showCaption(captions.basket);
       case 'lights':
         return this.setNight(!this.night);
       case 'record':
@@ -1309,7 +1528,9 @@ export class Studio {
       case 'shoes':
       case 'bib':
       case 'medal': {
-        if (this.focus !== 'run') this.setFocus('run');
+        // the shoes are worth crouching for
+        const view = id === 'shoes' && this.poses.shoes ? 'shoes' : 'run';
+        if (this.focus !== view) this.setFocus(view);
         const c = captions[id];
         return this.hud.showCaption({
           ...c,
@@ -1361,6 +1582,12 @@ export class Studio {
     if (id.startsWith('open:')) {
       this.hud.showCaption(null);
       return this.openDossier(id.slice(5) as FolioId);
+    }
+    if (id === 'rain') {
+      if (!this.windowView) return;
+      this.windowView.rain = this.windowView.rain > 0 ? 0 : 0.45;
+      this.hud.announce(this.windowView.rain ? 'It starts to rain over the balcony.' : 'The rain stops.');
+      return this.use('garden');
     }
     if (id.startsWith('case:')) {
       this.hud.showCaption(null);
@@ -1486,6 +1713,7 @@ export class Studio {
 
   private onPointerMove(e: PointerEvent): void {
     this.ndc(e);
+    this.finger = e.pointerType !== 'mouse';
     if (this.inHand) {
       if (this.down && e.pointerType !== 'mouse') return;
       const t = this.handTarget();
@@ -1497,7 +1725,7 @@ export class Studio {
       const dx = e.clientX - this.down.x;
       const dy = e.clientY - this.down.y;
       if (Math.hypot(dx, dy) > 8) this.dragLook = true;
-      if (this.dragLook) this.rig.setPointer(THREE.MathUtils.clamp(-dx / 200, -1, 1), THREE.MathUtils.clamp(dy / 200, -1, 1));
+      if (this.dragLook) this.rig.setPointer(THREE.MathUtils.clamp(this.down.aside - dx / this.rig.swipe(this.renderer.domElement.clientWidth), -1, 1), THREE.MathUtils.clamp(dy / 200, -1, 1), true);
       return;
     }
     if (e.pointerType === 'mouse') this.rig.setPointer(this.pointer.x, this.pointer.y);
@@ -1526,7 +1754,8 @@ export class Studio {
     else if (hitId === 'cv' || hitId === 'phone' || hitId === 'notebook' || hitId === 'runlog') label = `${label} · pick up`;
     else if (hitId.startsWith('quest:')) label = this.focus === 'board' ? `${label} · read` : 'Side quests · step closer';
     else if (hitId === 'board') label = this.focus === 'board' ? 'Step back' : 'Side quests · step closer';
-    else if (hitId === 'shoes' || hitId === 'bib' || hitId === 'medal') label = this.focus === 'run' ? label : `${label} · the runner’s corner`;
+    else if (hitId === 'shoes' && this.focus === 'run') label = `${label} · step closer`;
+    else if (hitId === 'shoes' || hitId === 'bib' || hitId === 'medal') label = this.focus === 'run' || this.focus === 'shoes' ? label : `${label} · the runner’s corner`;
     else if (hitId === 'console') label = this.arcade?.discIn ? 'Retro console · to the television' : this.focus === 'console' ? 'Retro console · put the disc in' : 'Retro console · step closer';
     else if (hitId === 'disc') label = this.arcade?.discIn ? 'The disc is in · play' : 'Yellow disc · put it in';
     else if (hitId === 'crt') label = !this.arcade?.discIn ? 'The television · put the disc in first' : this.focus !== 'crt' ? 'The television · play' : this.arcade.playing ? '' : 'Press start';
@@ -1537,8 +1766,9 @@ export class Studio {
   }
 
   private onPointerDown(e: PointerEvent): void {
-    this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), aside: this.rig.roams ? this.rig.aside : 0 };
     this.dragLook = false;
+    this.finger = e.pointerType !== 'mouse';
     this.ndc(e);
     if (this.inHand) return;
     const hit = this.pick();
@@ -1564,7 +1794,8 @@ export class Studio {
     }
     if (this.dragLook) {
       this.dragLook = false;
-      this.rig.setPointer(0, 0);
+      // a view wider than the screen stays where the finger left it, so what it uncovered can be tapped
+      this.rig.setPointer(this.rig.roams ? this.rig.aside : 0, 0, this.rig.roams);
       return;
     }
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
@@ -1708,6 +1939,10 @@ export class Studio {
       this.screenMesh ? { id: 'display', label: 'Sit at the desk', at: centre('screen', 0.12)!, focus: ['home'] } : null,
       { id: 'objects', label: 'On the desk', at: v3([0.32, 0.86, -1.72]), focus: ['home'] },
       { id: 'window', label: 'Budapest, outside', at: v3([0.62, 2.05, -2.3]), focus: ['home'] },
+      // on the upper end of the tube, the first of it to come into sight from the window
+      at('telescope') && { id: 'telescope', label: 'Telescope · look closer', at: at('telescope')!.add(new THREE.Vector3(0.018, 0.05, -0.115)), focus: ['home', 'window'] },
+      at('garden', 0.02) && { id: 'garden', label: 'Balcony flowers', at: at('garden', 0.02)!, focus: ['window'] },
+      at('clock') && { id: 'clock', label: 'Budapest time', at: at('clock')!, focus: ['quests'] },
       at('cards', 0.03) && { id: 'cards', label: 'Business cards', at: at('cards', 0.03)!, focus: ['objects'] },
       at('phone', 0.02) && { id: 'phone', label: 'Phone', at: at('phone', 0.02)!, focus: ['objects'] },
       at('cv', 0.02) && { id: 'cv', label: 'CV', at: at('cv', 0.02)!, focus: ['objects'] },

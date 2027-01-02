@@ -11,16 +11,16 @@ import math
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
-from . import materials as M
+from . import keyboard, materials as M
+from .books import COLORS as BOOK_COLORS, book, stack as book_stack
 from .furniture import DESK, SHELF, SHELF_Z, SIDEBOARD, group_parent, parent_all
 from .room import X0, Y1, WIN_Z0
-from .util import RNG, add_bevel, add_box, box, cylinder, mesh_object, revolve, smooth, sphere, tag, tube_along
+from .util import RNG, add_bevel, add_box, bent_sheet, box, cylinder, mesh_object, milled_tray, picture_frame, revolve, smooth, smooth_by_angle, sphere, sweep, tag, tube_along
 
 FOLIO_COLORS = ['#E9E4DA', '#A9B8A4', '#8FA9C4', '#1D2D3D', '#C9A27C', '#D9C9AE', '#C8432B', '#416180']
 FOLIO_IDS = ['hello', 'approach', 'role', 'work', 'career', 'toolkit', 'faq', 'contact']
-BOOK_COLORS = ['#D9CFBF', '#A9B8A4', '#8FA9C4', '#1D2D3D', '#C9A27C', '#E9E4DA', '#B5483A', '#6E7F8F', '#F2EFE9', '#3F4246', '#CFC4AE']
 
 DISPLAY_ROT = math.radians(15)
 DISPLAY_POS = (DESK['x'] - 0.12, DESK['y'] + 0.1)
@@ -57,12 +57,25 @@ def build_display(coll_dyn, coll_props) -> dict:
     alu = M.metal('#CDCFD3', 'aluminium', 0.3)
     black = M.matte('#0B0C0E', 'bezel_black', 0.12)
     parts = []
-    base = box('display_base', (0.2, 0.17, 0.008), (0, 0.03, 0.004), coll_dyn, alu, bevel=0.003)
-    stand = box('display_stand', (0.13, 0.012, 0.3), (0, 0.075, 0.16), coll_dyn, alu, bevel=0.002)
-    stand.rotation_euler.x = math.radians(-9)
-    body = box('display_body', (0.64, 0.014, 0.404), (0, 0.0, 0.33), coll_dyn, alu, bevel=0.004)
+    # one plate of aluminium bent into foot and neck, a hinge barrel behind the panel
+    r, lean = 0.016, math.radians(8)
+    foot, heel = -0.066, 0.094
+    turn = math.pi / 2 + lean
+    path = [(foot, 0.0035), (heel, 0.0035)] + [(heel + r * math.sin(turn * i / 7), 0.0035 + r * (1 - math.cos(turn * i / 7))) for i in range(1, 8)]
+    y, z = path[-1]
+    path += [(y - math.sin(lean) * d, z + math.cos(lean) * d) for d in (0.14, 0.292)]
+    stand = bent_sheet('display_stand', path, lambda t: 0.072, 0.007, coll_dyn, alu)
+    smooth_by_angle(stand, 40)
+    hy, hz = path[-1][0] - 0.016, path[-1][1] - 0.02
+    barrel = cylinder('display_hinge', 0.012, 0.118, (0, 0, 0), coll_dyn, alu, segs=28, bevel=0.0015)
+    barrel.rotation_euler.y = math.pi / 2
+    barrel.location = (0, hy, hz)
+    arm = box('display_arm', (0.10, max(0.006, hy - 0.004), 0.016), (0, (hy + 0.006) / 2, hz), coll_dyn, alu, bevel=0.002)
+    body = box('display_body', (0.64, 0.014, 0.404), (0, 0.0, 0.33), coll_dyn, alu, bevel=0.0045, segments=4)
     bezel = box('display_bezel', (0.632, 0.002, 0.396), (0, -0.0072, 0.33), coll_dyn, black, bevel=0.001)
-    parts = [base, stand, body, bezel]
+    for p in (barrel, arm, body):
+        smooth_by_angle(p, 50)
+    parts = [stand, barrel, arm, body, bezel]
     for p in parts:
         place(p, origin, DISPLAY_ROT)
         tag(p, dyn='display')
@@ -79,20 +92,7 @@ def build_display(coll_dyn, coll_props) -> dict:
     place(screen, origin, DISPLAY_ROT)
     tag(screen, dyn='screen', hit='screen', label='Display')
     # keyboard + trackpad (static, baked)
-    kb_mat = M.matte('#DADBDE', 'kb_alu', 0.5)
-    key_mat = M.matte('#F4F4F5', 'keycaps', 0.6)
-    kb = box('keyboard', (0.28, 0.115, 0.007), (-0.02, -0.29, 0.0035), coll_props, kb_mat, bevel=0.003)
-    keys = []
-    for r in range(5):
-        for c in range(14):
-            kx = -0.02 - 0.13 + c * 0.0186 + (0.004 if r % 2 else 0)
-            ky = -0.29 - 0.043 + r * 0.0195
-            if c == 13 and r % 2:
-                continue
-            keys.append(box(f'key_{r}_{c}', (0.0155, 0.0155, 0.003), (kx, ky, 0.0085), coll_props, key_mat, bevel=0.0018, segments=2))
-    pad = box('trackpad', (0.13, 0.105, 0.006), (0.215, -0.29, 0.003), coll_props, kb_mat, bevel=0.003)
-    statics = [kb, pad] + keys
-    for p in statics:
+    for p in keyboard.build(coll_props):
         place(p, origin, math.radians(4))
         tag(p, bake='props')
     return {'screen': screen, 'parts': parts}
@@ -110,18 +110,34 @@ def build_desk_things(coll, coll_dyn, art_paths: dict) -> dict:
     oak = M.oak('oak_small', 'light', 'X')
     # ---- mug, front right
     mug_pos = (0.47, 1.52, top)
-    mug = revolve('mug', [(0.0, 0.0), (0.038, 0.0), (0.041, 0.006), (0.043, 0.09), (0.04, 0.092), (0.037, 0.012), (0.0, 0.012)], coll, M.ceramic('#E7E0D3', 'ceramic_oat', 0.4), loc=mug_pos, segs=40, cap_bottom=False)
-    handle = tube_along('mug_handle', [(mug_pos[0] + 0.04, mug_pos[1], top + 0.07), (mug_pos[0] + 0.066, mug_pos[1], top + 0.066), (mug_pos[0] + 0.07, mug_pos[1], top + 0.045), (mug_pos[0] + 0.062, mug_pos[1], top + 0.028), (mug_pos[0] + 0.04, mug_pos[1], top + 0.025)], 0.006, coll, M.ceramic('#E7E0D3', 'ceramic_oat', 0.4))
-    coffee = cylinder('coffee', 0.037, 0.002, (mug_pos[0], mug_pos[1], top + 0.078), coll, M.matte('#3B2A20', 'coffee', 0.2), segs=32)
-    parts += [mug, handle, coffee]
+    # thrown stoneware: a bare clay foot, a speckled glaze that stops just above it, a pulled handle
+    oat = M.ceramic('#E7E0D3', 'ceramic_oat', 0.4)
+    foot = revolve('mug_foot', [(0.0, 0.0022), (0.0300, 0.0022), (0.0315, 0.0), (0.0352, 0.0), (0.0372, 0.0016), (0.0405, 0.0075), (0.0415, 0.0135)], coll, M.ceramic('#BE9877', 'terracotta_foot', 0.8), loc=mug_pos, segs=40, cap_bottom=False)
+    mug = revolve('mug', [(0.0413, 0.0126), (0.0419, 0.0140), (0.0424, 0.022), (0.0428, 0.046), (0.0427, 0.072), (0.0430, 0.0885), (0.0427, 0.0908), (0.0417, 0.0919), (0.0406, 0.0912), (0.0400, 0.0890), (0.0395, 0.070), (0.0390, 0.030), (0.0340, 0.0125), (0.0, 0.0115)],
+                  coll, oat, loc=mug_pos, segs=40, cap_bottom=False)
+    loop = []
+    for i in range(17):
+        a = math.radians(112 - 222 * i / 16)
+        loop.append((mug_pos[0] + 0.0455 + 0.0235 * math.cos(a) + 0.002 * math.sin(a), mug_pos[1], top + 0.0475 + 0.0245 * math.sin(a)))
+    loop[0], loop[-1] = (mug_pos[0] + 0.0395, mug_pos[1], top + 0.0712), (mug_pos[0] + 0.0395, mug_pos[1], top + 0.0238)
+    handle = sweep('mug_handle', loop, lambda t: (0.0072 - 0.0022 * t, 0.0044 - 0.0008 * math.sin(math.pi * t)), (0, 1, 0), coll, oat, segs=12, rounding=2.4)
+    coffee = cylinder('coffee', 0.0394, 0.002, (mug_pos[0], mug_pos[1], top + 0.078), coll, M.matte('#3B2A20', 'coffee', 0.2), segs=32)
+    parts += [foot, mug, handle, coffee]
     anchors['coffee'] = (mug_pos[0], mug_pos[1], top + 0.1)
     # ---- linen notebook with an elastic band, mid right: a movable group (the browser lifts it,
     # slips the band off and opens the front cover on its hinge); the pen stays on the desk
     nb_pos = (0.53, 1.8)
     rot = math.radians(-12)
     nb = notebook(coll_dyn, (nb_pos[0], nb_pos[1], top), rot)
-    pen = tube_along('pen', [(nb_pos[0] - 0.105, nb_pos[1] - 0.07, top + 0.005), (nb_pos[0] - 0.09, nb_pos[1] + 0.07, top + 0.005)], 0.0045, coll, M.matte('#1D1D1F', 'pen_black', 0.35))
-    parts.append(pen)
+    # the pen: a capped fineliner with a steel clip, its tip towards you
+    pen = revolve('pen', [(0.0005, 0.0), (0.0011, 0.003), (0.0036, 0.015), (0.0043, 0.019), (0.0043, 0.0825), (0.0049, 0.0832), (0.0049, 0.1385), (0.0043, 0.140), (0.0, 0.140)],
+                  coll, M.matte('#1D1D1F', 'pen_black', 0.35), segs=18)
+    clip = box('pen_clip', (0.0026, 0.0009, 0.044), (0, -0.0062, 0.114), coll, M.metal('#CDCFD3', 'aluminium', 0.3), bevel=0.0003, segments=1)
+    hold = box('pen_hold', (0.0026, 0.0022, 0.003), (0, -0.0052, 0.1345), coll, M.metal('#CDCFD3', 'aluminium', 0.3))
+    lay = Matrix.Translation((nb_pos[0] - 0.105, nb_pos[1] - 0.07, top + 0.0049)) @ Euler((-math.pi / 2, 0, -math.atan2(0.015, 0.14))).to_matrix().to_4x4()
+    for p in (pen, clip, hold):
+        p.matrix_basis = lay @ p.matrix_basis
+        parts.append(p)
     anchors['notebook'] = (nb_pos[0], nb_pos[1], top + 0.03)
     # ---- the printed CV: three A4 sheets under a binder clip, the top one is the real one-pager
     cv_pos = (0.27, 1.76)
@@ -165,11 +181,7 @@ def build_desk_things(coll, coll_dyn, art_paths: dict) -> dict:
     cd_rot = math.radians(6)
     tray_parent = group_parent('card_tray_grp', (cd_pos[0], cd_pos[1], top), cd_rot, coll)
     tray_parts = [
-        box('card_tray_base', (0.112, 0.074, 0.004), (0, 0, 0.002), coll, oak, bevel=0.0012),
-        box('card_tray_wall_f', (0.112, 0.006, 0.013), (0, -0.034, 0.0065), coll, oak, bevel=0.0015),
-        box('card_tray_wall_b', (0.112, 0.006, 0.013), (0, 0.034, 0.0065), coll, oak, bevel=0.0015),
-        box('card_tray_wall_l', (0.006, 0.062, 0.013), (-0.053, 0, 0.0065), coll, oak, bevel=0.0015),
-        box('card_tray_wall_r', (0.006, 0.062, 0.013), (0.053, 0, 0.0065), coll, oak, bevel=0.0015),
+        milled_tray('card_tray', (0.112, 0.074, 0.013), 0.006, 0.004, 0.009, coll, oak),
         box('card_stack', (0.089, 0.052, 0.009), (0, 0, 0.004 + 0.0045), coll, M.paper('#F4F0E6', 'card_stock'), bevel=0.0005, segments=2),
     ]
     parent_all(tray_parts, tray_parent)
@@ -178,9 +190,12 @@ def build_desk_things(coll, coll_dyn, art_paths: dict) -> dict:
     tag(card, dyn='card', hit='cards', label='Business cards')
     anchors['cards'] = (cd_pos[0], cd_pos[1], top + 0.014)
     # ---- two books, front left, with over-ear headphones resting on them
-    parts += book_stack('desk_books', (-0.66, 1.7, top), coll, n=2, rot=math.radians(-6))
-    parts += headphones(coll, (-0.66, 1.7, top + 0.064))
-    anchors['music'] = (-0.66, 1.7, top + 0.1)
+    stack = book_stack('desk_books', (-0.655, 1.66, top), coll, n=2, rot=math.radians(-6))
+    parts += stack
+    bpy.context.view_layer.update()
+    stack_top = max((ob.matrix_world @ Vector(c)).z for ob in stack for c in ob.bound_box)
+    parts += headphones(coll, (-0.655, 1.645, stack_top))
+    anchors['music'] = (-0.655, 1.66, top + 0.1)
     for p in parts:
         tag(p, bake='props')
     return {'parts': parts, 'anchors': anchors, 'armillary': rings, 'card': card, 'phone': screen, 'notebook': nb, 'cv': cv_sheet}
@@ -297,69 +312,25 @@ def armillary(coll_dyn, center) -> list:
     its origin at the centre so the browser can spin it about its own axis."""
     brass = M.metal('#C2A066', 'brass_bright', 0.24)
     R, r = 0.072, 0.0028
-    prof = [(R + r * math.cos(a), r * math.sin(a)) for a in [k * 2 * math.pi / 16 for k in range(17)]]
+    prof = [(R + r * math.cos(a), r * math.sin(a)) for a in [k * 2 * math.pi / 8 for k in range(9)]]
     rings = []
     for i, (rx, ry) in enumerate(((0.0, 0.0), (math.radians(90), 0.0), (math.radians(66.6), math.radians(20)))):
-        ring = revolve(f'arm_ring_{i}', prof, coll_dyn, brass, segs=96, cap_bottom=False)
+        ring = revolve(f'arm_ring_{i}', prof, coll_dyn, brass, segs=72, cap_bottom=False)
         ring.location = center
         ring.rotation_euler = (rx, ry, 0.0)
         tag(ring, dyn='armillary', ring=i, hit='globe', label='Armillary sphere')
         rings.append(ring)
-    core = sphere('arm_core', 0.016, center, coll_dyn, brass, segs=32, rings=16)
+    core = sphere('arm_core', 0.016, center, coll_dyn, brass, segs=24, rings=12)
     tag(core, dyn='armillary', ring=3, hit='globe', label='Armillary sphere')
     rings.append(core)
     return rings
 
 
-def headphones(coll, center) -> list:
-    """Over-ear headphones lying folded flat: two cups, a padded band arching between them."""
-    shell = M.matte('#2C2D30', 'hp_shell', 0.42)
-    pad = M.wool('#3A3B3E', 'hp_pad', 500.0)
-    alu = M.metal('#9A9DA3', 'hp_alu', 0.3)
-    cx, cy, cz = center
-    parts = []
-    sep = 0.085
-    for i, sx in enumerate((-1, 1)):
-        x = cx + sx * sep
-        parts.append(cylinder(f'hp_cup_{i}', 0.044, 0.03, (x, cy, cz + 0.015 + 0.012), coll, shell, segs=48, bevel=0.006))
-        parts.append(cylinder(f'hp_cushion_{i}', 0.041, 0.016, (x, cy, cz + 0.006), coll, pad, segs=48, bevel=0.006))
-        parts.append(tube_along(f'hp_yoke_{i}', [(x, cy + 0.04, cz + 0.03), (x, cy + 0.058, cz + 0.03)], 0.004, coll, alu))
-    arc = []
-    for k in range(25):
-        a = math.pi * k / 24
-        arc.append((cx - math.cos(a) * sep, cy + 0.058 + math.sin(a) * 0.075, cz + 0.03 + math.sin(a) * 0.004))
-    parts.append(tube_along('hp_band', arc, 0.0085, coll, shell))
-    parts.append(tube_along('hp_band_pad', [(p[0], p[1] - 0.004, p[2] - 0.005) for p in arc[5:20]], 0.0065, coll, pad))
-    return parts
-
-
-def book(name, w, d, t, loc, rot_z, color, coll, standing=True):
-    """A hardcover: coloured case with a cream page block. Standing books have the spine facing +x."""
-    cover = M.paper(color, f'cover_{color}')
-    pages = M.paper('#EFE8DA', 'pages')
-    if standing:
-        c = box(name, (d, t, w), (loc[0], loc[1], loc[2] + w / 2), coll, cover, bevel=0.0015, segments=2)
-        p = box(name + '_p', (d - 0.006, t - 0.004, w - 0.008), (loc[0] - 0.004, loc[1], loc[2] + w / 2), coll, pages)
-    else:
-        c = box(name, (d, w, t), (loc[0], loc[1], loc[2] + t / 2), coll, cover, bevel=0.0015, segments=2)
-        p = box(name + '_p', (d - 0.006, w - 0.008, t - 0.004), (loc[0] - 0.004, loc[1], loc[2] + t / 2), coll, pages)
-    for o in (c, p):
-        o.rotation_euler.z = rot_z
-    return [c, p]
-
-
-def book_stack(name, loc, coll, n=3, rot=0.0):
-    out = []
-    z = loc[2]
-    for i in range(n):
-        t = RNG.uniform(0.022, 0.04)
-        w = RNG.uniform(0.2, 0.25)
-        d = RNG.uniform(0.15, 0.18)
-        color = RNG.choice(BOOK_COLORS)
-        bs = book(f'{name}_{i}', w, d, t, (loc[0] + RNG.uniform(-0.01, 0.01), loc[1] + RNG.uniform(-0.01, 0.01), z), rot + RNG.uniform(-0.15, 0.15), color, coll, standing=False)
-        out += bs
-        z += t
-    return out
+def headphones(coll, center, rot=math.radians(-4)) -> list:
+    """Over-ear headphones lying on the books, cushions down (3D Builds)."""
+    from . import pieces as PC
+    parts, _, _ = PC.place('headphones', center, rot, coll)
+    return list(parts.values())
 
 
 # ------------------------------------------------------------------ shelves: dossiers + books
@@ -432,7 +403,7 @@ def build_shelf_things(coll_dyn, coll_props) -> dict:
     statics = []
     # an oak bookend, then books towards the door, and a sand vase at the end
     y_end = y_first - d['thick'] / 2 - 0.008
-    oak = M.oak('oak_bookend', 'light', 'X')
+    oak = M.oak('oak_bookend', 'light', 'Z')
     statics.append(box('bookend', (0.15, 0.022, 0.16), (X0 + 0.02 + 0.075, y_end - 0.011, z_low + 0.08), coll_props, oak, bevel=0.003))
     yb = y_end - 0.03
     for i in range(8):
@@ -463,144 +434,46 @@ RECORD_Y = 1.2
 
 
 def build_record_player(coll_dyn, coll_props) -> dict:
+    """A belt-drive turntable on an oak plinth (3D Builds), its front to the room. The platter with
+    its mat, the record and the tonearm are separate nodes the browser turns; each keeps its origin
+    on its own axis, and the arm is drawn at rest in its clip."""
+    from . import pieces as PC
+    from .util import join
     s = SIDEBOARD
-    cx = s['x0'] + s['depth'] / 2 + 0.01
+    cx = s['x0'] + s['depth'] / 2 + 0.012
     cy = RECORD_Y
     z = s['z1']
-    oak = M.oak('oak_plinth', 'warm', 'Y')
-    plinth = box('tt_plinth', (0.34, 0.44, 0.07), (cx, cy, z + 0.035), coll_props, oak, bevel=0.008)
-    feet = [cylinder(f'tt_foot_{i}', 0.02, 0.008, (cx + dx, cy + dy, z - 0.002), coll_props, M.matte('#1E1E20', 'rubber', 0.8), segs=20) for i, (dx, dy) in enumerate(((0.13, 0.18), (-0.13, 0.18), (0.13, -0.18), (-0.13, -0.18)))]
-    for f in feet:
-        f.location.z = z + 0.002
-    for p in [plinth] + feet:
-        tag(p, bake='props')
-    pz = z + 0.07
-    pcx, pcy = cx - 0.02, cy - 0.05
-    platter = cylinder('tt_platter', 0.15, 0.02, (pcx, pcy, pz + 0.01), coll_dyn, M.metal('#C4C6CA', 'alu_brushed', 0.38), segs=64)
+    parts, spec, at = PC.place('record_player', (cx, cy, z), math.radians(90), coll_props, moving=coll_dyn)
+    for k in ('plinth', 'tray', 'pads', 'hardware', 'rests', 'arm_base'):
+        if k in parts:
+            tag(parts[k], bake='props')
+
+    def merge(names, name):
+        loc = parts[names[0]].location.copy()
+        for n in names:
+            parts[n].location = (0, 0, 0)
+        bpy.context.view_layer.update()
+        ob = join([parts[n] for n in names], name, coll_dyn)
+        ob.location = loc
+        return ob
+
+    platter = merge(('platter', 'mat'), 'tt_platter')
     tag(platter, dyn='platter', hit='record', label='Record player')
-    record = cylinder('tt_record', 0.148, 0.0025, (pcx, pcy, pz + 0.0215), coll_dyn, M.matte('#111113', 'vinyl', 0.25), segs=96)
+    record = parts['record']
+    record.name = 'tt_record'
     tag(record, dyn='record', hit='record')
-    # Tonearm, origin at the pivot so it can swing onto the record.
-    pivot = Vector((cx + 0.11, cy + 0.15, pz))
-    base = cylinder('tt_arm_base', 0.022, 0.03, (0, 0, 0.015), coll_dyn, M.metal('#B9BBC0', 'alu_dark', 0.3), segs=32)
-    tube = tube_along('tt_arm_tube', [(0, 0, 0.032), (-0.03, -0.12, 0.034), (-0.045, -0.205, 0.03)], 0.0035, coll_dyn, M.metal('#D0D2D6', 'alu_bright', 0.25))
-    head = box('tt_headshell', (0.018, 0.04, 0.006), (-0.047, -0.222, 0.027), coll_dyn, M.matte('#1D1D1F', 'headshell', 0.4))
-    cw = cylinder('tt_counterweight', 0.012, 0.03, (0.008, 0.05, 0.032), coll_dyn, M.metal('#9EA1A6', 'alu_dark2', 0.35), segs=24)
-    cw.rotation_euler.x = math.radians(90)
-    from .util import join
-    arm = join([base, tube, head, cw], 'tonearm', coll_dyn)
-    arm.location = pivot  # parts were modelled around the origin, i.e. in pivot space
+    arm = merge(('arm', 'arm_dark', 'stylus'), 'tonearm')
     tag(arm, dyn='tonearm', hit='record')
-    return {'platter': platter, 'record': record, 'tonearm': arm, 'pivot': tuple(pivot), 'center': (cx, cy, z)}
+    a = spec['anchors']
+    return {'platter': platter, 'record': record, 'tonearm': arm, 'pivot': tuple(arm.location), 'center': (cx, cy, z),
+            'angles': {'start': a['lead_in_deg'], 'end': a['run_out_deg']}, 'record_top': a['record_top_z'] / 1000.0, 'label_r': a['record_label_radius'] / 1000.0}
 
 
 # ------------------------------------------------------------------ plants
 
-def leaf_mesh(bm, length, width, base: Vector, direction: Vector, up: Vector, cup=0.25, droop=0.25):
-    """Add a single leaf (folded ellipse) to a bmesh."""
-    segs = 7
-    verts_l, verts_r, mid = [], [], []
-    d = direction.normalized()
-    side = d.cross(up).normalized()
-    nrm = side.cross(d).normalized()
-    for i in range(segs + 1):
-        t = i / segs
-        wdt = width * math.sin(math.pi * min(1.0, t * 1.05)) * (1 - 0.15 * t)
-        p = base + d * (length * t) - nrm * (droop * length * t * t)
-        mid.append(bm.verts.new(p + nrm * (cup * wdt * 0.3)))
-        verts_l.append(bm.verts.new(p + side * wdt / 2))
-        verts_r.append(bm.verts.new(p - side * wdt / 2))
-    for i in range(segs):
-        bm.faces.new((verts_l[i], verts_l[i + 1], mid[i + 1], mid[i]))
-        bm.faces.new((mid[i], mid[i + 1], verts_r[i + 1], verts_r[i]))
-
-
 def pilea(name, loc, coll, size=1.0) -> list:
-    """Coin-leaf plant: round leaves on thin petioles fanning out from a short stem."""
-    bm = bmesh.new()
-    origin = Vector(loc)
-    leaves = 16
-    for i in range(leaves):
-        a = i * 2.4
-        tilt = RNG.uniform(0.35, 0.9)
-        L = RNG.uniform(0.08, 0.13) * size
-        dirv = Vector((math.cos(a) * math.sin(tilt), math.sin(a) * math.sin(tilt), math.cos(tilt)))
-        tip = origin + dirv * L
-        leaf_mesh(bm, 0.05 * size, 0.05 * size, tip, Vector((dirv.x, dirv.y, 0.2)).normalized(), Vector((0, 0, 1)), cup=0.5, droop=0.05)
-    ob = mesh_object(name, bm, coll, M.leaf('#4F6B45', 'leaf_pilea'))
-    tag(ob, sway='leaf', sway_base=float(origin.z), sway_height=0.16 * size)
-    sol = ob.modifiers.new('Solid', 'SOLIDIFY')
-    sol.thickness = 0.0015
-    smooth(ob)
-    stems = []
-    for i in range(leaves):
-        a = i * 2.4
-        tilt = RNG.uniform(0.35, 0.9)
-        L = RNG.uniform(0.07, 0.12) * size
-        dirv = Vector((math.cos(a) * math.sin(tilt), math.sin(a) * math.sin(tilt), math.cos(tilt)))
-        stems.append(tube_along(f'{name}_stem_{i}', [tuple(origin), tuple(origin + dirv * L)], 0.0015, coll, M.leaf('#6E8A55', 'stem_green')))
-    return [ob] + stems
-
-
-def big_plant(coll, loc=(-1.55, 1.84)) -> list:
-    """A tall ficus-like plant in a pale ceramic pot for the corner by the window."""
-    parts = []
-    pot = revolve('big_pot', [(0.0, 0.0), (0.16, 0.0), (0.2, 0.06), (0.215, 0.34), (0.21, 0.36), (0.19, 0.36), (0.19, 0.33), (0.0, 0.33)], coll, M.ceramic('#E4DED3', 'ceramic_pale', 0.55), loc=(loc[0], loc[1], 0), segs=56, cap_bottom=True)
-    soil = cylinder('big_soil', 0.19, 0.01, (loc[0], loc[1], 0.33), coll, M.matte('#3A2E26', 'soil', 0.95), segs=40)
-    parts += [pot, soil]
-    bark = M.oak('bark', 'warm', 'Z')
-    bm = bmesh.new()
-    stems = [
-        [(0, 0, 0.33), (0.02, 0.01, 0.9), (0.05, -0.02, 1.45), (0.06, 0.0, 1.85)],
-        [(0, 0, 0.33), (-0.04, 0.03, 0.8), (-0.12, 0.06, 1.25), (-0.18, 0.04, 1.55)],
-        [(0, 0, 0.33), (0.03, -0.03, 0.7), (0.14, -0.06, 1.05), (0.22, -0.1, 1.3)],
-    ]
-    for si, st in enumerate(stems):
-        pts = [(loc[0] + p[0], loc[1] + p[1], p[2]) for p in st]
-        parts.append(tube_along(f'big_stem_{si}', pts, 0.012 - si * 0.002, coll, bark))
-        # leaves along the upper part of each stem
-        n = 14 - si * 2
-        for k in range(n):
-            t = 0.35 + 0.65 * k / n
-            seg = min(int(t * (len(pts) - 1)), len(pts) - 2)
-            u = t * (len(pts) - 1) - seg
-            p0, p1 = Vector(pts[seg]), Vector(pts[seg + 1])
-            base = p0.lerp(p1, u)
-            a = k * 2.39996 + si
-            out = Vector((math.cos(a), math.sin(a), RNG.uniform(0.1, 0.7))).normalized()
-            L = RNG.uniform(0.2, 0.3)
-            leaf_mesh(bm, L, L * 0.62, base, out, Vector((0, 0, 1)), cup=0.35, droop=0.35)
-    leaves = mesh_object('big_leaves', bm, coll, M.leaf('#4B6A43', 'leaf_ficus'))
-    tag(leaves, sway='leaf', sway_base=0.6, sway_height=1.4)
-    sol = leaves.modifiers.new('Solid', 'SOLIDIFY')
-    sol.thickness = 0.002
-    smooth(leaves)
-    parts.append(leaves)
-    for p in parts:
-        tag(p, bake='props')
-    return parts
-
-
-def sill_things(coll) -> list:
-    parts = []
-    z = WIN_Z0
-    yy = Y1 + 0.1
-    pot = revolve('sill_pot', [(0.0, 0.0), (0.05, 0.0), (0.06, 0.09), (0.062, 0.095), (0.0, 0.095)], coll, M.ceramic('#C9785B', 'terracotta', 0.7, speckle=False), loc=(0.92, yy, z), segs=40)
-    parts.append(pot)
-    parts += pilea('sill_pilea', (0.92, yy, z + 0.095), coll, size=1.05)
-    # a tall bud vase with a dried stem, and a small candle holder
-    vase = revolve('sill_vase', [(0.0, 0.0), (0.03, 0.0), (0.045, 0.06), (0.03, 0.16), (0.012, 0.22), (0.014, 0.23), (0.0, 0.23)], coll, M.ceramic('#1D2D3D', 'ceramic_navy', 0.3, speckle=False), loc=(-0.85, yy, z), segs=40)
-    parts.append(vase)
-    for i in range(3):
-        a = i * 2.1
-        tip = (-0.85 + math.cos(a) * 0.08, yy + math.sin(a) * 0.05, z + 0.5 + i * 0.05)
-        parts.append(tube_along(f'dried_{i}', [(-0.85, yy, z + 0.2), tip], 0.0015, coll, M.matte('#B59A72', 'dried_grass', 0.9)))
-        parts.append(sphere(f'dried_head_{i}', 0.012, tip, coll, M.wool('#D8C6A2', 'grass_fluff', 600.0), segs=10, rings=6, scale=(1, 1, 2.2)))
-    holder = revolve('sill_candle_holder', [(0.0, 0.0), (0.035, 0.0), (0.036, 0.04), (0.03, 0.04), (0.03, 0.008), (0.0, 0.008)], coll, glass_tint(), loc=(-0.55, yy, z), segs=32)
-    parts.append(holder)
-    for p in parts:
-        tag(p, bake='props')
-    return parts
+    from . import plants
+    return plants.coin_plant(name, loc, coll, size)
 
 
 def glass_tint():
@@ -639,12 +512,18 @@ def sideboard_things(coll, art_paths: dict) -> dict:
         tip = (cx + 0.1 + math.cos(a) * 0.07, 0.5 + math.sin(a) * 0.05, z + 0.4 + i * 0.03)
         parts.append(tube_along(f'sb_stem_{i}', [(cx + 0.1, 0.5, z + 0.18), tip], 0.0014, coll, M.matte('#B59A72', 'dried_grass', 0.9)))
         parts.append(sphere(f'sb_stem_head_{i}', 0.011, tip, coll, M.wool('#D8C6A2', 'grass_fluff', 600.0), segs=10, rings=6, scale=(1, 1, 2.2)))
-    # a pillar candle in a smoked glass, the evening's small light
+    # a candle poured into a glazed cup, the evening's small light: the wax climbs a little at the
+    # wall and has melted round the wick
     cpos = (cx + 0.1, 0.92)
-    glass = revolve('sb_candle_glass', [(0.0, 0.0), (0.042, 0.0), (0.044, 0.004), (0.044, 0.09), (0.04, 0.09), (0.04, 0.008), (0.0, 0.008)], coll, glass_tint(), loc=(cpos[0], cpos[1], z), segs=40)
-    wax = cylinder('sb_candle', 0.036, 0.06, (cpos[0], cpos[1], z + 0.008 + 0.03), coll, M.matte('#F4EEDF', 'wax', 0.6), segs=40)
-    wick = tube_along('sb_wick', [(cpos[0], cpos[1], z + 0.067), (cpos[0], cpos[1], z + 0.077)], 0.0012, coll, M.matte('#1A1A1A', 'wick', 0.9))
-    parts += [glass, wax, wick]
+    at = (cpos[0], cpos[1], z)
+    glass = revolve('sb_candle_glass', [(0.0, 0.0), (0.040, 0.0), (0.0432, 0.0016), (0.044, 0.005), (0.044, 0.0875), (0.0434, 0.0893), (0.042, 0.09), (0.0406, 0.0893), (0.04, 0.0875), (0.04, 0.066)], coll, glass_tint(), loc=at, segs=48)
+    wax = revolve('sb_candle', [(0.0399, 0.0702), (0.0386, 0.0686), (0.036, 0.0679), (0.028, 0.0676), (0.021, 0.0668), (0.016, 0.0656)], coll, M.matte('#F4EEDF', 'wax', 0.6), loc=at, segs=48, cap_bottom=False)
+    pool = revolve('sb_candle_pool', [(0.016, 0.0656), (0.0, 0.0656)], coll, M.matte('#EBDDBE', 'wax_pool', 0.1), loc=at, segs=48, cap_bottom=False)
+    wick = tube_along('sb_wick', [(cpos[0] + a, cpos[1] + b, z + h) for a, b, h in ((0, 0, 0.0645), (0.0002, 0, 0.070), (0.0009, 0.0004, 0.0745), (0.0024, 0.001, 0.0775))], 0.0009, coll, M.matte('#1A1A1A', 'wick', 0.9))
+    for ob in (wax, pool):      # (open surfaces: make sure they look up)
+        if sum(f.normal.z * f.area for f in ob.data.polygons) < 0:
+            ob.data.flip_normals()
+    parts += [glass, wax, pool, wick]
     flame = (cpos[0], cpos[1], z + 0.09)
     # two books lying flat between the ceramics and the candle; the little lamp stands on them
     stack = book_stack('sb_books', (cx - 0.02, 0.66, z), coll, n=2, rot=math.radians(4))
@@ -667,19 +546,17 @@ def leaning_print(coll, image_path, base, size=(0.4, 0.5)) -> list:
     """An oak frame with a passe-partout, standing on the sideboard and leaning on the wall
     behind it (the picture faces +x, into the room)."""
     w, h = size
-    oak = M.oak('oak_frame', 'light', 'Z')
+    oak = M.oak('oak_frame', 'light', 'UV')
     t, d = 0.022, 0.024
     # built facing -y about its bottom edge, then turned to face +x and leaned back
     parent = group_parent('print_frame', base, math.radians(90), coll)
     parent.rotation_euler.x = math.radians(-9)
     parts = [
-        box('frame_top', (w, d, t), (0, 0, h - t / 2), coll, oak, bevel=0.002),
-        box('frame_bot', (w, d, t), (0, 0, t / 2), coll, oak, bevel=0.002),
-        box('frame_l', (t, d, h), (-w / 2 + t / 2, 0, h / 2), coll, oak, bevel=0.002),
-        box('frame_r', (t, d, h), (w / 2 - t / 2, 0, h / 2), coll, oak, bevel=0.002),
+        picture_frame('frame_bars', w, h, t, d / 2, -d / 2, coll, oak),
         box('frame_back', (w - 0.008, 0.004, h - 0.008), (0, 0.009, h / 2), coll, M.paper('#E9E2D4', 'frame_back')),
         box('passepartout', (w - 2 * t, 0.003, h - 2 * t), (0, 0.004, h / 2), coll, M.paper('#F5F2EC', 'passe_partout')),
     ]
+    parts[0].location.z = h / 2
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('ArtUV')
     pw, ph = w - 2 * t - 0.08, h - 2 * t - 0.1

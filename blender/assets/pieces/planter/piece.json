@@ -1,0 +1,34 @@
+{
+ "piece": "planter",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "trough.stl",
+   "material": "zinc"
+  },
+  {
+   "file": "hooks.stl",
+   "material": "zinc"
+  }
+ ],
+ "note": "The straps go over a 62 x 30 handrail behind the trough (+Y). Their flat undersides lie on the rail at z = 185, so with the rail top at 1000 the planter origin is at z = 815 and 127 in front of (toward -Y of) the rail centre line.",
+ "anchors": {
+  "hook_underside_z": 185,
+  "hook_inner_y": [
+   95.5,
+   158.5
+  ],
+  "rail_center_y": 127,
+  "rim_top_z": 170,
+  "inside_at_rim": [
+   764,
+   164
+  ],
+  "wall": 1.6,
+  "soil_z": 148,
+  "soil_size": [
+   764,
+   164
+  ]
+ }
+}

@@ -14,9 +14,10 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 
 import bpy  # noqa: E402
+import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
-from lib import arcade as A, art, cards, cozy as C, furniture as F, lighting as L, materials as M, props as P, room as R  # noqa: E402
+from lib import arcade as A, art, attention, cards, cozy as C, furniture as F, lighting as L, lookout as O, materials as M, plants as PL, props as P, room as R, scans, surfaces  # noqa: E402
 from lib.util import apply_modifiers, blender_to_three, collection, empty, join, reset_scene, tag, write_sway  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -24,14 +25,9 @@ OUT = os.path.join(ROOT, 'blender', 'out')
 PUBLIC = os.path.join(ROOT, 'public')
 WINDOW_PLATE = os.path.join(ROOT, 'public', 'textures', 'window_evening.webp')
 
-BAKE_GROUPS = ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes', 'arcade']
+BAKE_GROUPS = ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes', 'arcade', 'lookout']
 # materials of draped cloth: their own UVs (ArtUV) are a clean unwrap, kept as the bake islands
-SHEET_MATERIALS = {'knit_throw', 'throw_wool'}
-ATLAS_PRIORITY = {
-    # scale UV islands of surfaces the camera rarely sees so the texels go where they show
-    'ceiling': 0.45,
-    'skirt_b': 0.2,
-}
+SHEET_MATERIALS = {'throw_wool'}
 
 
 def build():
@@ -47,6 +43,11 @@ def build():
             del arts[k]
     # paper for the side-quest board, and the photographs and textures made for this room
     arts.update(cards.make_all(os.path.join(OUT, 'art')))
+    # boards and a parquet floor cut from scans of real oak
+    M.PLATES.update(scans.make_all(os.path.join(OUT, 'art')))
+    M.PLATES.update(floor=os.path.join(OUT, 'art', 'floor.png'), floor_h=os.path.join(OUT, 'art', 'floor_h.png'))
+    if not (os.path.exists(M.PLATES['floor']) and os.environ.get('KEEP_FLOOR')):
+        scans.parquet(M.PLATES['floor'], M.PLATES['floor_h'], R.X0, R.X1, R.Y0, R.Y1)
 
     c_floor = collection('BAKE_floor')
     c_walls = collection('BAKE_walls')
@@ -55,6 +56,7 @@ def build():
     c_quests = collection('BAKE_quests')
     c_shoes = collection('BAKE_shoes')
     c_arcade = collection('BAKE_arcade')
+    c_look = collection('BAKE_lookout')
     c_dyn = collection('DYN')
     c_hit = collection('HIT')
     c_meta = collection('META')
@@ -62,13 +64,14 @@ def build():
 
     # ---- geometry
     R.build_shell(c_floor, c_walls)
+    R.radiator(c_walls)
     F.build_desk(c_furn)
     chair = F.build_desk_chair(c_furn)
     F.build_sideboard(c_furn)
     F.build_shelves(c_furn)
     F.build_rug(c_furn, image=arts.get('rug'))
-    # a throw falls over the chair (cloth simulation against the shell and the seat cushion)
-    throw = C.build_throw(c_furn, [o for o in chair if o.name in ('chair_shell', 'chair_cushion')], arts.get('knit'))
+    # a folded wool throw over the back of the chair
+    throw = C.build_throw(c_furn, chair)
     pouf = C.build_pouf(c_furn, arts.get('knit'))
     pendant = F.build_pendant(c_furn, c_dyn)
     desk_lamp = F.build_desk_lamp(c_furn, c_dyn)
@@ -77,8 +80,7 @@ def build():
     desk = P.build_desk_things(c_props, c_dyn, arts)
     shelf = P.build_shelf_things(c_dyn, c_props)
     turntable = P.build_record_player(c_dyn, c_props)
-    P.big_plant(c_props)
-    P.sill_things(c_props)
+    PL.rubber_plant(c_props)
     side = P.sideboard_things(c_props, arts)
 
     # ---- the warm layer and the side quests
@@ -92,6 +94,14 @@ def build():
     runlog_pos = (0.6, R.Y1 + 0.06, R.WIN_Z0)
     C.build_runlog(c_dyn, runlog_pos, math.radians(80))
     quests = C.build_quest_wall(c_quests, c_dyn, arts)
+    basket = C.build_basket(c_props)
+    paper = C.build_paper_lantern(c_quests)
+    clock = C.build_clock(c_quests, c_dyn)
+    # ---- the lookout: a balcony in flower; on the sill a lantern, a telescope, plants
+    O.balcony(c_look)
+    O.sill_plants(c_look)
+    storm = O.lantern(c_look, c_dyn, (0.865, R.Y1 + 0.125, R.WIN_Z0), math.radians(-14))
+    scope = O.telescope(c_look, (0.285, R.Y1 + 0.10, R.WIN_Z0), math.radians(-9))
     # under the poster: a retro console that plays the portfolio's platformer; a football by the bench
     arc = A.build(c_arcade, c_dyn, c_quests, arts)
 
@@ -125,6 +135,11 @@ def build():
     P.hit_box('hit_chair', (0.62, 0.62, 0.86), (F.CHAIR['x'], F.CHAIR['y'], 0.43), c_hit, 'desk', 'Sit at the desk')
     tt = turntable['center']
     P.hit_box('hit_record', (0.38, 0.48, 0.16), (tt[0], tt[1], tt[2] + 0.08), c_hit, 'record', 'Record player')
+    P.hit_box('hit_telescope', (0.16, 0.3, 0.3), (0.285, R.Y1 + 0.10, R.WIN_Z0 + 0.15), c_hit, 'telescope', 'Telescope')
+    P.hit_box('hit_lantern', (0.15, 0.15, 0.27), (0.865, R.Y1 + 0.125, R.WIN_Z0 + 0.135), c_hit, 'lights', 'Storm lantern')
+    P.hit_box('hit_paper_lantern', (0.4, 0.4, 0.34), paper['light_pos'], c_hit, 'lights', 'Paper lantern')
+    P.hit_box('hit_basket', (0.34, 0.34, 0.36), (1.27, 1.83, 0.18), c_hit, 'basket', 'Recovery basket')
+    P.hit_box('hit_clock', (0.05, 0.24, 0.24), (C.CLOCK[0] - 0.02, C.CLOCK[1], C.CLOCK[2]), c_hit, 'clock', 'Budapest time')
     P.hit_box('hit_print', (0.12, 0.42, 0.52), (F.SIDEBOARD['x0'] + 0.06, 0.38, F.SIDEBOARD['z1'] + 0.26), c_hit, 'print', 'Print · Duna')
     # the desk objects (generous boxes: they are small)
     top = F.DESK['top']
@@ -142,7 +157,7 @@ def build():
     for key, (size, loc, label) in desk_hits.items():
         P.hit_box(f'hit_{key}', size, loc, c_hit, key, label)
     # the warm layer and the side quests
-    P.hit_box('hit_throw', (0.56, 0.14, 0.56), throw['hang'], c_hit, 'throw', 'Throw', rot_z=throw['yaw'])
+    P.hit_box('hit_throw', (0.40, 0.16, 0.42), throw['hang'], c_hit, 'throw', 'Throw', rot_z=F.CHAIR['rot'] - math.radians(16))
     P.hit_box('hit_pouf', (0.46, 0.46, 0.3), (pouf['top'][0], pouf['top'][1], 0.17), c_hit, 'pouf', 'Pouf')
     P.hit_box('hit_fairy', (R.WIN_X1 - R.WIN_X0 - 0.1, 0.08, 0.14), (0, R.Y1 + 0.03, R.WIN_Z1 - 0.07), c_hit, 'lights', 'Fairy lights')
     P.hit_box('hit_drawing', (0.03, 0.31, 0.24), (drawing[0] + 0.02, drawing[1], drawing[2]), c_hit, 'drawing', 'A drawing')
@@ -199,6 +214,8 @@ def build():
         'quests': {'pos': (-0.42, 0.28, 1.22), 'target': (R.X1, 0.36, 0.96), 'fit': (2.75, 2.2)},
         # the runner's corner: shoes under the window, the race number, the medal, the log on the sill
         'run': {'pos': (1.32, 0.86, 1.2), 'target': (0.72, R.Y1, 0.72), 'fit': (1.3, 1.62)},
+        # crouching by the running shoes
+        'shoes': {'pos': (1.0, 1.3, 0.4), 'target': (0.785, 1.965, 0.075), 'fit': (0.5, 0.31)},
         'board': {'pos': (0.42, C.BOARD['y'], C.BOARD['z']), 'target': (R.X1, C.BOARD['y'], C.BOARD['z']), 'fit': (1.36, 0.94)},
         # kneeling by the console corner: the stand from above, then the television's screen
         'console': {'pos': (0.64, -0.36, 1.02), 'target': (1.5, -0.48, 0.6), 'fit': (1.02, 0.68)},
@@ -217,6 +234,8 @@ def build():
         'mushroom': lamp['light_pos'],
         'sconce': quests['light_pos'],
         'sconce_aim': quests['aim'],
+        'paper_lantern': paper['light_pos'],
+        'lantern': storm['flame'],
     }
     for i, pos in enumerate(fairy['lights']):
         anchors[f'fairy_{i}'] = pos
@@ -243,13 +262,42 @@ def build():
 
     # ---- finalize bake groups: apply modifiers, merge, unwrap into one atlas each
     bpy.context.view_layer.update()
+    baked = {}
     for g in BAKE_GROUPS:
         coll = bpy.data.collections[f'BAKE_{g}']
         objs = [o for o in coll.all_objects if o.type in ('MESH', 'CURVE')]
-        merged = join(objs, f'bake_{g}', coll)
-        tag(merged, bake=g)
-        unwrap(merged, g)
-        merged.data.color_attributes.active_color = merged.data.color_attributes['sway']
+        baked[g] = join(objs, f'bake_{g}', coll)
+        tag(baked[g], bake=g)
+        unwrap(baked[g])
+    # the closer a visitor gets to a face, the more of the atlas it is given; a group that has not
+    # changed since the last build keeps its atlas, and so its bake
+    atlas_file = os.path.join(OUT, 'atlas.npz')
+    last = dict(np.load(atlas_file)) if os.path.exists(atlas_file) and os.environ.get('REPACK') != '1' else {}
+    canon = {g: attention.canon(m) for g, m in baked.items()}
+    # (KEEP=walls,props: these were only nudged, by less than the bake can tell. Same corners in the
+    # same order, so the atlas and the bake they have still fit)
+    nudged = [g for g in os.environ.get('KEEP', '').split(',') if g in baked and len(last.get(f'{g}_uv', ())) == len(canon[g][1])]
+    fresh = [g for g in baked if str(last.get(f'{g}_is', '')) != canon[g][0] and g not in nudged]
+    close = attention.density([baked[g] for g in fresh], poses, [baked[g] for g in baked if g not in fresh])
+    keep = {}
+    for g, merged in baked.items():
+        layer = merged.data.uv_layers['BakeUV'].data
+        if g in fresh:
+            usual, n, hidden = attention.weigh(merged, close[merged.name])
+            pack(merged)
+            layer = merged.data.uv_layers['BakeUV'].data
+            uv = np.zeros(len(layer) * 2, np.float32)
+            layer.foreach_get('uv', uv)
+            print(f'[atlas] {g}: {n} islands, {hidden:.0%} of the surface out of sight, {usual:.0f} pixels a metre where it shows')
+        else:
+            uv = np.empty((len(layer), 2), np.float32)
+            uv[canon[g][1]] = last[f'{g}_uv']
+            layer.foreach_set('uv', uv.reshape(-1))
+            print(f'[atlas] {g}:', 'nudged, atlas kept' if g in nudged else 'unchanged')
+        keep[f'{g}_uv'], keep[f'{g}_is'] = uv.reshape(-1, 2)[canon[g][1]], np.array(canon[g][0])
+        surf = surfaces.finalize(merged)
+        print(f'[surfaces] {g}:', '; '.join(f"{k} = {', '.join(sorted(v))}" for k, v in surf.items()))
+    np.savez_compressed(atlas_file, **keep)
     # tidy empties used as parents
     for ob in list(bpy.data.objects):
         if ob.type == 'EMPTY' and not ob.name.startswith('CAM_') and not ob.children:
@@ -278,6 +326,7 @@ def build():
             'shoes': gear['shoes'], 'medal': medal['anchor'], 'drawing': drawing,
             'throw': throw['hang'], 'pouf': pouf['top'], 'lamp': lamp['top'],
             'board': quests['board'], 'poster': quests['poster'], 'kettlebell': quests['kettlebell'], 'padel': quests['padel'], 'bench': quests['bench'], 'hub': quests['hub'],
+            'clock': clock['pos'], 'basket': basket['top'], 'lantern': storm['top'], 'garden': (-0.5, O.RAIL_Y, 1.12), **({'telescope': scope} if scope else {}),
             'console': arc['console_top'], 'crt': arc['tv_top'], 'disc': arc['disc_rest'], 'ball': (arc['ball'][0], arc['ball'][1], arc['ball'][2] * 2),
             **({'bib': gear['bib']} if 'bib' in gear else {}),
         }.items()},
@@ -295,9 +344,23 @@ def build():
         'reading': {'spot': blender_to_three((F.DESK['x'], 1.56, F.DESK['top']))},
         'lights': {k: blender_to_three(v) for k, v in anchors.items() if not k.endswith('_aim')},
         'flame': blender_to_three(side['flame']),
+        'flames': [blender_to_three(side['flame']), blender_to_three(storm['flame'])],
         'pendantPivot': blender_to_three((pendant['light_pos'][0], pendant['light_pos'][1], R.H)),
         'room': {'min': blender_to_three((R.X0, R.Y1, 0)), 'max': blender_to_three((R.X1, R.Y0, R.H))},
-        'tonearm': {'pivot': blender_to_three(turntable['pivot'])},
+        # the arm rests pointing along +x (the room); degrees about the upright axis reach the grooves
+        'tonearm': {'pivot': blender_to_three(turntable['pivot']), **turntable['angles']},
+        'clock': blender_to_three(C.CLOCK),
+        'surfaces': [list(r[1:]) for r in surfaces.TABLE],
+        'floorSurface': surfaces.INDEX['floor'],
+        # the sun: its direction and its light (as a matt white surface facing it would give it back);
+        # for its beams in the air the window's plane, its clear panes and the desk top
+        'sun': {
+            'dir': blender_to_three(L.SUN_DIR),
+            'light': [round(L.SUN_STRENGTH / math.pi * c, 4) for c in L.SUN_COLOUR],
+            'plane': -R.GLASS_Y,
+            'panes': [[round(v, 4) for v in p] for p in R.clear_panes()],
+            'desk': {'y': F.DESK['top'], 'rect': [F.DESK['x'] - F.DESK['w'] / 2, -(F.DESK['y'] + F.DESK['d'] / 2), F.DESK['x'] + F.DESK['w'] / 2, -(F.DESK['y'] - F.DESK['d'] / 2)]},
+        },
         'window': {
             'center': blender_to_three((0, R.GLASS_Y, (R.WIN_Z0 + R.WIN_Z1) / 2)),
             'size': [R.WIN_X1 - R.WIN_X0, R.WIN_Z1 - R.WIN_Z0],
@@ -305,6 +368,11 @@ def build():
         'atlases': BAKE_GROUPS,
         'states': ['evening', 'day'],
     }
+    # how bright each light map is, for the groups that keep the bake they have (bake.py adds the rest)
+    scales = os.path.join(OUT, 'bake_meta.json')
+    if os.path.exists(scales):
+        with open(scales) as fh:
+            meta['bake'] = {g: v for g, v in json.load(fh).items() if g in baked and g not in fresh}
     with open(os.path.join(PUBLIC, 'models', 'studio.json'), 'w') as fh:
         json.dump(meta, fh, indent=2)
     with open(os.path.join(OUT, 'anchors.json'), 'w') as fh:
@@ -312,8 +380,8 @@ def build():
     print(f'[build] done in {time.time() - t0:.1f}s; objects={len(bpy.data.objects)}')
 
 
-def unwrap(ob, group):
-    """Smart-project a merged mesh, equalise texel density, then pack into 0-1."""
+def unwrap(ob):
+    """Smart-project a merged mesh into islands that are all at one scale."""
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = ob
     ob.select_set(True)
@@ -346,8 +414,22 @@ def unwrap(ob, group):
                 bk[li].uv = (uv.x + shift, uv.y + 20.0)
         bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(rotate=True, margin=0.004 if group != 'floor' else 0.002)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    ob.select_set(False)
+
+
+def pack(ob):
+    """Pack the islands into 0-1: four texels apart at 2048, one in the smallest previews."""
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    ob.data.uv_layers.active = ob.data.uv_layers['BakeUV']
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=0.002)
     bpy.ops.object.mode_set(mode='OBJECT')
     ob.select_set(False)
 

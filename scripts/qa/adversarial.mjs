@@ -4,18 +4,29 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { OUT, browser, serve, waitForStudio, watch, writeJson } from './lib.mjs';
 
-export async function adversarial(base) {
+/** All checks, in two halves side by side (QA_PARTS=1 for one after the other), in their usual order. */
+export async function adversarial(base, parts = Number(process.env.QA_PARTS || 2)) {
+  const done = await Promise.all(Array.from({ length: parts }, (_, part) => half(base, part, parts)));
+  const checks = done.flat().sort((a, b) => a.at - b.at).map(({ at, ...c }) => c);
+  const failed = checks.filter((c) => !c.pass || c.errors.length);
+  return { passed: checks.length - failed.length, total: checks.length, checks };
+}
+
+async function half(base, part, parts) {
   const checks = [];
   // QA_ONLY=legend node scripts/qa/adversarial.mjs runs just the checks whose name contains it
   const only = process.env.QA_ONLY;
+  let next = 0;
   const run = async (name, fn) => {
     if (only && !name.includes(only)) return;
+    const at = next++;
+    if (at % parts !== part) return;
     const errors = [];
     try {
       const detail = await fn(errors);
-      checks.push({ name, pass: true, detail, errors });
+      checks.push({ at, name, pass: true, detail, errors });
     } catch (e) {
-      checks.push({ name, pass: false, detail: String(e && e.message ? e.message : e), errors });
+      checks.push({ at, name, pass: false, detail: String(e && e.message ? e.message : e), errors });
     }
   };
 
@@ -460,6 +471,250 @@ export async function adversarial(base) {
     return { wall: wall.length, board: board.spots.length, card, parts: detail.parts, log: log.total };
   });
 
+  // The window is a photograph: past its edge it is mirrored, and a bridge tower would stand there
+  // twice. Follow every line of sight through the glass, from every view, as far as the mouse
+  // can turn it, on five shapes of screen, and while the camera arrives.
+  await run('the window never looks past its photographs', async (errors) => {
+    const shapes = [[640, 360], [860, 360], [512, 384], [410, 590], [300, 640]];
+    const reach = () => {
+      const { camera, view } = window.__studio.tune;
+      camera.updateMatrixWorld();
+      const m = camera.matrixWorld.elements, p = camera.projectionMatrixInverse.elements, u = view.material.uniforms;
+      const o = u.origin.value, { width, height } = view.pane.geometry.parameters, k = (o.z - m[14]);
+      const turn = ([x, y, z], c) => {
+        const a = Math.cos(c.z), b = Math.sin(c.z), X = a * x + b * z, Z = -b * x + a * z, e = Math.cos(c.w), f = Math.sin(c.w);
+        return [X, y * e + Z * f, -y * f + Z * e];
+      };
+      const out = { A: [9, -9], B: [9, -9] };
+      for (let i = -24; i <= 24; i++) {
+        for (let j = -16; j <= 16; j++) {
+          const nx = i / 24, ny = j / 16, w = p[3] * nx + p[7] * ny + p[11] + p[15];
+          const v = [0, 1, 2].map((r) => (p[r] * nx + p[4 + r] * ny + p[8 + r] + p[12 + r]) / w);
+          const d = [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2]);
+          const t = k / d[2];
+          const at = [m[12] + d[0] * t - o.x, m[13] + d[1] * t - o.y, 0];
+          // (the near trees slide against the city as seen from where the photo was taken)
+          const from = [at[0] - u.stand.value.x, at[1] - u.stand.value.y, -u.stand.value.z];
+          if (!(t > 0) || Math.abs(at[0]) > width / 2 || Math.abs(at[1]) > height / 2) continue;
+          for (const s of ['A', 'B']) {
+            const c = u[`cam${s}`].value, D = turn([d[0], d[1], -d[2]], c), P = turn(from, c), n = D[0] / D[2];
+            // at infinity, and on the nearest plane of the picture (the trees under the terrace)
+            for (const near of [0, u[`fg${s}`].value.x]) {
+              const x = 0.5 + (n + (P[0] - n * P[2]) * near) / (2 * c.x);
+              out[s][0] = Math.min(out[s][0], x);
+              out[s][1] = Math.max(out[s][1], x);
+            }
+          }
+        }
+      }
+      return out;
+    };
+    const worst = { lo: [9, ''], hi: [-9, ''] };
+    const note = (r, where) => {
+      for (const s of ['A', 'B']) {
+        if (r[s][0] < worst.lo[0]) worst.lo = [r[s][0], `${where} ${s === 'A' ? 'evening' : 'day'}`];
+        if (r[s][1] > worst.hi[0]) worst.hi = [r[s][1], `${where} ${s === 'A' ? 'evening' : 'day'}`];
+      }
+    };
+    await Promise.all(shapes.map(async ([w, h]) => {
+      const ctx = await b.newContext({ viewport: { width: w, height: h } });
+      const page = await ctx.newPage();
+      watch(page, errors);
+      await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+      await waitForStudio(page);
+      for (let i = 0; i < 14; i++) {
+        await page.evaluate(() => window.__studio.step(1 / 30, 8));
+        note(await page.evaluate(reach), `${w}x${h} arriving`);
+      }
+      for (const view of ['home', 'desk', 'objects', 'window', 'scope', 'record', 'shelf', 'run', 'shoes']) {
+        for (const [x, y] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          await page.evaluate(([f, x, y]) => (window.__studio.focus(f), window.__studio.lookAt(x, y), window.__studio.step(1 / 20, 70)), [view, x, y]);
+          note(await page.evaluate(reach), `${w}x${h} ${view} ${x},${y}`);
+        }
+      }
+      await ctx.close();
+    }));
+    const said = `left ${worst.lo[0].toFixed(3)} (${worst.lo[1]}), right ${worst.hi[0].toFixed(3)} (${worst.hi[1]})`;
+    if (worst.lo[0] < 0 || worst.hi[0] > 1) throw new Error(`past the edge of the photo: ${said}`);
+    return said;
+  });
+
+  // Names belong to what you look at: none may show while the camera is still on its way, when they
+  // would sit on something else.
+  await run('names: none until the camera is there', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 960, height: 540 } });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+    await waitForStudio(page);
+    const go = (view, steps) => page.evaluate(([v, n]) => {
+      const s = window.__studio;
+      s.focus(v);
+      for (let i = 0; i < n; i++) s.step(1 / 60, 1);
+      const early = s.spots();
+      s.step(1 / 30, 150);
+      return { early, there: s.spots() };
+    }, [view, steps]);
+    const said = [];
+    for (const [view, steps] of [['objects', 1], ['quests', 3], ['board', 1], ['run', 2], ['home', 1]]) {
+      const { early, there } = await go(view, steps);
+      if (early.length) throw new Error(`on the way to ${view}: ${early.join(', ')}`);
+      if (!there.length) throw new Error(`nothing is named at ${view}`);
+      said.push(`${view} ${there.length}`);
+    }
+    await ctx.close();
+    return said.join(', ');
+  });
+
+  // The closer views: the running shoes, the telescope and the balcony. Escape goes back one step
+  // at a time; rain falls only when asked for, and only in the evening.
+  await run('closer views: running shoes, telescope, rain on request', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+    await waitForStudio(page);
+    const step = (n) => page.evaluate((n) => window.__studio.step(1 / 30, n), n);
+    const use = async (id, n = 110) => (await page.evaluate((x) => window.__studio.use(x), id), step(n));
+    const focus = () => page.evaluate(() => window.__studio.info().focus);
+    const caption = () => page.locator('.hud__caption.is-on h3').textContent().catch(() => null);
+    const back = async () => (await page.keyboard.press('Escape'), await step(60), focus());
+    await step(110);
+    await use('bib');
+    await use('shoes');
+    const shoes = { focus: await focus(), caption: await caption() };
+    await page.keyboard.press('Escape'); // the caption
+    const fromShoes = [await back(), await back()];
+    await use('telescope');
+    const scope = await focus();
+    const fromScope = [await back(), await back()];
+    await use('window');
+    await use('garden', 5);
+    const actions = () => page.locator('.hud__caption.is-on button').allTextContents();
+    const dry = await actions();
+    await page.locator('.hud__caption.is-on button', { hasText: 'Let it rain' }).click();
+    await step(5);
+    const wet = await actions();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('l');
+    await step(90);
+    await use('garden', 5);
+    const day = await actions();
+    await ctx.close();
+    if (shoes.focus !== 'shoes' || !/Megablasts/.test(shoes.caption ?? '')) throw new Error(`shoes: ${JSON.stringify(shoes)}`);
+    if (fromShoes.join() !== 'run,home') throw new Error(`back from the shoes: ${fromShoes}`);
+    if (scope !== 'scope' || fromScope.join() !== 'window,home') throw new Error(`telescope: ${scope}, back: ${fromScope}`);
+    if (!dry.some((x) => /Let it rain/.test(x)) || !wet.some((x) => /Stop the rain/.test(x))) throw new Error(`rain: ${dry} -> ${wet}`);
+    if (day.some((x) => /rain/i.test(x))) throw new Error(`rain is offered by day: ${day}`);
+    return { shoes: shoes.caption, fromShoes, fromScope, rain: `${dry.at(-1)} -> ${wet.at(-1)}` };
+  });
+
+  // Half of the room loads after the first frame. A download that is dropped on the way is asked
+  // for again. The shoes, a tip of which the first view shows, fade in by even steps and are solid
+  // afterwards. (Live, not stepped: capture mode puts them in at once.)
+  await run('late arrivals: dropped downloads come again, the shoes fade in', async (errors) => {
+    const ctx = await b.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, errors);
+    await page.addInitScript(() => {
+      const seen = (window.__seen = []);
+      const tick = () => {
+        if (window.__studio) seen.push(window.__studio.info().arriving);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const lost = ['studio-rear.glb.gz', 'quests_albedo_lo.webp', 'props_albedo_md.webp', 'window_evening.webp', 'window_day.webp'];
+    const dropped = new Map(lost.map((f) => [f, 0]));
+    for (const f of lost) await page.route(`**/${f}*`, (r) => (dropped.set(f, dropped.get(f) + 1), dropped.get(f) === 1 ? r.abort('connectionreset') : r.continue()));
+    await page.goto(`${base}/?studio`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__seen.some((x) => x !== null) && window.__seen.at(-1) === null, null, { timeout: 120000 });
+    const steps = (await page.evaluate(() => window.__seen)).filter((x) => x !== null && x < 1);
+    const sharp = await page.evaluate(() => window.__studio.sharpened());
+    await ctx.close();
+    errors.splice(0, errors.length, ...errors.filter((e) => !/ERR_CONNECTION_RESET/.test(e))); // the ones dropped here
+    const asked = [...dropped].map(([f, n]) => `${f} ${n}`).join(', ');
+    if (!sharp || [...dropped.values()].some((n) => n !== 2)) throw new Error(`sharp: ${sharp}, asked for: ${asked}`);
+    if (steps.length < 3 || steps.some((x, i) => i && x < steps[i - 1])) throw new Error(`steps: ${steps.map((x) => x.toFixed(2)).join(' ')}`);
+    return { steps: steps.length };
+  });
+
+  // A phone held upright shows a third to two thirds of a view's width. A swipe goes along it and
+  // the view stays where the finger left it, so every dot a wide screen shows can be tapped; and
+  // the arrow at the screen's edge lies over none of them.
+  await run('phone: a swipe reaches every dot', async (errors) => {
+    const views = ['home', 'objects', 'quests', 'board', 'run', 'window'];
+    const open = async (options) => {
+      const ctx = await b.newContext(options);
+      const page = await ctx.newPage();
+      watch(page, errors);
+      await page.goto(`${base}/?studio&capture&evening`, { waitUntil: 'load' });
+      await waitForStudio(page);
+      return { ctx, page, look: (v) => page.evaluate((f) => (window.__studio.focus(f), window.__studio.step(1 / 30, 170), window.__studio.spots()), v) };
+    };
+    const wide = await open({ viewport: { width: 1120, height: 630 } });
+    const all = {};
+    for (const v of views) all[v] = await wide.look(v);
+    await wide.ctx.close();
+    const phone = await open({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+    const { page } = phone;
+    const cdp = await phone.ctx.newCDPSession(page);
+    // a quick flick, as a thumb does it: about 2,500 pixels a second, lifted on the move
+    const swipe = async (dx) => {
+      const x0 = dx < 0 ? 372 : 18;
+      const t0 = Date.now() / 1000;
+      const touch = (type, i, x) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: t0 + i * 0.016, touchPoints: x === undefined ? [] : [{ x, y: 655 }] });
+      await touch('touchStart', 0, x0);
+      for (let i = 1; i <= 8; i++) {
+        await page.waitForTimeout(10);
+        await touch('touchMove', i, x0 + (dx * i) / 8);
+      }
+      await touch('touchEnd', 8.5);
+      await page.evaluate(() => window.__studio.step(1 / 30, 80));
+    };
+    // dots in view, and any that the edge arrow (or its name) lies over
+    const dots = () =>
+      page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const list = [...document.querySelectorAll('.spot:not(.is-hidden)')].map((el) => ({ name: el.getAttribute('aria-label'), edge: el.classList.contains('is-edge'), x: box(el).x + box(el).width / 2, y: box(el).y + box(el).height / 2, label: box(el.querySelector('.spot__label')) }));
+        const under = list.filter((d) => !d.edge && list.some((e) => e.edge && Math.abs(d.y - e.y) < 24 && d.x > Math.min(e.label.left, e.x - 22) - 6 && d.x < Math.max(e.label.right, e.x + 22) + 6));
+        // and any that a bar lies over, so that a finger would meet the bar first
+        under.push(...list.filter((d) => !under.includes(d) && !document.elementFromPoint(d.x, d.y)?.closest('.spot')));
+        return { names: list.map((d) => d.name), under: under.map((d) => d.name) };
+      });
+    const missed = [];
+    const covered = [];
+    for (const v of views) {
+      await phone.look(v);
+      const seen = new Set();
+      for (const dx of [0, -300, 340, 340]) {
+        if (dx) await swipe(dx);
+        const d = await dots();
+        d.names.forEach((n) => seen.add(n));
+        covered.push(...d.under.map((n) => `${v}: ${n}`));
+      }
+      missed.push(...all[v].filter((n) => !seen.has(n)).map((n) => `${v}: ${n}`));
+    }
+    // on its side the phone shows most of a view at once; the bars take up a third of the height
+    await page.setViewportSize({ width: 844, height: 390 });
+    for (const v of views) {
+      await phone.look(v);
+      covered.push(...(await dots()).under.map((n) => `${v}, on its side: ${n}`));
+    }
+    await page.setViewportSize({ width: 390, height: 780 });
+    // the card at the far right of the board: swiped to, then tapped
+    await phone.look('board');
+    await swipe(-300);
+    const spot = page.locator('.spot[aria-label="Matchday Lab"]');
+    await spot.tap();
+    const opened = await page.waitForSelector('.hud__caption.is-on h3', { timeout: 3000 }).then((h) => h.textContent(), () => null);
+    await phone.ctx.close();
+    if (missed.length) throw new Error(`out of reach: ${missed.join(', ')}`);
+    if (covered.length) throw new Error(`covered by the arrow or a bar: ${[...new Set(covered)].join(', ')}`);
+    if (opened !== 'Matchday Lab') throw new Error(`tapping the card at the far right, straight after the swipe, opens ${opened}`);
+    return `${Object.values(all).flat().length} dots in ${views.length} views; a tap straight after a swipe opens "${opened}"`;
+  });
+
   // The Family Hub on the bench: the tablet opens the morning deck; the arrow keys and the
   // buttons sort all eight cards, each lights the integration it uses; Escape closes it.
   await run('family hub: sort the morning deck', async (errors) => {
@@ -555,7 +810,7 @@ export async function adversarial(base) {
   // Every generated page and feed responds.
   await run('routes: pages, original, CVs, feeds, assets', async () => {
     const out = {};
-    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/models/studio.json', '/page/', '/page/original/', '/page/original/cv-one-pager/', '/page/original/cv-long/', '/page/cv/', '/page/cv-long/', '/models/studio.glb.gz', '/textures/room_day.hdr.gz', '/textures/room_evening.hdr.gz', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
+    for (const p of ['/', '/cv/', '/notes/', '/notes/building-the-studio/', '/notes/side-quests-and-a-legend/', '/rss.xml', '/sitemap.xml', '/robots.txt', '/models/studio.json', '/page/', '/page/original/', '/page/original/cv-one-pager/', '/page/original/cv-long/', '/page/cv/', '/page/cv-long/', '/models/studio.glb.gz', '/models/studio-rear.glb', '/models/studio-rear.glb.gz', '/textures/room_day.hdr.gz', '/textures/room_evening.hdr.gz', '/models/vehicles.json', '/textures/vehicles_day.webp', '/textures/cv_page.webp', '/textures/quests_albedo.webp', '/textures/lookout_albedo.webp', '/textures/lookout_light_evening.webp', '/textures/lookout_light_day.webp', '/textures/props_sun.webp', '/textures/lookout_sun.webp', '/textures/plaster_n.webp', '/textures/window_evening_data.webp', '/textures/window_day_data.webp', '/img/studio-shoes.jpg', '/img/studio-scope.jpg', '/media/legend.mp4', '/media/legend-poster.jpg', '/media/legend.vtt']) {
       const r = await fetch(base + p);
       out[p] = r.status;
       if (r.status !== 200) throw new Error(`${p} → ${r.status}`);
@@ -563,15 +818,16 @@ export async function adversarial(base) {
     return out;
   });
   await b.close();
-  const failed = checks.filter((c) => !c.pass || c.errors.length);
-  return { passed: checks.length - failed.length, total: checks.length, checks };
+  return checks;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const srv = await serve(4324);
   const res = await adversarial(srv.url);
   srv.close();
-  writeJson('adversarial.json', res);
+  // (a run of a few checks leaves the last full report alone)
+  if (!process.env.QA_ONLY) writeJson('adversarial.json', res);
   for (const c of res.checks) console.log(`${c.pass && !c.errors.length ? 'PASS' : 'FAIL'}  ${c.name}${c.pass ? '' : ' — ' + c.detail}${c.errors.length ? ' — errors: ' + c.errors.join(' | ') : ''}`);
   console.log(`[qa] adversarial ${res.passed}/${res.total}`);
+  process.exit(res.passed === res.total ? 0 : 1);
 }

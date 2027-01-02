@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { folios as FOLIOS, type FolioId } from '../../../content/profile.ts';
 import { chapterBlocks, DARK_FOLIOS, dossierTheme } from '../print/chapters.ts';
 import { Book, type BookGeom } from './book.ts';
+import { RestingLight } from './materials.ts';
 import { Spring } from './physics.ts';
 
 export interface DossierDims {
@@ -32,7 +33,8 @@ const MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
 /** A printed label strip on the spine: the number and the chapter, reading top to bottom. */
 function spineLabel(n: string, title: string, color: string): THREE.CanvasTexture {
   const dark = DARK_FOLIOS.has(color);
-  return labelCanvas(96, 768, (g) => {
+  return labelCanvas(144, 1152, (g) => {
+    g.scale(1.5, 1.5);
     g.fillStyle = dark ? '#F3EFE6' : '#FBFAF6';
     g.beginPath();
     g.roundRect(10, 40, 76, 560, 8);
@@ -50,11 +52,22 @@ function spineLabel(n: string, title: string, color: string): THREE.CanvasTextur
     g.font = `650 38px ${SANS}`;
     g.fillText(title, 64, 2);
     g.restore();
-    // a finger hole near the foot, as on a box file
-    g.fillStyle = 'rgba(0,0,0,0.32)';
-    g.beginPath();
-    g.ellipse(48, 690, 15, 26, 0, 0, Math.PI * 2);
-    g.fill();
+    // the finger hole near the foot, with its nickel ring, as on a box file: lit from above left
+    const disc = (r: number, fill: string | CanvasGradient) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      g.ellipse(48, 682, r, r * 0.96, 0, 0, Math.PI * 2);
+      g.fill();
+    };
+    const shade = (r: number, stops: [number, string][]) => {
+      const q = g.createLinearGradient(48 - r * 0.6, 682 - r, 48 + r * 0.6, 682 + r);
+      for (const [at, c] of stops) q.addColorStop(at, c);
+      return q;
+    };
+    for (const [r, a] of [[41, 0.05], [39.5, 0.08], [38, 0.12]] as const) disc(r, `rgba(20,16,12,${a})`);
+    disc(36, shade(36, [[0, '#F4F2EE'], [0.42, '#B9B6B1'], [0.6, '#8D8A86'], [1, '#C9C6C1']]));
+    disc(31, shade(31, [[0, '#8A8783'], [0.5, '#C4C1BC'], [1, '#F0EEEA']]));
+    disc(27.5, shade(27.5, [[0, '#0B0A0A'], [0.6, '#1B1815'], [1, '#3A342E']]));
   });
 }
 
@@ -95,6 +108,7 @@ interface ShelfEntry {
 export class Shelf {
   readonly list: ShelfEntry[] = [];
   private readonly out = new THREE.Vector3(1, 0, 0);
+  private readonly light = new RestingLight(new THREE.Color().setRGB(0.02, 0.05, 0.09), new THREE.Color().setRGB(0.29, 0.3, 0.33));
 
   constructor(root: THREE.Object3D, dims: DossierDims, photo: () => HTMLImageElement | null, reduceMotion: boolean) {
     const d = dims;
@@ -154,8 +168,16 @@ export class Shelf {
       );
       label.raycast = () => {};
       book.attachToCover(label, new THREE.Vector3(geom.pageU + geom.pageW / 2, d.board_h * 0.66, geom.boardT / 2 + geom.gap + geom.boardT / 2 + 0.0004), false);
+      node.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) this.light.add((o as THREE.Mesh).material);
+      });
       this.list.push({ id: f.id, book, hover: new Spring(0, 3.2, 0.45) });
     });
+  }
+
+  /** 0 evening … 1 day; `dim`: the room recedes while something is held up to read */
+  setLight(t: number, dim: number): void {
+    this.light.set(t, dim);
   }
 
   get(id: FolioId): Book | undefined {

@@ -5,7 +5,7 @@ import { NOTEBOOK_THEME, notebookBlocks, RUNLOG_THEME, runlogBlocks } from '../p
 import type { Block, Theme } from '../print/print.ts';
 import { Book, paperMaterial, type BookGeom } from './book.ts';
 import { carrier, Flight, readPose, type ReadFit } from './held.ts';
-import { configureTexture } from './materials.ts';
+import { configureTexture, RestingLight } from './materials.ts';
 import { loadInto, loadTexture } from './textures.ts';
 import { Spring } from './physics.ts';
 
@@ -49,6 +49,8 @@ export class Held {
   regions: Region[] = [];
   /** the faces only show while held (they float just off the real surface) */
   hideAtRest = true;
+  /** what is printed on it while it lies in its place, lit by the room */
+  private print?: THREE.Mesh;
 
   constructor(
     readonly id: string,
@@ -86,6 +88,16 @@ export class Held {
       this.holder.add(b);
       this.faces.push(b);
     }
+  }
+
+  /** Show the front on the object itself, too, while nobody holds it. */
+  printAtRest(front: THREE.Texture): THREE.MeshStandardMaterial {
+    const mat = new THREE.MeshStandardMaterial({ map: front, roughness: 0.85 });
+    this.print = new THREE.Mesh(new THREE.PlaneGeometry(...this.size), mat);
+    this.print.position.z = 0.0003;
+    this.print.raycast = () => {};
+    this.frame.add(this.print);
+    return mat;
   }
 
   get isOpen(): boolean {
@@ -137,7 +149,9 @@ export class Held {
     if (this.flight.away) readPose(cam, this.frame.quaternion, this.frame.position, fit, this.pos, this.quat);
     this.flight.place(this.pos, this.quat);
     this.holder.rotation.y = this.flip.value;
-    if (this.hideAtRest) for (const f of this.faces) f.visible = this.flight.value > 0.02;
+    const up = this.flight.value > 0.02;
+    if (this.hideAtRest) for (const f of this.faces) f.visible = up;
+    if (this.print) this.print.visible = !up;
   }
 
   /** The region under a face hit (canvas pixels of a W×H face canvas). */
@@ -412,6 +426,8 @@ export class Desk {
   readonly cv: Held | null = null;
   readonly phone: Held | null = null;
   readonly phoneScreen = new PhoneScreen();
+  /** the CV and the top card while they lie on the desk */
+  private readonly papers = new RestingLight(new THREE.Color().setRGB(0.34, 0.36, 0.38), new THREE.Color().setRGB(0.8, 0.82, 0.85));
   private readonly rings: { node: THREE.Object3D; rest: THREE.Quaternion }[] = [];
   private readonly spin = { angle: 0, rate: 0 };
   private center = new THREE.Vector3();
@@ -419,7 +435,7 @@ export class Desk {
   private steamAge = 99;
   private readonly steamBase = new THREE.Vector3();
 
-  constructor(root: THREE.Object3D, coffee: THREE.Vector3 | null, private readonly reduceMotion: boolean, dims?: { runlog?: LogDims }) {
+  constructor(root: THREE.Object3D, coffee: THREE.Vector3 | null, private readonly reduceMotion: boolean, glass: (picture: THREE.Texture) => THREE.Material, dims?: { runlog?: LogDims }) {
     // ---- notebook: a Book with the build notes
     const nbNode = root.getObjectByName('notebook');
     (this as { notebook: Book | null }).notebook = this.makeBook(root, 'notebook', { w: 0.15, h: 0.21, cover_t: 0.0022, pages_t: 0.0116, page_w: 0.142, page_h: 0.202, page_x: 0.004 }, '#2D4257', () => ({
@@ -445,9 +461,12 @@ export class Desk {
     if (cardNode) {
       const held = new Held('cards', carrier(cardNode), [0.089, 0.052], new THREE.Vector3(0, 0, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.46, 0.05);
       const front = cardFront();
-      held.setFaces(canvasTexture(front.canvas), canvasTexture(cardBack()));
+      const face = canvasTexture(front.canvas);
+      held.setFaces(face, canvasTexture(cardBack()));
+      this.papers.add(held.printAtRest(face));
       held.regions = front.regions;
       cardNode.material = new THREE.MeshStandardMaterial({ color: '#F7F3EA', roughness: 0.85 });
+      this.papers.add(cardNode.material);
       (this as { card: Held | null }).card = held;
     }
     // ---- the CV: the top sheet of the pile
@@ -456,7 +475,6 @@ export class Desk {
       const held = new Held('cv', carrier(cvNode), [0.21, 0.297], new THREE.Vector3(0, 0.0003, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.9, 0.06);
       // (decoded off the main thread: see textures.ts)
       const tex = configureTexture(new THREE.Texture(), { srgb: true, flipY: true, aniso: 8 });
-      tex.needsUpdate = false;
       void loadInto(tex, '/textures/cv_page.webp', true)
         .then(async () => {
           // the sheet on the desk comes from glTF, whose UVs run top-down
@@ -467,6 +485,7 @@ export class Desk {
         .catch(() => undefined);
       held.setFaces(tex, null);
       cvNode.material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 });
+      this.papers.add(cvNode.material);
       (this as { cv: Held | null }).cv = held;
     }
     // ---- the phone
@@ -474,7 +493,7 @@ export class Desk {
     const screen = phoneNode?.getObjectByName('phone_screen') as THREE.Mesh | undefined;
     if (phoneNode && screen) {
       const held = new Held('phone', phoneNode, [0.0644, 0.1392], new THREE.Vector3(0, 0.0086, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.56, 0.05);
-      screen.material = new THREE.MeshBasicMaterial({ map: this.phoneScreen.texture, toneMapped: false });
+      screen.material = glass(this.phoneScreen.texture);
       screen.userData.phoneScreen = true;
       held.faces = [screen];
       held.hideAtRest = false;
@@ -536,7 +555,7 @@ export class Desk {
     const node = root.getObjectByName(name);
     const cover = node?.getObjectByName(`${name}_cover`);
     if (!node) return null;
-    const cloths = new THREE.MeshStandardMaterial({ color: cloth, roughness: 0.92, metalness: 0 });
+    const cloths = new THREE.MeshStandardMaterial({ color: cloth, roughness: 0.68, metalness: 0 });
     const cream = new THREE.MeshStandardMaterial({ color: '#F2ECDF', roughness: 0.95, metalness: 0 });
     node.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -580,7 +599,7 @@ export class Desk {
     g.roundRect(pad - 400, pad, 128 - 2 * pad, 128 - 2 * pad, 10);
     g.fill();
     const tex = new THREE.CanvasTexture(c);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, color: '#000000', transparent: true, depthWrite: false, opacity: strength, toneMapped: false });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, color: '#000000', transparent: true, depthWrite: false, opacity: strength, toneMapped: false, fog: false });
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.4, d * 1.4), mat);
     plane.rotation.x = -Math.PI / 2;
     const holder = new THREE.Object3D();
@@ -669,6 +688,10 @@ export class Desk {
         al.needsUpdate = true;
       }
     }
+  }
+
+  setLight(t: number, dim: number): void {
+    this.papers.set(t, dim);
   }
 
   setTint(c: THREE.Color): void {

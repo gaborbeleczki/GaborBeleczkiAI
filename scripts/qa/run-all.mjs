@@ -10,10 +10,9 @@ import { screenshots } from './screenshots.mjs';
 
 const srv = await serve(4326);
 const t0 = Date.now();
-const shots = await screenshots(srv.url);
+// the measurements have the machine to themselves; the rest runs side by side
 const perfRes = await perf(srv.url);
-const diff = await pixeldiff(srv.url);
-const adv = await adversarial(srv.url);
+const [[shots, diff], adv] = await Promise.all([(async () => [await screenshots(srv.url), await pixeldiff(srv.url)])(), adversarial(srv.url)]);
 srv.close();
 
 const summary = { generated: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), screenshots: shots, perf: perfRes, pixeldiff: diff, adversarial: adv };
@@ -46,3 +45,5 @@ const lines = [
 ];
 fs.writeFileSync(path.join(OUT, 'report.md'), lines.join('\n'));
 console.log(lines.join('\n'));
+// (a browser helper can outlive its page: do not wait for it)
+process.exit(adv.passed === adv.total && !shots.errors.length ? 0 : 1);

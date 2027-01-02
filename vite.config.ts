@@ -89,7 +89,7 @@ function gzipHeavyAssets(): Plugin {
     apply: 'build',
     writeBundle(options) {
       const out = options.dir ?? 'dist';
-      const files = [`${out}/models/studio.glb`, ...fs.readdirSync(`${out}/textures`).filter((f) => f.endsWith('.hdr')).map((f) => `${out}/textures/${f}`)];
+      const files = [`${out}/models/studio.glb`, `${out}/models/studio-rear.glb`, ...fs.readdirSync(`${out}/textures`).filter((f) => f.endsWith('.hdr')).map((f) => `${out}/textures/${f}`)];
       for (const f of files) {
         if (fs.existsSync(f)) fs.writeFileSync(`${f}.gz`, zlib.gzipSync(fs.readFileSync(f), { level: 9 }));
       }
@@ -102,7 +102,7 @@ function gzipHeavyAssets(): Plugin {
 // new model from the cache.
 function assetVersion(): string {
   const h = createHash('sha1');
-  for (const f of ['public/models/studio.glb', 'public/models/studio.json', 'public/models/window.json']) {
+  for (const f of ['public/models/studio.glb', 'public/models/studio-rear.glb', 'public/models/studio.json', 'public/models/window.json']) {
     if (fs.existsSync(f)) h.update(fs.readFileSync(f));
   }
   if (fs.existsSync('public/textures')) {

@@ -5,14 +5,14 @@
    "author": "Wilfredor",
    "license": "CC0 1.0",
    "url": "https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge_in_Budapest_at_night.jpg",
-   "changes": "weather and light restyled with an image model (a misty evening after rain)"
+   "changes": "two blue neon lights turned warm, colour graded to blue hour, a dusk sky from an HDRI panorama (Poly Haven, CC0) behind the skyline"
   },
   "day": {
    "title": "View from Buda Castle",
    "author": "Yair-haklai",
    "license": "CC BY-SA 4.0",
    "url": "https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg",
-   "changes": "cropped, a parked tram painted out, season and light restyled with an image model (a golden autumn afternoon); shared under the same licence"
+   "changes": "cropped, a parked tram, two boats, an aeroplane and a bird painted out, warmed a little towards an autumn afternoon; shared under the same licence"
   }
  },
  "evening": {
@@ -23,7 +23,27 @@
   "fx": 1.89944,
   "fy": 3.4,
   "horizon": 0.21,
+  "river": 187.0,
   "foreground": 40.0,
+  "bank": [
+   0.398,
+   0.40609,
+   0.41418,
+   0.4225,
+   0.43143,
+   0.44024,
+   0.44616,
+   0.45208,
+   0.458,
+   0.46019,
+   0.46238,
+   0.46456,
+   0.46639,
+   0.46813,
+   0.46986,
+   0.4724,
+   0.475
+  ],
   "paths": {
    "deck": [
     [
@@ -349,7 +369,27 @@
   "fx": 0.72786,
   "fy": 1.52092,
   "horizon": 0.49412,
-  "foreground": 24.0,
+  "river": 91.255,
+  "foreground": 110.0,
+  "bank": [
+   0.53176,
+   0.56766,
+   0.58483,
+   0.60541,
+   0.61412,
+   0.6209,
+   0.62588,
+   0.63078,
+   0.63608,
+   0.64147,
+   0.64652,
+   0.65104,
+   0.65471,
+   0.65654,
+   0.65824,
+   0.65971,
+   0.66118
+  ],
   "paths": {
    "deck": [
     [

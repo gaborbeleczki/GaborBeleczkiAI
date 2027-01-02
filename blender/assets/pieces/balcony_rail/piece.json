@@ -1,0 +1,28 @@
+{
+ "piece": "balcony_rail",
+ "units": "mm",
+ "parts": [
+  {
+   "file": "handrail.stl",
+   "material": "oak"
+  },
+  {
+   "file": "steel.stl",
+   "material": "black_steel"
+  }
+ ],
+ "note": "Handrail top at z = 1000, its flat underside at z = 970. Front (the room) is -Y.",
+ "anchors": {
+  "handrail_top_z": 1000,
+  "handrail_y": [
+   -31,
+   31
+  ],
+  "post_x": [
+   -1437.5,
+   0,
+   1437.5
+  ],
+  "ring_center_z": 876.5
+ }
+}

@@ -23,25 +23,80 @@ const bitmaps = typeof createImageBitmap !== 'undefined' && !(safari && safariVe
 export interface TextureOptions {
   srgb: boolean;
   flipY: boolean;
+  /** one channel is all there is: a quarter of the video memory */
+  grey?: boolean;
   aniso?: number;
 }
+
+/** The server has no such file: asking again is no use. */
+class Missing extends Error {}
+
+/** A moment, or until the connection is back. */
+const pause = (ms: number): Promise<void> =>
+  new Promise((res) => {
+    if (navigator.onLine !== false) return void setTimeout(res, ms);
+    addEventListener('online', () => res(), { once: true });
+    setTimeout(res, 30000);
+  });
+
+/**
+ * Run a download, and again if the connection drops or the server is busy: after half a second,
+ * two seconds and six. Half of the room arrives after the first frame, and none of it may stay
+ * away, or stay blurred, because a phone lost its signal for a moment.
+ */
+async function persist<T>(job: () => Promise<T>): Promise<T> {
+  for (const wait of [500, 2000, 6000]) {
+    try {
+      return await job();
+    } catch (e) {
+      if (e instanceof Missing) throw e;
+    }
+    await pause(wait);
+  }
+  return job();
+}
+
+interface Answer {
+  ok: boolean;
+  status: number;
+  blob: Blob;
+}
+
+/** What the page asked for before the scripts were here (the head of index.html). */
+const early = (globalThis as { __early?: Record<string, Promise<Answer>> }).__early ?? {};
+
+const ask = async (url: string): Promise<Answer> => {
+  const res = await fetch(url);
+  return { ok: res.ok, status: res.status, blob: await res.blob() };
+};
+
+/** A file of the room, whole. */
+export const download = (url: string): Promise<Blob> =>
+  persist(async () => {
+    const begun = early[url];
+    delete early[url];
+    const { ok, status, blob } = await (begun ?? ask(url));
+    if (ok) return blob;
+    const busy = status >= 500 || status === 429 || status === 408;
+    throw new (busy ? Error : Missing)(`${status} ${url}`);
+  });
 
 const live = new Map<THREE.Texture, { url: string; flipY: boolean }>();
 
 async function decode(url: string, flipY: boolean): Promise<ImageBitmap | HTMLImageElement> {
   if (bitmaps) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${res.status} ${url}`);
-    const blob = await res.blob();
+    const blob = await download(url);
     return createImageBitmap(blob, flipY ? { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } : { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   }
   // older Safari and Firefox: an <img>, decoded ahead of the upload where the browser can
-  const img = new Image();
-  img.decoding = 'async';
-  img.src = url;
-  if (img.decode) await img.decode();
-  else await new Promise<void>((res, rej) => ((img.onload = () => res()), (img.onerror = () => rej(new Error(url)))));
-  return img;
+  return persist(async () => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    if (img.decode) await img.decode();
+    else await new Promise<void>((res, rej) => ((img.onload = () => res()), (img.onerror = () => rej(new Error(url)))));
+    return img;
+  });
 }
 
 function adopt(tex: THREE.Texture, image: ImageBitmap | HTMLImageElement, flipY: boolean): void {
@@ -62,7 +117,6 @@ function adopt(tex: THREE.Texture, image: ImageBitmap | HTMLImageElement, flipY:
 /** A texture whose image is decoded before it reaches WebGL. */
 export async function loadTexture(url: string, opts: TextureOptions): Promise<THREE.Texture> {
   const tex = configureTexture(new THREE.Texture(), opts);
-  tex.needsUpdate = false;
   await loadInto(tex, url, opts.flipY);
   return tex;
 }
@@ -98,24 +152,20 @@ export const nextFrame = (): Promise<void> => new Promise((res) => (document.hid
  */
 export async function fetchGzipped(url: string): Promise<string> {
   if (typeof DecompressionStream !== 'undefined') {
+    const q = url.indexOf('?');
+    const gz = q < 0 ? `${url}.gz` : `${url.slice(0, q)}.gz${url.slice(q)}`;
+    // (only a .gz that is not there is worth a second request: a lost connection would lose both)
+    const packed = await download(gz).catch((e) => (e instanceof Missing ? null : Promise.reject(e)));
     try {
-      const q = url.indexOf('?');
-      const gz = q < 0 ? `${url}.gz` : `${url.slice(0, q)}.gz${url.slice(q)}`;
-      const res = await fetch(gz);
-      if (res.ok) {
-        const packed = new Uint8Array(await res.arrayBuffer());
+      if (packed) {
+        const head = new Uint8Array(await packed.slice(0, 2).arrayBuffer());
         // (should a host ever decompress it in transit, the bytes arrive ready to use)
-        const blob =
-          packed[0] === 0x1f && packed[1] === 0x8b
-            ? await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).blob()
-            : new Blob([packed]);
-        return URL.createObjectURL(blob);
+        const gzipped = head[0] === 0x1f && head[1] === 0x8b;
+        return URL.createObjectURL(gzipped ? await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).blob() : packed);
       }
     } catch {
-      /* fall through to the plain file */
+      /* it would not unpack: the plain file */
     }
   }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${res.status} ${url}`);
-  return URL.createObjectURL(await res.blob());
+  return URL.createObjectURL(await download(url));
 }

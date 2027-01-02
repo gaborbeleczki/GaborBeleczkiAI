@@ -1,318 +1,225 @@
-"""Running shoes after the ASICS MEGABLAST, EKIDEN colourway (Vital Green / Black).
+"""Running shoes after the ASICS Megablast, Ekiden colourway (Vital Green / Black).
 
-What the model takes from the shoe: the tallest stack in the range (about 45 mm under the heel,
-37 mm under the forefoot, an 8 mm drop) in one piece of foam, a rocker that lifts the toe and
-bevels the heel, a heel that flares out behind the upper, a thin translucent woven upper, a slim
-tongue, a padded collar, rubber only where the foot lands and pushes off, and the two crossing
-side stripes. The colours follow the colourway's name: a vital green upper and foam, black for the
-stripes, laces, collar, heel tab and rubber.
+The shape is a 3D Builds design (assets/pieces/shoe): one right shoe in eight parts, traced on
+photographs of the real one from five sides. Here the parts get what is woven into, printed on and
+moulded into them (lib/shoe_art.py); mirrored, it is the left shoe.
 
-The right shoe is built heel at the origin, toe along +x, the inside of the foot towards +y;
-mirror=True gives the left one.
+Millimetres in the design's own axes: x from the heel (-145) to the toe (145), z from the ground,
+the outer side of the foot towards -y. In the room the shoe stands with the heel at the origin and
+the toe along +x.
 """
 
 from __future__ import annotations
 
 import math
+import os
 
-import bmesh
 import bpy
-from mathutils import Vector
+import numpy as np
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 from . import materials as M
-from .util import mesh_object, smooth, tube_along
+from . import pieces as PC
+from . import shoe_art as ART
 
-L = 0.29                        # EU 44.5
-GREEN = '#46C35A'               # vital green
-GREEN_DARK = '#2E8F42'
-FOAM = '#7FD48E'                # the same green, lighter: FF Turbo² foam
-BLACK = '#141517'
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+PLATES = os.path.join(ROOT, 'blender', 'out', 'art')
+HALF = 0.145                    # heel to middle, in metres
 
-# full width of the foot's outline along the length (s = x / L)
-WIDTH = [(-0.04, 0.026), (-0.025, 0.05), (0.0, 0.062), (0.08, 0.07), (0.25, 0.071), (0.4, 0.073), (0.55, 0.087),
-         (0.7, 0.097), (0.82, 0.092), (0.92, 0.072), (0.97, 0.046), (1.0, 0.016)]
-# the rocker: underside of the sole, and the stack (foam plus rubber) above it
-BOTTOM = [(-0.04, 0.024), (-0.02, 0.014), (0.0, 0.008), (0.06, 0.002), (0.14, 0.0), (0.56, 0.0), (0.7, 0.002),
-          (0.82, 0.008), (0.92, 0.018), (1.0, 0.032)]
-STACK = [(-0.04, 0.03), (-0.02, 0.04), (0.0, 0.045), (0.15, 0.045), (0.45, 0.042), (0.75, 0.037), (0.9, 0.034),
-         (1.0, 0.026)]
-# the top line of the upper (collar, instep, toe box), absolute height
-TOP = [(0.0, 0.094), (0.05, 0.111), (0.2, 0.115), (0.36, 0.107), (0.48, 0.096), (0.62, 0.083), (0.78, 0.07),
-       (0.9, 0.06), (0.96, 0.053), (0.985, 0.047)]
+# triangles each part keeps: what the closest view can still tell from the full design
+KEEP = {'upper': 3600, 'midsole': 3200, 'laces': 2000, 'outsole': 1300, 'tongue': 1100, 'lining': 800, 'pull_tab': 420, 'insole': 300}
+SMOOTH = {'laces': 50.0, 'outsole': 30.0, 'midsole': 34.0}
 
 
-def _interp(pts, s):
-    if s <= pts[0][0]:
-        return pts[0][1]
-    for (a, va), (b, vb) in zip(pts, pts[1:]):
-        if s <= b:
-            t = (s - a) / (b - a)
-            t = t * t * (3 - 2 * t)
-            return va + (vb - va) * t
-    return pts[-1][1]
+class Unroll:
+    """One side of the upper laid flat: for a point on it, how far up the side and on over the
+    foot it lies, in millimetres, equal to its height where the side is steep."""
+
+    X = np.arange(-145.0, 145.1, 3.0)
+    T = np.radians(np.arange(-69.0, 90.1, 3.0))
+
+    def __init__(self, tree: BVHTree, sign: float, low, high):
+        self.s = sign
+        mid = np.array([(low(x) * .55 + high(x) * .45) for x in self.X])
+        self.mid = mid
+        r = np.full((len(self.X), len(self.T)), np.nan)
+        for i, x in enumerate(self.X):
+            for j, t in enumerate(self.T):
+                d = Vector((0.0, sign * math.cos(t), math.sin(t)))
+                at = Vector((x, 0.0, mid[i])) + d * 150.0
+                hit, n, _, far = tree.ray_cast(at, -d, 149.0)
+                if hit is not None and n.dot(d) > 0.02:
+                    r[i, j] = 150.0 - far
+        self.open = np.isnan(r)
+        for row in r:                                            # past an edge, go on as before
+            ok = np.nonzero(~np.isnan(row))[0]
+            if len(ok):
+                row[:] = np.interp(np.arange(len(row)), ok, row[ok])
+        ok = np.nonzero(~np.isnan(r).any(1))[0]
+        for j in range(r.shape[1]):
+            r[:, j] = np.interp(np.arange(len(r)), ok, r[ok, j])
+        k = np.array([.25, .5, .25])
+        r = np.apply_along_axis(lambda c: np.convolve(np.pad(c, 1, mode='edge'), k, 'valid'), 0, r)
+        self.r = r
+        self.z = mid[:, None] + r * np.sin(self.T)
+        step = np.hypot(np.diff(r, axis=1), (r[:, 1:] + r[:, :-1]) / 2 * np.diff(self.T))
+        w = np.concatenate([np.zeros((len(r), 1)), np.cumsum(step, axis=1)], axis=1)
+        a = np.argmin(np.abs(self.T))                            # straight out to the side
+        self.w = w - w[:, a:a + 1] + mid[:, None]
+
+    def _at(self, table, x, j):
+        """Row between two slices, read at the fractional column j."""
+        fx = np.clip((np.asarray(x, float) - self.X[0]) / (self.X[1] - self.X[0]), 0, len(self.X) - 1.001)
+        i = fx.astype(int)
+        u = fx - i
+        j = np.clip(j, 0, len(self.T) - 1.001)
+        k = j.astype(int)
+        v = j - k
+        return (table[i, k] * (1 - u) * (1 - v) + table[i + 1, k] * u * (1 - v) + table[i, k + 1] * (1 - u) * v + table[i + 1, k + 1] * u * v)
+
+    def up(self, p: np.ndarray) -> np.ndarray:
+        """w for points (n, 3) on this side."""
+        mid = np.interp(p[:, 0], self.X, self.mid)
+        t = np.arctan2(p[:, 2] - mid, np.maximum(self.s * p[:, 1], 1e-3))
+        return self._at(self.w, p[:, 0], (t - self.T[0]) / (self.T[1] - self.T[0]))
+
+    def lift(self, x: float, z: float) -> float:
+        """w of the point seen at (x, z) from the side."""
+        fx = min(max((x - self.X[0]) / (self.X[1] - self.X[0]), 0), len(self.X) - 1.001)
+        i, u = int(fx), fx - int(fx)
+        zs = self.z[i] * (1 - u) + self.z[i + 1] * u
+        ws = self.w[i] * (1 - u) + self.w[i + 1] * u
+        top = int(np.argmax(zs))
+        return float(np.interp(z, zs[:top + 1], ws[:top + 1]) + (max(0.0, z - zs[top]) + min(0.0, z - zs[0])))
+
+    def crest(self) -> list[tuple[float, float]]:
+        """The middle of the foot, where the two sides meet: (x, w)."""
+        return [(float(x), float(w)) for x, w in zip(self.X, self.w[:, -1])]
+
+    def rim(self) -> list[tuple[float, float]]:
+        """The edge of the opening: (x, w) from the heel to the tongue."""
+        out = []
+        for i, x in enumerate(self.X):
+            if self.open[i, -1] and -128 <= x <= -22:
+                last = np.nonzero(~self.open[i])[0]
+                if len(last):
+                    out.append((float(x), float(self.w[i, last[-1]])))
+        return out
 
 
-def _spow(v, e):
-    return math.copysign(abs(v) ** e, v)
+def _load() -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """The parts as vertices (millimetres) and triangles."""
+    out = {}
+    for f in sorted(os.listdir(os.path.join(PC.DIR, 'shoe'))):
+        if f.endswith('.stl'):
+            v, tri = PC.read_stl(os.path.join(PC.DIR, 'shoe', f))
+            out[f[:-4]] = (v * 1000.0, tri)
+    return out
 
 
-def _centre(s):
-    """The toe points a little towards the inside of the foot."""
-    return 0.007 * max(0.0, s) ** 2
+def _flat(v, tri, pick, box, xy):
+    """Planar UVs onto a plate: `xy` the two axes, `box` what the plate shows."""
+    p = v[tri[pick]][:, :, list(xy)]
+    return np.stack([(p[..., 0] - box[0]) / (box[1] - box[0]), (p[..., 1] - box[2]) / (box[3] - box[2])], -1)
 
 
-# ---------------------------------------------------------------- materials
-
-def _woven(name=f'shoe_mesh_{GREEN}'):
-    """A thin woven upper: a fine two-way weave in the base green, a little sheen."""
-    if name in bpy.data.materials:
-        return bpy.data.materials[name]
-    m, nt, b = M._new(name)
-    co = M._coord(nt)
-    warp = nt.nodes.new('ShaderNodeTexWave')
-    warp.wave_type = 'BANDS'
-    warp.bands_direction = 'X'
-    warp.inputs['Scale'].default_value = 420.0
-    warp.inputs['Distortion'].default_value = 0.4
-    nt.links.new(co, warp.inputs['Vector'])
-    weft = nt.nodes.new('ShaderNodeTexWave')
-    weft.wave_type = 'BANDS'
-    weft.bands_direction = 'Z'
-    weft.inputs['Scale'].default_value = 420.0
-    weft.inputs['Distortion'].default_value = 0.4
-    nt.links.new(co, weft.inputs['Vector'])
-    cross = M._mix(nt, warp.outputs['Fac'], weft.outputs['Fac'], 0.5, 'MULTIPLY')
-    col = M._mix(nt, M.hex_rgb(GREEN), M.hex_rgb(GREEN_DARK), cross, 'MIX')
-    col = M._mix(nt, M.hex_rgb(GREEN), col, 0.45)
-    nt.links.new(col, b.inputs['Base Color'])
-    M.set_in(b, 'Roughness', 0.62)
-    # no sheen and no bump: either one left the light bake of the upper black (the weave is in
-    # the colour, which is all a baked surface keeps of it anyway)
-    return m
+_shoe = {}
 
 
-def _materials():
+def _prepare():
+    """Once for both shoes: read the design, unroll the upper, draw the plates."""
+    if _shoe:
+        return _shoe
+    parts = _load()
+    v, tri = parts['upper']
+    tree = BVHTree.FromPolygons(v.tolist(), tri.tolist())
+    xs = np.arange(-145.0, 145.1, 5.0)
+    near = [v[np.abs(v[:, 0] - x) < 6] for x in xs]
+    low = [float(np.percentile(n[:, 2], 2)) if len(n) else 50.0 for n in near]
+    high = [float(n[:, 2].max()) if len(n) else 70.0 for n in near]
+    lo, hi = (lambda x: float(np.interp(x, xs, low))), (lambda x: float(np.interp(x, xs, high)))
+    sides = {'outer': Unroll(tree, -1.0, lo, hi), 'inner': Unroll(tree, 1.0, lo, hi)}
+    os.makedirs(PLATES, exist_ok=True)
+    plates = {}
+    for s, u in sides.items():
+        plates[f'upper_{s}'] = ART.upper(s, u.lift, u.rim(), u.crest(), os.path.join(PLATES, f'shoe_upper_{s}.png'))
+    for left in (False, True):
+        k = 'left' if left else 'right'
+        plates[f'foam_outer_{k}'] = ART.foam('outer', os.path.join(PLATES, f'shoe_foam_outer_{k}.png'), left)
+        plates[f'tongue_{k}'] = ART.tongue(os.path.join(PLATES, f'shoe_tongue_{k}.png'), left)
+    plates['foam_inner'] = ART.foam('inner', os.path.join(PLATES, 'shoe_foam_inner.png'))
+    plates['pull_tab'] = ART.tab(os.path.join(PLATES, 'shoe_tab.png'))
+    plates['laces'] = ART.lace(os.path.join(PLATES, 'shoe_lace.png'))
+    _shoe.update(parts=parts, sides=sides, plates=plates)
+    return _shoe
+
+
+def _material(key: str, plates: dict) -> bpy.types.Material:
+    if key in ('upper_outer', 'upper_inner'):
+        return M.image_diffuse(f'shoe_mesh_{key[6:]}', plates[key], 0.82)
+    if key.startswith('foam_'):
+        return M.image_diffuse(f'shoe_{key}', plates[key], 0.62)
+    if key.startswith('tongue_'):
+        return M.image_diffuse(f'shoe_mesh_{key}', plates[key], 0.85)
+    if key in ('pull_tab', 'laces'):
+        return M.image_diffuse({'pull_tab': 'shoe_mesh_tab', 'laces': 'shoe_lace_teal'}[key], plates[key], 0.85)
     return {
-        'mesh': _woven(),
-        'foam': M.matte(FOAM, 'shoe_foam_green', 0.78),
-        'rubber': M.matte('#1B1C1F', 'shoe_rubber_black', 0.86),
-        'black': M.matte(BLACK, 'shoe_black', 0.62),
-        'inside': M.matte('#0E0F10', 'shoe_inside_black', 0.95),
-        'lace': M.matte('#1A1B1D', 'shoe_lace_black', 0.8),
-    }
-
-
-# ---------------------------------------------------------------- geometry
-
-def _loft(name, rings, coll, mats, face_mat):
-    """Skin closed rings (heel to toe) into a solid with fan caps; face_mat(ring, centre) picks
-    the material per face."""
-    bm = bmesh.new()
-    vs = [[bm.verts.new(p) for p in r] for r in rings]
-    n = len(vs[0])
-    for i in range(len(vs) - 1):
-        for k in range(n):
-            k2 = (k + 1) % n
-            f = bm.faces.new((vs[i][k], vs[i][k2], vs[i + 1][k2], vs[i + 1][k]))
-            f.material_index = face_mat(i, sum((v.co for v in f.verts), Vector()) / 4)
-    for ring, first in ((vs[0], True), (vs[-1], False)):
-        c = bm.verts.new(sum((v.co for v in ring), Vector()) / n)
-        for k in range(n):
-            k2 = (k + 1) % n
-            f = bm.faces.new((c, ring[k2], ring[k]) if first else (c, ring[k], ring[k2]))
-            f.material_index = face_mat(0 if first else len(vs) - 2, c.co)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    # recalc can still leave a closed loft inside out (the upper came out that way, and its light
-    # baked black): the signed volume says which way is out
-    vol = sum(f.verts[0].co.dot(f.verts[i].co.cross(f.verts[i + 1].co)) for f in bm.faces for i in range(1, len(f.verts) - 1))
-    if vol < 0:
-        bmesh.ops.reverse_faces(bm, faces=bm.faces)
-    ob = mesh_object(name, bm, coll, mats[0])
-    for m in mats[1:]:
-        ob.data.materials.append(m)
-    sub = ob.modifiers.new('Sub', 'SUBSURF')
-    sub.levels = 1
-    sub.render_levels = 2
-    smooth(ob)
-    return ob
-
-
-def upper_point(s, a, sgn=1.0):
-    """A point on the upper: s along the foot, a around it (0 underneath, pi on top,
-    pi/2 the inside of the foot, 3pi/2 the outside)."""
-    w = _interp(WIDTH, s) - 0.004
-    z0 = _interp(BOTTOM, s) + _interp(STACK, s) - 0.008
-    z1 = _interp(TOP, s)
-    zc, hh = (z0 + z1) / 2, (z1 - z0)
-    cy, cz = math.sin(a), -math.cos(a)
-    e = 2 / 2.6
-    y = _centre(s) + (w / 2) * _spow(cy, e)
-    return Vector((s * L, sgn * y, zc + (hh / 2) * _spow(cz, e)))
-
-
-def _sole_ring(s, sgn, n=20):
-    w = _interp(WIDTH, s)
-    z0 = _interp(BOTTOM, s)
-    z1 = z0 + _interp(STACK, s)
-    zc, hh = (z0 + z1) / 2, (z1 - z0)
-    flare_top, flare_bot = 0.003, 0.006 + 0.006 * max(0.0, 0.25 - s) / 0.29   # the heel flares most
-    pts = []
-    for k in range(n):
-        a = 2 * math.pi * k / n
-        cy, cz = math.sin(a), -math.cos(a)
-        ey, ez = _spow(cy, 2 / 4.2), _spow(cz, 2 / 4.2)       # boxy: a tall, flat sidewall
-        half = w / 2 + flare_top + (flare_bot - flare_top) * (1 - ez) / 2
-        pts.append(Vector((s * L, sgn * (_centre(s) + half * ey), zc + (hh / 2) * ez)))
-    return pts
-
-
-def upper_top_z(s, y_local):
-    """Height of the upper's surface at s and y (in the right shoe's frame), seen from above."""
-    w = _interp(WIDTH, s) - 0.004
-    z0 = _interp(BOTTOM, s) + _interp(STACK, s) - 0.008
-    z1 = _interp(TOP, s)
-    zc, hh = (z0 + z1) / 2, (z1 - z0)
-    yy = min(abs(y_local - _centre(s)) / (w / 2), 0.999)
-    return zc + (hh / 2) * (1 - yy ** 2.6) ** (1 / 2.6)
-
-
-def _outward(s, p, sgn):
-    w = _interp(WIDTH, s)
-    z0 = _interp(BOTTOM, s) + _interp(STACK, s) - 0.008
-    zc = (z0 + _interp(TOP, s)) / 2
-    return Vector((0.0, p.y - sgn * _centre(s), p.z - zc)).normalized()
-
-
-def _ribbon(name, pts_sa, width, coll, mat, sgn):
-    """A flat band laid on the upper along a path given in (s, a), lifted a hair off it."""
-    bm = bmesh.new()
-    h = 1e-3
-    rows, normals = [], []
-    for i, (s, a) in enumerate(pts_sa):
-        p = upper_point(s, a, sgn)
-        ps = (upper_point(s + h, a, sgn) - upper_point(s - h, a, sgn)) / (2 * h)
-        pa = (upper_point(s, a + h, sgn) - upper_point(s, a - h, sgn)) / (2 * h)
-        nrm = ps.cross(pa).normalized()
-        if nrm.dot(_outward(s, p, sgn)) < 0:
-            nrm = -nrm
-        j, k = min(i + 1, len(pts_sa) - 1), max(i - 1, 0)
-        tan = (upper_point(*pts_sa[j], sgn) - upper_point(*pts_sa[k], sgn)).normalized()
-        across = nrm.cross(tan).normalized()
-        lift = nrm * 0.0009
-        rows.append((bm.verts.new(p + lift + across * width / 2), bm.verts.new(p + lift - across * width / 2)))
-        normals.append(nrm)
-    for i, ((a1, b1), (a2, b2)) in enumerate(zip(rows, rows[1:])):
-        f = bm.faces.new((a1, b1, b2, a2))
-        f.normal_update()
-        if f.normal.dot(normals[i]) < 0:
-            f.normal_flip()
-    ob = mesh_object(name, bm, coll, mat)
-    smooth(ob)
-    return ob
-
-
-def _ellipsoid(name, centre, radii, pitch, coll, mat):
-    """A smooth ellipsoid, tipped forward by `pitch` (radians) about the y axis."""
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=1.0)
-    cp, sp = math.cos(pitch), math.sin(pitch)
-    for v in bm.verts:
-        x, y, z = v.co.x * radii[0], v.co.y * radii[1], v.co.z * radii[2]
-        v.co = Vector((x * cp - z * sp, y, x * sp + z * cp)) + Vector(centre)
-    ob = mesh_object(name, bm, coll, mat)
-    smooth(ob)
-    return ob
-
-
-def _opening(name, ox, rx, ry, coll, mat, sgn, lift=0.0016, rings=6, segs=28):
-    """The dark opening: a disc that lies on the upper's top, following its curve."""
-    bm = bmesh.new()
-    centre = bm.verts.new((ox, sgn * _centre(ox / L), upper_top_z(ox / L, _centre(ox / L)) + lift))
-    prev = None
-    for r in [i / rings for i in range(1, rings + 1)]:
-        ring = []
-        for k in range(segs):
-            t = 2 * math.pi * k / segs
-            x = ox + rx * r * math.cos(t)
-            yl = _centre(x / L) + ry * r * math.sin(t)
-            ring.append(bm.verts.new((x, sgn * yl, upper_top_z(x / L, yl) + lift)))
-        for k in range(segs):
-            k2 = (k + 1) % segs
-            if prev is None:
-                bm.faces.new((centre, ring[k], ring[k2]))
-            else:
-                bm.faces.new((prev[k], ring[k], ring[k2], prev[k2]))
-        prev = ring
-    for f in bm.faces:
-        f.normal_update()
-        if f.normal.z < 0:
-            f.normal_flip()
-    ob = mesh_object(name, bm, coll, mat)
-    smooth(ob)
-    return ob
+        'lining': lambda: M.matte('#35D877', 'shoe_lining', 0.95),
+        'insole': lambda: M.matte('#17191A', 'shoe_lining_black', 0.95),
+        'outsole': lambda: M.matte('#1D1F20', 'shoe_rubber_black', 0.8),
+    }[key]()
 
 
 def megablast(name: str, coll, mirror: bool = False) -> list:
-    sgn = -1.0 if mirror else 1.0
-    mt = _materials()
-    parts = []
-
-    # the sole: one piece of foam on a rocker, rubber where the foot lands and pushes off
-    ss = [-0.04, -0.03, -0.02, -0.01] + [i / 30 for i in range(31)]
-    rings = [_sole_ring(s, sgn) for s in ss]
-
-    sole = _loft(f'{name}_sole', rings, coll, [mt['foam'], mt['rubber']], lambda i, c: 0)
-    for f in sole.data.polygons:
-        s = f.center.x / L
-        if f.normal.z < -0.72 and (s < 0.3 or s > 0.5):
-            f.material_index = 1
-    parts.append(sole)
-
-    # the upper: woven, a black heel cap; rounded at the heel and the toe
-    us = [-0.03, -0.02, -0.01] + [i / 34 * 0.985 for i in range(35)]
-    na = 28
-    up_rings = [[upper_point(s, 2 * math.pi * k / na, sgn) for k in range(na)] for s in us]
-
-    parts.append(_loft(name, up_rings, coll, [mt['mesh']], lambda i, c: 0))
-
-    # the opening: dark, ringed by a padded black collar; the tongue rises at its front
-    ox, rx, ry = 0.21 * L, 0.046, 0.021            # clear of the heel's rounded back
-    parts.append(_opening(f'{name}_opening', ox, rx, ry, coll, mt['inside'], sgn))
-    collar = []
-    for k in range(25):
-        t = math.radians(55 + 250 * k / 24)            # round the back, open at the front
-        x = ox + (rx + 0.0025) * math.cos(t)
-        yl = _centre(x / L) + (ry + 0.0025) * math.sin(t)
-        collar.append((x, sgn * yl, upper_top_z(x / L, yl) + 0.0024))
-    parts.append(tube_along(f'{name}_collar', collar, 0.0036, coll, mt['black'], segs=10))
-    ts = 0.36
-    slope = math.atan2(_interp(TOP, ts + 0.02) - _interp(TOP, ts - 0.02), 0.04 * L)
-    parts.append(_ellipsoid(f'{name}_tongue', (ts * L, sgn * _centre(ts), upper_top_z(ts, _centre(ts)) + 0.0016), (0.026, 0.0155, 0.0034), -slope, coll, mt['mesh']))
-    # six rows of flat black laces across the instep
-    for j in range(6):
-        s = 0.44 + j * 0.042
-        c = _centre(s)
-        hw = 0.015 + 0.0016 * j
-        pts = [(s * L, sgn * (c - hw), upper_top_z(s, c - hw) + 0.0012),
-               (s * L, sgn * (c - hw / 2), upper_top_z(s, c - hw / 2) + 0.0022),
-               (s * L, sgn * c, upper_top_z(s, c) + 0.0026),
-               (s * L, sgn * (c + hw / 2), upper_top_z(s, c + hw / 2) + 0.0022),
-               (s * L, sgn * (c + hw), upper_top_z(s, c + hw) + 0.0012)]
-        parts.append(tube_along(f'{name}_lace_{j}', pts, 0.0016, coll, mt['lace'], segs=6))
-    # a pull tab at the heel
-    tz = upper_top_z(0.0, _centre(0.0))
-    parts.append(tube_along(f'{name}_tab', [(0.006, sgn * -0.008, tz - 0.006), (-0.009, 0.0, tz + 0.012), (0.006, sgn * 0.008, tz - 0.006)], 0.0028, coll, mt['black'], segs=6))
-
-    # the two crossing stripes, on both sides
-    for side, base in (('out', 1.5 * math.pi), ('in', 0.5 * math.pi)):
-        flip = 1.0 if side == 'out' else -1.0
-        top_a = base - flip * 0.36 * math.pi           # just under the lacing
-        low_a = base + flip * 0.3 * math.pi            # just above the foam
-        for k, (s0, s1, bend) in enumerate(((0.57, 0.11, 0.06), (0.31, 0.47, -0.035))):
-            path = []
-            for t in [i / 18 for i in range(19)]:
-                s = s0 + (s1 - s0) * t + bend * math.sin(math.pi * t)
-                a = top_a + (low_a - top_a) * t
-                path.append((s, a))
-            parts.append(_ribbon(f'{name}_stripe_{side}_{k}', path, 0.0052, coll, mt['black'], sgn))
-    return parts
+    """One shoe, heel at the origin, toe along +x: the right one, or mirrored the left."""
+    s = _prepare()
+    side = 'left' if mirror else 'right'
+    made = []
+    for stem, (v, tri) in s['parts'].items():
+        if len(tri) > KEEP[stem]:
+            v, tri = PC.thin_out(v / 1000.0, tri, KEEP[stem] / len(tri))
+            v = v * 1000.0
+        mid = v[tri].mean(1)
+        out = mid[:, 1] < 0
+        uv = np.zeros((len(tri), 3, 2))
+        slot = np.zeros(len(tri), int)
+        if stem == 'upper':
+            keys = ['upper_outer', 'upper_inner']
+            slot = np.where(out, 0, 1)
+            x0, x1, w0, w1 = ART.UPPER
+            for k, sd in enumerate(('outer', 'inner')):
+                f = slot == k
+                p = v[tri[f]].reshape(-1, 3)
+                w = s['sides'][sd].up(p)
+                uv[f] = np.stack([(p[:, 0] - x0) / (x1 - x0), (w - w0) / (w1 - w0)], -1).reshape(-1, 3, 2)
+        elif stem == 'midsole':
+            keys = [f'foam_outer_{side}', 'foam_inner']
+            slot = np.where(out, 0, 1)
+            uv = _flat(v, tri, slice(None), ART.FOAM, (0, 2))
+        elif stem == 'tongue':
+            keys = [f'tongue_{side}']
+            uv = _flat(v, tri, slice(None), ART.TONGUE, (0, 1))
+        else:
+            keys = [stem]
+            if stem == 'pull_tab':
+                uv = _flat(v, tri, slice(None), ART.TAB, (1, 2))
+            elif stem == 'laces':
+                uv = _flat(v, tri, slice(None), ART.LACE, (0, 1))
+        me = bpy.data.meshes.new(f'{name}_{stem}')
+        # the left shoe is the right one mirrored: turn the faces round with it
+        q = v / 1000.0 * np.array([1, -1, 1]) if mirror else v / 1000.0
+        t = tri[:, ::-1] if mirror else tri
+        uv = uv[:, ::-1] if mirror else uv
+        me.from_pydata(q.tolist(), [], t.tolist())
+        me.uv_layers.new(name='ArtUV').data.foreach_set('uv', uv.reshape(-1))
+        for key in keys:
+            me.materials.append(_material(key, s['plates']))
+        me.polygons.foreach_set('material_index', slot.astype(np.int32))
+        me.shade_smooth()
+        me.set_sharp_from_angle(angle=math.radians(SMOOTH.get(stem, 42.0)))
+        me.transform(Matrix.Translation((HALF, 0, 0)))
+        ob = bpy.data.objects.new(f'{name}_{stem}', me)
+        coll.objects.link(ob)
+        made.append(ob)
+    return made

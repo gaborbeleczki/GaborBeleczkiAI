@@ -1,17 +1,23 @@
 import * as THREE from 'three';
+import { ROOM_REFLECTION, type ReflectUniforms } from './reflect.ts';
+import { Rain } from './rain.ts';
+import { Glide, Glide3 } from './physics.ts';
+import { Sights, type Aim, type Hang } from './sight.ts';
 
-// The view out of the window: two photographs of Budapest (evening and day) rebuilt as a small
-// 3D scene. Each photo comes with a data map (blender/window_photos.py):
+// The view out of the window: two real photographs of Budapest (blue hour and a mild autumn afternoon)
+// rebuilt as a small 3D scene. Each photo comes with a data map (blender/window_photos.py):
 //   R  sqrt(10 m / depth) of the background (city, river, bridge), 0 = sky
 //   G  river surface (background) or how much a crown sways (foreground)
 //   B  0.45 * point lights / sun glints (background), or 0.5 + 0.5 * foreground cover
 // and a fill texture with the background guessed behind the foreground trees.
 //
-// For every pixel of the glass we follow the viewer's ray into the photo: the background by
-// fixed-point iteration on its depth, the foreground (trees and roofs below the terrace) as one
-// plane in front. Moving your head slides the layers against each other. On top of that runs a
-// small world: cars and buses on the bridge and the embankment, tram 2, river boats with their
-// reflections, a plane in the evening sky, birds in the day, wind in the trees, the current.
+// The photo hangs on a surface outside, beyond the balcony, and is looked up by view direction, so
+// it is the city at its real distance: for every pixel we follow the viewer's ray into the photo,
+// the background by fixed-point iteration on its depth, the foreground (trees and roofs below the
+// terrace) as one plane in front. Moving your head slides the layers against each other. The river
+// is a plane of water: waves on it bend what it mirrors, and it mirrors the far bank (the same
+// photo, folded over the waterline). Tram 2 and two boats move; nothing else does.
+// In front of it all: the pane, which reflects the room.
 
 type Path = number[][]; // [x, y down, depth m]
 
@@ -20,7 +26,11 @@ export interface WindowPhoto {
   fx: number;
   fy: number;
   horizon: number;
+  /** the river's plane: this over the height below the horizon (in plates) is metres away */
+  river: number;
   foreground: number;
+  /** where the far bank meets the water: heights (y down) at evenly spaced x */
+  bank: number[];
   paths: Record<string, Path | Path[]>;
 }
 
@@ -45,30 +55,46 @@ export interface WindowTextures {
 }
 
 type State = 'evening' | 'day';
+const STATES: State[] = ['evening', 'day'];
 
 /**
  * How each photo hangs behind the glass: virtual field of view, turn and tilt (degrees).
  * Wide enough that the window close-up, leaning as far as the pointer goes on a 21:9 screen,
  * stays inside the photo: past its sides `edge()` mirrors, which doubled the far bridge tower.
+ * The evening hangs a little lower, so the quay and the dusk over Pest show from the middle of the room,
+ * and turned so that at the window the bridge's far tower waits behind the frame until you lean. The day
+ * has the Parliament, the bridge and the Basilica all in the frame.
+ * (blender/render_stills.py hangs the same photos: keep its HANG in step)
  */
 export const WINDOW_VIEW: Record<State, { hfov: number; yaw: number; pitch: number; gain: number }> = {
-  evening: { hfov: 92, yaw: 9, pitch: -3, gain: 0.92 },
-  day: { hfov: 92, yaw: 9, pitch: -3, gain: 1.0 },
+  evening: { hfov: 92, yaw: 5.2, pitch: 4, gain: 0.92 },
+  day: { hfov: 92, yaw: 4.6, pitch: -3, gain: 1.0 },
 };
+
+const hang = (v: (typeof WINDOW_VIEW)[State], near: number): Hang => ({
+  yaw: THREE.MathUtils.degToRad(v.yaw),
+  pitch: THREE.MathUtils.degToRad(v.pitch),
+  half: Math.tan(THREE.MathUtils.degToRad(v.hfov) / 2),
+  near,
+});
 
 const NS = 24; // moving things per photo
 const NSPR = 16; // vehicle sprites
 
+const NB = 17; // points along the far bank's waterline
+
 const vertex = /* glsl */ `
-  varying vec2 vUv;
+  varying vec3 vWorld;
   void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vWorld = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
   }
 `;
 
 const fragment = /* glsl */ `
   #define NS ${NS}
+  #define NB ${NB}
   #define NSPR ${NSPR}
   uniform sampler2D plateA;
   uniform sampler2D dataA;
@@ -78,7 +104,7 @@ const fragment = /* glsl */ `
   uniform sampler2D fillB;
   uniform vec4 camA;        // tan(hfov / 2), aspect, yaw, pitch
   uniform vec4 camB;
-  uniform vec4 fgA;         // foreground: inverse virtual depth, sway amount
+  uniform vec4 fgA;         // foreground: inverse virtual depth, sway amount; z, w: the river's plane
   uniform vec4 fgB;
   uniform vec4 sA0[NS];
   uniform vec4 sA1[NS];
@@ -91,9 +117,11 @@ const fragment = /* glsl */ `
   uniform float time;
   uniform float wind;
   uniform vec2 gain;
-  uniform vec2 windowSize;
+  uniform vec3 origin;      // the middle of the window, in the room
+  uniform vec3 stand;       // where the photos were taken from, in window space
   uniform vec3 viewer;      // eye in window space (x right, y up, z into the city)
-  uniform vec3 glassTint;
+  uniform float bankA[NB];  // the far bank's waterline (v, from the bottom) across the photo
+  uniform float bankB[NB];
   // vehicles modelled in Blender (blender/vehicles.py): side views, premultiplied alpha
   uniform sampler2D vehDay;
   uniform sampler2D vehNight;
@@ -101,7 +129,7 @@ const fragment = /* glsl */ `
   uniform vec4 lamps[NSPR]; // head lamp (x, y) and tail lamp (x, y), as fractions of the sprite
   uniform float atlasW;
   uniform float rain;       // rain on the pane: 0 dry, 1 pouring
-  varying vec2 vUv;
+  varying vec3 vWorld;
 
   // set per pixel in main(), read by the photo functions
   float gPix = 0.0;         // the angle one pixel covers, from the undisturbed view direction
@@ -160,19 +188,28 @@ const fragment = /* glsl */ `
     float dh = length(vec2(dx, up * 0.72)) / 0.21;
     float drop = max(0.0, 1.0 - dh * dh);
     drop *= drop;
-    // the streak behind it narrows with distance and breaks up into beads
+    // the film of water behind it narrows with distance
     float behind = smoothstep(0.0, 0.25, up) * (1.0 - smoothstep(2.0, 6.0, up));
     float w = 0.02 + 0.075 * (1.0 - smoothstep(0.0, 5.0, up));
-    float streak = (1.0 - smoothstep(w * 0.55, w, abs(dx))) * behind;
-    float pearl = smoothstep(0.55, 0.9, 0.5 + 0.5 * sin(y * 11.0 + r1 * 31.0));
-    float beads = streak * pearl * (1.0 - smoothstep(0.5, 4.0, up));
-    return vec2(drop + beads * 0.7, max(streak, drop));
+    float streak = (1.0 - smoothstep(w * 0.4, w, abs(dx))) * behind;
+    // and breaks up into round beads, unevenly spaced, that dry as they are left behind
+    float k = floor(y / 0.36);
+    float r3 = h11(k * 3.17 + id * 11.9 + seed);
+    float by = (k + 0.5 + (r3 - 0.5) * 0.45) * 0.36;
+    float bx = (r1 - 0.5) * 0.45 + 0.11 * sin(by * 1.7 + r2 * 6.2832) + (r3 - 0.5) * 0.05;
+    float age = head - by;
+    age += span * step(age, -span * 0.5);
+    float size = (0.055 + 0.075 * fract(r3 * 7.3)) * (1.0 - 0.55 * smoothstep(0.4, 5.0, age));
+    float db = length(vec2(fx - bx, (y - by) * 0.9)) / size;
+    float bead = max(0.0, 1.0 - db * db);
+    bead *= bead * step(0.22, r3) * smoothstep(0.3, 0.7, age) * (1.0 - smoothstep(4.0, 6.0, age));
+    return vec2(drop + bead * 0.75, max(streak, max(drop, bead)));
   }
 
   vec2 wetPane(vec2 p, float t, float a0, float a1, float a2) {
     float h = beadField(p, t, 0.012) * a0;
-    vec2 big = runField(p, t, 0.052, 1.0) * a1;
-    vec2 small = runField(p + vec2(0.021, 0.0), t * 1.25, 0.029, 7.0) * a2;
+    vec2 big = runField(p, t, 0.044, 1.0) * a1;
+    vec2 small = runField(p + vec2(0.021, 0.0), t * 1.25, 0.025, 7.0) * a2;
     return vec2(clamp(h + big.x + small.x, 0.0, 1.0), max(big.y, small.y));
   }
 
@@ -279,8 +316,9 @@ const fragment = /* glsl */ `
       if (under <= 0.0 || water < 0.3) return col;
       float fade = (1.0 - smoothstep(0.0, 0.85, under)) * water;
       if (tx >= 0.0 && tx <= 1.0 && under < 0.85) {
-        float wob = (noise(vec2(p.x * 900.0, p.y * 2400.0 - time * 1.0)) - 0.5) * 0.04;
-        vec4 rf = vehicle(id, vec2(tx + wob, under * 1.15), night, lod + 0.5);
+        // (waves tilt it a little; the blurrier look-up stands for the ones too small to see)
+        float wob = (noise(vec2(p.x * 90.0, p.y * 420.0 - time * 0.5)) - 0.5) * 0.02;
+        vec4 rf = vehicle(id, vec2(tx + wob, under * 1.15 + wob * 3.0), night, max(lod, 0.0) + 2.0);
         col = mix(col, col * (1.0 - rf.a) + rf.rgb * (night ? 0.75 : 0.55), fade * (night ? 0.8 : 0.55));
       }
       if (!night) {
@@ -293,44 +331,34 @@ const fragment = /* glsl */ `
       }
       return col;
     }
-    if (kind < 5.5) {
-      // plane: blinking lights at night, a speck and a contrail by day
-      float r = max(px * 1.4, h);
-      if (variant >= 0.5) {
-        float strobe = step(0.92, fract(time * 0.8)) + step(0.92, fract(time * 0.8 - 0.12));
-        float beacon = 0.35 + 0.65 * step(0.5, fract(time * 0.9));
-        col += vec3(1.0) * glow(p, a + vec2(px * 3.0, 0.0), r) * strobe * 2.0;
-        col += vec3(1.0, 0.15, 0.1) * glow(p, a, r) * beacon * 1.2;
-        return col;
-      }
-      vec2 ab = b - a;
-      float tt = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
-      float dl = length(p - (a + ab * tt));
-      float trail = (1.0 - smoothstep(px * 0.6, px * 1.8, dl)) * (1.0 - tt) * step(0.03, tt) * 0.5;
-      col = mix(col, vec3(0.97), trail);
-      return mix(col, vec3(0.35, 0.37, 0.4), glow(p, a, r * 0.8));
-    }
-    // bird: a dark V that flaps
-    if (hidden) return col;
-    float flap = sin(time * 9.0 + variant * 40.0) * 0.6;
-    float span = h;
-    vec2 e1 = vec2(-span, span * (0.35 + flap * 0.5));
-    vec2 e2 = vec2(span, span * (0.35 + flap * 0.5));
-    vec2 q = p - a;
-    float d1 = length(q - e1 * clamp(dot(q, e1) / dot(e1, e1), 0.0, 1.0));
-    float d2 = length(q - e2 * clamp(dot(q, e2) / dot(e2, e2), 0.0, 1.0));
-    float m = 1.0 - smoothstep(px * 0.35, px * 1.1, min(d1, d2));
-    return mix(col, vec3(0.13, 0.13, 0.14), m * 0.9);
+    return col;
   }
 
   #define THINGS(S0, S1, COUNT, NIGHT) for (int i = 0; i < NS; i++) { if (i >= COUNT) break; col = thing(col, S0[i], S1[i], uvInf, delta, wHit, water, cam.y, px, NIGHT); }
 
+  // ---------------------------------------------------------------- the river
+
+  #define bankAt(B, X) mix(B[int(clamp((X), 0.0, 0.9999) * float(NB - 1))], B[int(clamp((X), 0.0, 0.9999) * float(NB - 1)) + 1], fract(clamp((X), 0.0, 0.9999) * float(NB - 1)))
+
+  // Slopes of the water (x across, y towards us), about -1..1. Three trains of waves, long crests
+  // across the wind, drifting downstream. Each fades out before it gets finer than a pixel, so
+  // the far river is smooth instead of shimmering.
+  vec2 waves(float x, float d, float foot) {
+    float a = noise(vec2(x * 0.055 - time * 0.10, d * 0.26 + time * 0.10)) - 0.5;
+    float b = noise(vec2(x * 0.14 - time * 0.17 + 7.0, d * 0.62 - time * 0.13)) - 0.5;
+    float c = noise(vec2(x * 0.42 - time * 0.30 + 3.0, d * 1.7 + time * 0.22)) - 0.5;
+    float fa = 1.0 - smoothstep(0.9, 2.6, foot);
+    float fb = 1.0 - smoothstep(0.35, 1.1, foot);
+    float fc = 1.0 - smoothstep(0.12, 0.42, foot);
+    return vec2(a * fa * 0.9 + b * fb * 0.7, a * fa + b * fb * 0.85 + c * fc * 0.6);
+  }
+
   // ---------------------------------------------------------------- one photo
 
-  #define PHOTO(NAME, PLATE, DATA, FILL, CAM, FG, S0, S1, COUNT, NIGHT)                                 \\
+  #define PHOTO(NAME, PLATE, DATA, FILL, CAM, FG, BANK, S0, S1, COUNT, NIGHT)                                 \\
   vec3 NAME(vec3 Pw, vec3 dw) {                                                                       \\
     vec4 cam = CAM;                                                                                   \\
-    vec3 P = turn(Pw, cam);                                                                           \\
+    vec3 P = turn(Pw - stand, cam);                                                                   \\
     vec3 d = turn(dw, cam);                                                                           \\
     vec2 n = d.xy / max(d.z, 1e-3);                                                                   \\
     vec2 k = vec2(1.0, cam.y) / (2.0 * cam.x);                                                        \\
@@ -352,32 +380,46 @@ const fragment = /* glsl */ `
     float water = waterOf(dat);                                                                       \\
     float spark = sparkOf(dat);                                                                       \\
     float px = max(fwidth(uv.y), 1e-5);                                                               \\
-    /* the current: ripples drift downstream, finer with distance */                                  \\
-    float D = 10.0 / max(dat.r * dat.r, 1e-4);                                                        \\
+    /* the river: where on the water this is (metres across, metres away), and its waves */           \\
+    /* (from the river's own plane, exact; the data map's 8 bits would step by 28 m out there) */     \\
+    float D = FG.z / max(FG.w - uv.y, 2e-3);                                                          \\
     float xw = (uv.x - 0.5) * D * 2.0 * cam.x;                                                        \\
-    float n1 = noise(vec2(xw * 0.08 - time * 0.16, uv.y * 160.0));                                    \\
-    float n2 = noise(vec2(xw * 0.21 - time * 0.32, uv.y * 420.0 + 3.1));                              \\
-    vec2 rip = vec2((n1 - 0.5) * 1.1 + (n2 - 0.5) * 0.7, (n2 - 0.5) * 0.9) * (1.2 / D) * water;       \\
-    vec2 cuv = edge(uv + rip);                                                                        \\
-    vec3 base = textureGrad(PLATE, cuv, gx, gy).rgb;                                                            \\
-    /* sky: a slow drift of the clouds (two offsets cross-faded so it never jumps) */                 \\
-    float sky = NIGHT ? 0.0 : smoothstep(0.53, 0.58, cuv.y) * step(dat.r, 0.002);                     \\
-    if (sky > 0.0) {                                                                                  \\
-      float ph = fract(time / 45.0);                                                                  \\
-      vec2 o1 = vec2(ph * 0.014, 0.0), o2 = vec2(fract(ph + 0.5) * 0.014, 0.0);                       \\
-      vec3 drift = mix(textureGrad(PLATE, edge(cuv - o1), gx, gy).rgb, textureGrad(PLATE, edge(cuv - o2), gx, gy).rgb, abs(ph * 2.0 - 1.0)); \\
-      base = mix(base, drift, sky);                                                                   \\
-    }                                                                                                 \\
+    float foot = fwidth(D) + 0.02;                                                                    \\
+    vec2 wave = water > 0.01 ? waves(xw, D, foot) : vec2(0.0);                                        \\
+    vec2 rip = vec2(wave.x * 0.5, wave.y) * (1.5 / D) * water;                                        \\
+    /* the clouds drift, slowly and never far: one shift of the picture, above the rooftops only */   \\
+    /* (the highest stands at 0.559), so that nothing built is ever drawn twice */                    \\
+    vec2 at = uv + rip;                                                                               \\
+    if (!NIGHT) at.x -= 0.016 * sin(time * 0.0105) * smoothstep(0.562, 0.62, at.y);                   \\
+    vec2 cuv = edge(at);                                                                              \\
+    vec3 base = textureGrad(PLATE, cuv, gx, gy).rgb;                                                  \\
     /* where the photo has a tree in front, use the guessed background instead */                     \\
     vec3 col = mix(base, textureGrad(FILL, cuv, gx, gy).rgb, coverOf(dat));                                     \\
-    if (NIGHT) {                                                                                      \\
-      /* lights stay steady (no twinkle); reflections on the water breathe a little */                \\
-      col *= 1.0 + water * (n2 - 0.5) * 0.1;                                                          \\
-    } else {                                                                                          \\
-      float g = noise(vec2(xw * 0.7 - time * 0.25, uv.y * 1300.0 + time * 0.4));                      \\
-      col += vec3(1.0, 0.97, 0.9) * pow(g, 16.0) * spark * water * 1.2;                               \\
+    if (water > 0.01) {                                                                               \\
+      /* the mirror: the far bank folded over its waterline. Waves tilt the mirror, which draws */    \\
+      /* every light out into an upright streak, longer the nearer the water is */                    \\
+      float vb = bankAt(BANK, uv.x);                                                                  \\
+      float below = max(vb - uv.y, 0.0);                                                              \\
+      float reach = 0.008 + below * 0.42;                                                             \\
+      vec2 rx = gx * (2.0 + below * 14.0), ry = gy * (3.0 + below * 40.0);                            \\
+      vec3 mir = vec3(0.0);                                                                           \\
+      for (int i = 0; i < 4; i++) {                                                                   \\
+        float k = (float(i) - 1.5) / 1.5;                                                             \\
+        vec2 m = vec2(uv.x + wave.x * 0.010, 2.0 * vb - uv.y + (k * 0.5 + wave.y * 0.45) * reach);    \\
+        mir += textureGrad(PLATE, edge(vec2(m.x, max(m.y, vb + 0.002))), rx, ry).rgb;                 \\
+      }                                                                                               \\
+      mir *= 0.25;                                                                                    \\
+      /* water mirrors most at a glancing angle: strongest by the far bank */                         \\
+      float fr = (NIGHT ? 0.10 : 0.05) + (NIGHT ? 0.34 : 0.26) * exp(-below * 5.5);                   \\
+      fr *= water * (1.0 + wave.y * 0.22);                                                            \\
+      float dark = 1.0 - smoothstep(0.10, 0.45, dot(col, vec3(0.2126, 0.7152, 0.0722)));              \\
+      col = mix(col, mir, fr * (NIGHT ? 0.35 + 0.65 * dark : 0.8));                                   \\
+      if (!NIGHT) {                                                                                   \\
+        /* a little sun on the crests */                                                              \\
+        col += vec3(1.0, 0.95, 0.86) * smoothstep(0.55, 1.0, wave.y) * spark * water * 0.10;          \\
+      }                                                                                               \\
     }                                                                                                 \\
-    /* the small world: traffic, tram, boats, plane, birds */                                         \\
+    /* the small world: tram 2 and the boats */                                                    \\
     THINGS(S0, S1, COUNT, NIGHT)                                                                      \\
     /* foreground plane: trees and roofs right below the terrace, swaying */                          \\
     vec2 uf = uvInf + delta * FG.x;                                                                   \\
@@ -393,12 +435,15 @@ const fragment = /* glsl */ `
     return col;                                                                                       \\
   }
 
-  PHOTO(photoA, plateA, dataA, fillA, camA, fgA, sA0, sA1, countA, true)
-  PHOTO(photoB, plateB, dataB, fillB, camB, fgB, sB0, sB1, countB, false)
+  PHOTO(photoA, plateA, dataA, fillA, camA, fgA, bankA, sA0, sA1, countA, true)
+  PHOTO(photoB, plateB, dataB, fillB, camB, fgB, bankB, sB0, sB1, countB, false)
 
   void main() {
-    vec3 Pw = vec3((vUv - 0.5) * windowSize, 0.0);
+    // window space: x right, y up, z into the city
+    vec3 Pw = vec3(vWorld.xy - origin.xy, origin.z - vWorld.z);
     vec3 dw = normalize(Pw - viewer);
+    // where this ray passes the pane
+    Pw = viewer + dw * (-viewer.z / max(dw.z, 1e-3));
     float mist = 0.0;
     if (rain > 0.001) {
       gPix = length(fwidth(dw.xy / max(dw.z, 1e-3)));
@@ -408,26 +453,24 @@ const fragment = /* glsl */ `
       float pxm = max(length(fwidth(pm)), 1e-6);
       float t = time;
       float a0 = smoothstep(0.1, 0.7, rain) * clamp(0.0035 / pxm / 2.5 - 1.0, 0.0, 1.0);
-      float a1 = smoothstep(0.0, 0.5, rain) * clamp(0.0105 / pxm / 2.5 - 1.0, 0.0, 1.0);
-      float a2 = smoothstep(0.2, 0.8, rain) * clamp(0.006 / pxm / 2.5 - 1.0, 0.0, 1.0);
+      float a1 = smoothstep(0.0, 0.5, rain) * clamp(0.0090 / pxm / 2.5 - 1.0, 0.0, 1.0);
+      float a2 = smoothstep(0.2, 0.8, rain) * clamp(0.0052 / pxm / 2.5 - 1.0, 0.0, 1.0);
       vec2 c = wetPane(pm, t, a0, a1, a2);
       float e = max(0.0006, pxm * 0.75);
       vec2 slope = vec2(wetPane(pm + vec2(e, 0.0), t, a0, a1, a2).x - c.x, wetPane(pm + vec2(0.0, e), t, a0, a1, a2).x - c.x) / e;
       // water wipes the mist: under a drop, and along the streak it left
       float clear = clamp(smoothstep(0.03, 0.2, c.x) + c.y, 0.0, 1.0);
       mist = (1.0 - clear) * rain;
-      // (inside a drop the look-up stays a little soft, or the lens would sparkle with aliasing)
-      gBlur = 1.5 + 1.7 * mist;
-      // each drop is a small lens: bend the view by the slope of its surface
-      dw = normalize(dw + vec3(clamp(slope * 0.0009, -0.22, 0.22), 0.0));
+      // each drop is a small lens: bend the view by the slope of its surface. A pixel inside one
+      // takes in a wide piece of the city, so the look-up is as blurred as the lens is strong
+      vec2 bend = clamp(slope * 0.0009, -0.22, 0.22);
+      gBlur = 1.5 + 1.7 * mist + min(0.7 * length(fwidth(bend)) / max(gPix, 1e-6), 40.0);
+      dw = normalize(dw + vec3(bend, 0.0));
     }
     vec3 col;
     if (mixT <= 0.001) col = photoA(Pw, dw) * gain.x;
     else if (mixT >= 0.999) col = photoB(Pw, dw) * gain.y;
     else col = mix(photoA(Pw, dw) * gain.x, photoB(Pw, dw) * gain.y, mixT);
-    // a whisper of glass: faint room reflection towards grazing angles
-    float fres = pow(1.0 - clamp(dw.z, 0.0, 1.0), 3.0);
-    col = mix(col, glassTint, 0.05 + 0.12 * fres);
     // misted glass scatters a little of the room's warmth back
     col = mix(col, col * 0.93 + vec3(0.035, 0.026, 0.018), mist);
     gl_FragColor = vec4(col, 1.0);
@@ -551,10 +594,12 @@ class World {
     const idx = (name: string) => Math.max(0, sprites.findIndex((x) => x.name === name));
     const lane = (raw: Path, dir: 1 | -1, kind: number, max: number, gap: [number, number], speed: [number, number], pool: Lane['pool'], offsetV = 0, stops?: number[]) =>
       this.lanes.push({ track: new Track(raw, fx, offsetV), dir, kind, max, gap, speed, pool, stops, timer: rand(0, gap[1]) });
-    // tram 2 runs along the river on the Pest side, at city speed, and stops on the way
+    // tram 2 runs along the river on the Pest side, at city speed, and stops on the way (in parts of
+    // the track; by day its first two kilometres lie far off to the left, and the big tree hides a
+    // piece of it, so its stops are left and right of that)
     const tram = (night ? p.quay : p.tram) as Path;
-    lane(tram, 1, 3, 1, [40, 80], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, [0.38, 0.74]);
-    lane(tram, -1, 3, 1, [50, 90], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, [0.3, 0.66]);
+    lane(tram, 1, 3, 1, [40, 80], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, night ? [0.38, 0.74] : [0.788, 0.874]);
+    lane(tram, -1, 3, 1, [50, 90], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, night ? [0.3, 0.66] : [0.772, 0.932]);
     // river boats, slow (about walking pace from up here): a sightseeing boat and a cruise ship
     const river = p.river as Path[];
     lane(river[0], -1, 4, 1, [60, 120], [1.8, 2.3], [{ sprite: idx('sightseeing'), w: 1 }]);
@@ -698,11 +743,55 @@ class World {
 
 // ------------------------------------------------------------------------- the view
 
+/** The pane itself: nothing but what it mirrors, strongest at a glancing look. */
+const paneVertex = /* glsl */ `
+  varying vec3 vWorld;
+  void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vWorld = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`;
+const paneFragment = /* glsl */ `
+  uniform float mixT;
+  varying vec3 vWorld;
+  ${ROOM_REFLECTION}
+  void main() {
+    vec3 v = normalize(vWorld - cameraPosition);
+    float c = clamp(abs(v.z), 0.0, 1.0);
+    // two faces of glass: 8% straight on, a mirror at a grazing angle
+    float f = 0.04 + 0.96 * pow(1.0 - c, 5.0);
+    f = 2.0 * f / (1.0 + f);
+    vec3 r = vec3(v.xy, -v.z);
+    gl_FragColor = vec4(roomLight(vWorld, r, 0.10, mixT) * f, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    // laid over a picture that is already display-encoded: a screen blend, held back a little, and
+    // by day a lot: the photo shows a street many times brighter than the room as if it were as bright
+    gl_FragColor = vec4(gl_FragColor.rgb * mix(0.36, 0.08, mixT), 1.0);
+  }
+`;
+
 export class WindowView {
   readonly mesh: THREE.Mesh;
+  readonly pane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   readonly material: THREE.ShaderMaterial;
+  readonly drops = new Rain();
   private readonly origin: THREE.Vector3;
+  private readonly size: [number, number];
   private readonly worlds: Record<State, World>;
+  /** how the photos hang, and how far they are turned aside for the view at hand (core/sight.ts) */
+  private readonly hangs: Record<State, Hang>;
+  private readonly turn: Record<State, Glide> = { evening: new Glide(0), day: new Glide(0) };
+  private readonly wide: Record<State, Glide> = { evening: new Glide(1), day: new Glide(1) };
+  private readonly sights = new Sights();
+  private readonly held: Aim = { turn: 0, wide: 1 };
+  /**
+   * Where the photos were taken from (window space): where the visitor stands at the window, or at
+   * the telescope. There the picture is the photograph itself; anywhere else the near trees slide
+   * in front of the city, and a strip of the background guessed behind them shows.
+   */
+  private readonly stand = new Glide3(new THREE.Vector3());
 
   /** Background: inverse virtual depth = sqrt(10 m / depth) * KB. A gentle squeeze of real
    *  distances, so the bridge and the far bank still slide against each other a little. */
@@ -713,17 +802,28 @@ export class WindowView {
     return 1 / (Math.sqrt(10 / metres) * WindowView.KB);
   }
 
-  constructor(opts: { center: THREE.Vector3; size: [number, number]; meta: WindowMeta; evening: WindowTextures; day: WindowTextures; vehicles: VehicleMeta; vehicleTextures: { day: THREE.Texture; night: THREE.Texture } }) {
+  constructor(opts: {
+    center: THREE.Vector3;
+    size: [number, number];
+    meta: WindowMeta;
+    evening: WindowTextures;
+    day: WindowTextures;
+    vehicles: VehicleMeta;
+    vehicleTextures: { day: THREE.Texture; night: THREE.Texture };
+    reflect: ReflectUniforms;
+  }) {
     const { meta } = opts;
-    // the plane sits just behind the frame, facing into the room (+z)
-    this.origin = opts.center.clone().add(new THREE.Vector3(0, 0, -0.04));
+    this.origin = opts.center.clone();
+    this.size = opts.size;
     const vecs = () => Array.from({ length: NS }, () => new THREE.Vector4());
     const sA0 = vecs();
     const sA1 = vecs();
     const sB0 = vecs();
     const sB1 = vecs();
-    const cam = (p: WindowPhoto, v: (typeof WINDOW_VIEW)[State]) =>
-      new THREE.Vector4(Math.tan(THREE.MathUtils.degToRad(v.hfov) / 2), p.size[0] / p.size[1], THREE.MathUtils.degToRad(v.yaw), THREE.MathUtils.degToRad(v.pitch));
+    const bank = (p: WindowPhoto) => Array.from({ length: NB }, (_, i) => 1 - (p.bank?.[i] ?? p.horizon + 0.1));
+    const near = (p: WindowPhoto) => 1 / WindowView.virtualDepth(p.foreground);
+    this.hangs = { evening: hang(WINDOW_VIEW.evening, near(meta.evening)), day: hang(WINDOW_VIEW.day, near(meta.day)) };
+    const cam = (p: WindowPhoto, h: Hang) => new THREE.Vector4(h.half, p.size[0] / p.size[1], h.yaw, h.pitch);
     this.material = new THREE.ShaderMaterial({
       name: 'window-view',
       uniforms: {
@@ -733,10 +833,11 @@ export class WindowView {
         plateB: { value: opts.day.plate },
         dataB: { value: opts.day.data },
         fillB: { value: opts.day.fill },
-        camA: { value: cam(meta.evening, WINDOW_VIEW.evening) },
-        camB: { value: cam(meta.day, WINDOW_VIEW.day) },
-        fgA: { value: new THREE.Vector4(1 / WindowView.virtualDepth(meta.evening.foreground), 0.0008, 0, 0) },
-        fgB: { value: new THREE.Vector4(1 / WindowView.virtualDepth(meta.day.foreground), 0.0011, 0, 0) },
+        camA: { value: cam(meta.evening, this.hangs.evening) },
+        camB: { value: cam(meta.day, this.hangs.day) },
+        // the near trees: their parallax and how far they sway; then the river's plane
+        fgA: { value: new THREE.Vector4(this.hangs.evening.near, 0.0008, meta.evening.river, 1 - meta.evening.horizon) },
+        fgB: { value: new THREE.Vector4(this.hangs.day.near, 0.0011, meta.day.river, 1 - meta.day.horizon) },
         sA0: { value: sA0 },
         sA1: { value: sA1 },
         sB0: { value: sB0 },
@@ -748,9 +849,11 @@ export class WindowView {
         time: { value: 0 },
         wind: { value: 1 },
         gain: { value: new THREE.Vector2(WINDOW_VIEW.evening.gain, WINDOW_VIEW.day.gain) },
-        windowSize: { value: new THREE.Vector2(opts.size[0], opts.size[1]) },
+        origin: { value: this.origin },
+        stand: { value: new THREE.Vector3() },
         viewer: { value: new THREE.Vector3(0, 0, -3) },
-        glassTint: { value: new THREE.Color('#8b6a4c') },
+        bankA: { value: bank(meta.evening) },
+        bankB: { value: bank(meta.day) },
         vehDay: { value: opts.vehicleTextures.day },
         vehNight: { value: opts.vehicleTextures.night },
         spr: { value: Array.from({ length: NSPR }, (_, i) => new THREE.Vector4(...(opts.vehicles.sprites[i]?.uv ?? [0, 0, 0, 0]))) },
@@ -766,18 +869,37 @@ export class WindowView {
       vertexShader: vertex,
       fragmentShader: fragment,
       toneMapped: false,
+      // nothing lies behind the city; the rain falls in front of it at any depth
+      depthWrite: false,
     });
     this.worlds = {
       evening: new World(meta.evening, true, sA0, sA1, opts.vehicles.sprites),
       day: new World(meta.day, false, sB0, sB1, opts.vehicles.sprites),
     };
-    // a little larger than the opening, so no gap shows in the reveal at grazing angles
-    const plane: [number, number] = [opts.size[0] + 0.24, opts.size[1] + 0.24];
-    (this.material.uniforms.windowSize.value as THREE.Vector2).set(plane[0], plane[1]);
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(plane[0], plane[1]), this.material);
-    this.mesh.position.copy(this.origin);
+    // the city hangs outside, beyond the balcony: any surface will do, the photo is looked up along
+    // the line of sight. Drawn after the room, so nothing is shaded that a wall hides.
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(22, 14), this.material);
+    this.mesh.position.copy(this.origin).add(new THREE.Vector3(0, 0, -2.6));
     this.mesh.name = 'window_view';
-    this.mesh.renderOrder = -1;
+    this.mesh.renderOrder = 1;
+    this.pane = new THREE.Mesh(
+      new THREE.PlaneGeometry(opts.size[0], opts.size[1]),
+      new THREE.ShaderMaterial({
+        name: 'pane',
+        uniforms: { mixT: this.material.uniforms.mixT, ...opts.reflect } as unknown as Record<string, THREE.IUniform>,
+        vertexShader: paneVertex,
+        fragmentShader: paneFragment,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation,
+        blendSrc: THREE.OneFactor,
+        blendDst: THREE.OneMinusSrcColorFactor,
+      }),
+    );
+    this.pane.position.copy(this.origin);
+    this.pane.name = 'window_pane';
+    this.pane.renderOrder = 2;
   }
 
   /** Swap a photo's textures (the sharp plate arrives after the first frames). */
@@ -803,33 +925,81 @@ export class WindowView {
 
   /** Live tuning: how one photo hangs behind the glass. */
   frame(state: State, v: Partial<(typeof WINDOW_VIEW)[State]>): void {
-    const view = Object.assign(WINDOW_VIEW[state], v);
-    const c = this.material.uniforms[state === 'evening' ? 'camA' : 'camB'].value as THREE.Vector4;
-    c.x = Math.tan(THREE.MathUtils.degToRad(view.hfov) / 2);
-    c.z = THREE.MathUtils.degToRad(view.yaw);
-    c.w = THREE.MathUtils.degToRad(view.pitch);
+    this.hangs[state] = hang(Object.assign(WINDOW_VIEW[state], v), this.hangs[state].near);
     (this.material.uniforms.gain.value as THREE.Vector2).set(WINDOW_VIEW.evening.gain, WINDOW_VIEW.day.gain);
   }
 
-  /** Rain on the pane (0 dry .. 1 pouring), evening only. Off: moving drops made the city
-   *  behind them shimmer. `?rain` turns it on. */
+  /**
+   * Hang the photos for a view: everything its cameras can show through the pane (the pointer moves
+   * them) falls inside each photo. Most views need no change; a few look so far to one side that
+   * a photo turns by a handful of degrees, while the camera is on its way.
+   * `lookout`: where the visitor stands to look out (at the window or the telescope).
+   */
+  aim(cameras: THREE.PerspectiveCamera[], lookout: THREE.Vector3, duration = 0): void {
+    const { stand } = this.sights.clear();
+    stand.subVectors(lookout, this.origin);
+    stand.z *= -1;
+    for (const c of cameras) this.sights.add(c, this.origin, this.size[0], this.size[1]);
+    const go = <V>(glide: { freq: number; to(v: V): void; snap(v: V): void }, to: V): void => {
+      if (duration > 0) {
+        glide.freq = 1 / duration;
+        glide.to(to);
+      } else glide.snap(to);
+    };
+    go(this.stand, stand);
+    for (const s of STATES) {
+      const to = this.sights.aim(this.hangs[s], { turn: 0, wide: 1 }, { turn: 0, wide: 1 });
+      go(this.turn[s], to.turn);
+      go(this.wide[s], to.wide);
+    }
+  }
+
+  /** Physics step (fixed rate), in time with the camera. */
+  step(h: number): void {
+    for (const s of STATES) {
+      this.turn[s].step(h);
+      this.wide[s].step(h);
+    }
+    this.stand.step(h);
+  }
+
+  /** Rain on the pane and over the balcony (0 dry .. 1 pouring), evenings only. Off until a
+   *  visitor asks for it (or `?rain`): moving drops make the city behind them shimmer. */
   rain = /[?&]rain\b/.test(location.search) ? 0.4 : 0;
+  private wet = this.rain;
 
   setState(t: number): void {
     this.material.uniforms.mixT.value = t;
-    (this.material.uniforms.glassTint.value as THREE.Color).set(t > 0.5 ? '#c9d3dc' : '#8b6a4c');
   }
 
-  update(dt: number, time: number, camera: THREE.Camera, reduceMotion: boolean): void {
+  update(dt: number, time: number, camera: THREE.PerspectiveCamera, reduceMotion: boolean, height = 900): void {
     const u = this.material.uniforms;
     u.time.value = reduceMotion ? 0 : time;
     u.wind.value = reduceMotion ? 0 : 1;
     // by day the pane is dry
-    u.rain.value = this.rain * (1 - THREE.MathUtils.smoothstep(u.mixT.value as number, 0, 0.6));
+    const evening = 1 - THREE.MathUtils.smoothstep(u.mixT.value as number, 0, 0.6);
+    // a shower comes and goes over a couple of seconds
+    this.wet += THREE.MathUtils.clamp(this.rain - this.wet, -dt * 0.25, dt * 0.25);
+    // through the telescope the pane is far out of focus: the drops on it are gone
+    const angle = Math.min(camera.fov, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
+    u.rain.value = this.wet * evening * THREE.MathUtils.smoothstep(angle, 16, 28);
+    this.drops.update(time, reduceMotion ? 0 : this.wet * evening, camera, height);
     const v = u.viewer.value as THREE.Vector3;
     const p = camera.position;
     // window space: x right, y up, z into the city (three.js -z)
     v.set(p.x - this.origin.x, p.y - this.origin.y, -(p.z - this.origin.z));
+    // on the way from one view to the next the edges stay out of sight too
+    (u.stand.value as THREE.Vector3).copy(this.stand.value);
+    this.sights.clear().stand.copy(this.stand.value);
+    this.sights.add(camera, this.origin, this.size[0], this.size[1]);
+    for (const [k, s] of [['camA', 'evening'], ['camB', 'day']] as const) {
+      const c = u[k].value as THREE.Vector4;
+      const h = this.hangs[s];
+      this.sights.aim(h, { turn: this.turn[s].value, wide: this.wide[s].value }, this.held);
+      c.x = h.half * this.held.wide;
+      c.z = h.yaw + this.held.turn;
+      c.w = h.pitch;
+    }
     const step = reduceMotion ? 0 : dt;
     const t = u.mixT.value as number;
     // only the visible photo's world needs to move (both while they cross-fade)
