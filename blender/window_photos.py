@@ -24,8 +24,8 @@ Photos (credited on the page and in the README), kept in blender/assets/plates/:
            the edited plate is shared under the same licence.
 
 They are the real photographs, pixel for pixel: only their colour changes (blender/window_grade.py:
-blue hour and a mild autumn afternoon), and two boats in mid-river are painted out by day because
-the animated ones sail there.
+blue hour and a mild autumn afternoon), and by day two boats in mid-river are painted out because
+the animated ones sail there, and an aeroplane and a bird because they would hang still in the sky.
 """
 
 from __future__ import annotations
@@ -649,10 +649,31 @@ def fix_evening(plate, src_size):
     return Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8))
 
 
+# an aeroplane and a bird, caught in mid-air: nothing that flies hangs still (plate pixels: x, y, radius)
+SKY_SPECKS = [(2984, 644, 24), (1733, 166, 22)]
+
+
+def paint_sky(plane, scale=1):
+    """Take the specks out of the day sky: each gets the tone of the sky around it. Works on a
+    picture or on one of its colour planes (at `scale` of the plate's size)."""
+    out = plane.astype(np.float32).copy()
+    a = out if out.ndim == 3 else out[..., None]
+    for x, y, r in SKY_SPECKS:
+        x, y, r = round(x * scale), round(y * scale), max(3, round(r * scale))
+        m = 3 * r
+        win = a[max(0, y - m):y + m, x - m:x + m]
+        yy, xx = np.mgrid[0:win.shape[0], 0:win.shape[1]]
+        d = np.hypot(xx - m, yy - (y - max(0, y - m)))
+        tone = push_pull(np.repeat(win, 3, 2)[..., :3] if win.shape[2] == 1 else win, (d > r).astype(np.float32))[..., :win.shape[2]]
+        soft = (1 - smoothstep(r, r * 1.5, d))[..., None]
+        win[:] = win * (1 - soft) + tone * soft
+    return out
+
+
 def fix_day(plate, src_size):
     for region, shift in DAY['boats']:
         plate = paint_water(plate, DAY['crop'], src_size, region, shift)
-    return plate
+    return Image.fromarray(np.round(paint_sky(np.asarray(plate))).astype(np.uint8))
 
 
 # The two boats under way in the day photograph, cut out to sail again: outline in plate pixels from
@@ -734,7 +755,7 @@ def main():
                         'changes': 'two blue neon lights turned warm, colour graded to blue hour, a dusk sky from an HDRI panorama (Poly Haven, CC0) behind the skyline'},
             'day': {'title': 'View from Buda Castle', 'author': 'Yair-haklai', 'license': 'CC BY-SA 4.0',
                     'url': 'https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg',
-                    'changes': 'cropped, a parked tram and two boats painted out, warmed a little towards an autumn afternoon; shared under the same licence'},
+                    'changes': 'cropped, a parked tram, two boats, an aeroplane and a bird painted out, warmed a little towards an autumn afternoon; shared under the same licence'},
         },
         'evening': run('evening', NIGHT, evening_maps, evening_paths, fix_evening),
         'day': run('day', DAY, day_maps, day_paths, fix_day),

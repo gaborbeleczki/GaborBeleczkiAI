@@ -74,7 +74,7 @@ export function footer(): string {
     <p class="footer__credits">
       Window photos: <a href="https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge_in_Budapest_at_night.jpg" rel="noopener" target="_blank">Széchenyi Chain Bridge at night</a> by Wilfredor (CC0) ·
       <a href="https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg" rel="noopener" target="_blank">View from Buda Castle</a> by Yair-haklai
-      (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" target="_blank">CC BY-SA 4.0</a>; cropped, a parked tram and two boats painted out, colour graded, depth added — the edited image is shared under the same licence). Oak, cloth, plaster and skies: <a href="https://polyhaven.com" rel="noopener" target="_blank">Poly Haven</a> (CC0). The film's stills and video clips, the narration and a few textures in the room were made with generative models (<a href="/notes/side-quests-and-a-legend/">details</a>).
+      (<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" target="_blank">CC BY-SA 4.0</a>; cropped, a parked tram, two boats, an aeroplane and a bird painted out, colour graded, depth added — the edited image is shared under the same licence). Oak, cloth, plaster and skies: <a href="https://polyhaven.com" rel="noopener" target="_blank">Poly Haven</a> (CC0). The film's stills and video clips, the narration and a few textures in the room were made with generative models (<a href="/notes/side-quests-and-a-legend/">details</a>).
     </p>
     <p class="footer__meta">
       <span>© ${new Date().getFullYear()} Gábor Béleczki · Budapest</span>

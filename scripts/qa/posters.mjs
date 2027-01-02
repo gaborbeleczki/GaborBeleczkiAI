@@ -21,15 +21,21 @@ export async function posters(base) {
       window.__studio.step(1 / 30, 150);
     });
     const buf = await page.locator('canvas.studio__gl').screenshot({ timeout: 120000 });
-    const grab = async (name, prepare) => {
+    const grab = async (name, prepare, ready) => {
       await page.evaluate(prepare);
+      if (ready) await page.waitForFunction(ready, null, { timeout: 30000 });
       const b2 = await page.locator('canvas.studio__gl').screenshot({ timeout: 120000 });
       await sharp(b2).resize(1600, 900).jpeg({ quality: 82, mozjpeg: true }).toFile(img(`${name}.jpg`));
     };
     if (state === 'day') {
-      // for the notes: the running shoes in daylight, and the far bank through the telescope
+      // for the notes: the running shoes in daylight, and the bridge through the telescope
       await grab('studio-shoes', () => (window.__studio.focus('shoes'), window.__studio.step(1 / 30, 150)));
-      await grab('studio-scope', () => (window.__studio.focus('scope'), window.__studio.step(1 / 30, 150)));
+      // (its eyepiece is a layer of the page, which fades in on the page's own clock)
+      await grab(
+        'studio-scope',
+        () => (window.__studio.focus('scope'), window.__studio.lookAt(1, -0.5), window.__studio.step(1 / 30, 150)),
+        () => getComputedStyle(document.querySelector('.studio'), '::after').opacity === '1',
+      );
     } else {
       // the window in the rain, the side-quest wall, the training log
       // the rain is off unless asked for (?rain); this picture is the one with it on
@@ -40,10 +46,9 @@ export async function posters(base) {
         window.__studio.step(1 / 30, 90);
         window.__studio.use('runlog');
         window.__studio.step(1 / 30, 140);
-        for (let i = 0; i < 2; i++) {
-          window.__studio.turn(1);
-          window.__studio.step(1 / 30, 45);
-        }
+        // (the inside cover and the baseline; one leaf on: the plan and the status report)
+        window.__studio.turn(1);
+        window.__studio.step(1 / 30, 45);
       });
     }
     await ctx.close();

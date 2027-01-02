@@ -387,16 +387,12 @@ const fragment = /* glsl */ `
     float foot = fwidth(D) + 0.02;                                                                    \\
     vec2 wave = water > 0.01 ? waves(xw, D, foot) : vec2(0.0);                                        \\
     vec2 rip = vec2(wave.x * 0.5, wave.y) * (1.5 / D) * water;                                        \\
-    vec2 cuv = edge(uv + rip);                                                                        \\
-    vec3 base = textureGrad(PLATE, cuv, gx, gy).rgb;                                                            \\
-    /* sky: a slow drift of the clouds (two offsets cross-faded so it never jumps) */                 \\
-    float sky = NIGHT ? 0.0 : smoothstep(0.53, 0.58, cuv.y) * step(dat.r, 0.002);                     \\
-    if (sky > 0.0) {                                                                                  \\
-      float ph = fract(time / 45.0);                                                                  \\
-      vec2 o1 = vec2(ph * 0.014, 0.0), o2 = vec2(fract(ph + 0.5) * 0.014, 0.0);                       \\
-      vec3 drift = mix(textureGrad(PLATE, edge(cuv - o1), gx, gy).rgb, textureGrad(PLATE, edge(cuv - o2), gx, gy).rgb, abs(ph * 2.0 - 1.0)); \\
-      base = mix(base, drift, sky);                                                                   \\
-    }                                                                                                 \\
+    /* the clouds drift, slowly and never far: one shift of the picture, above the rooftops only */   \\
+    /* (the highest stands at 0.559), so that nothing built is ever drawn twice */                    \\
+    vec2 at = uv + rip;                                                                               \\
+    if (!NIGHT) at.x -= 0.016 * sin(time * 0.0105) * smoothstep(0.562, 0.62, at.y);                   \\
+    vec2 cuv = edge(at);                                                                              \\
+    vec3 base = textureGrad(PLATE, cuv, gx, gy).rgb;                                                  \\
     /* where the photo has a tree in front, use the guessed background instead */                     \\
     vec3 col = mix(base, textureGrad(FILL, cuv, gx, gy).rgb, coverOf(dat));                                     \\
     if (water > 0.01) {                                                                               \\

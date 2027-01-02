@@ -6,6 +6,8 @@
   display: block;
   touch-action: none;
   outline: none;
+  /* (the page rounds whatever has the keyboard: the room keeps its corners) */
+  border-radius: 0;
 }
 
 .studio__poster {

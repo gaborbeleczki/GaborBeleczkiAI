@@ -62,11 +62,11 @@ Behind the panes hangs a single quad with a shader. For every pixel it follows y
 
 Between the glass and the city there is now a French balcony, its iron rail modelled like the rest, with boxes of geraniums on it, a storm lantern on the sill, and a small brass telescope. Look through it and you can pan along the far bank. The panes themselves do what panes do: in the evening, seen at a slant, they hold a faint reflection of the lit room.
 
-![The far bank through the telescope](/img/studio-scope.jpg)
+![The Chain Bridge through the telescope](/img/studio-scope.jpg)
 
 Everything that moves runs on a fixed 120 Hz physics step: the camera on critically damped springs, a dossier's cover swinging open on its hinge and landing flat, pages that curl as they turn, the brass sphere coasting on its bearings, the record player's platter with real inertia and a tonearm that lifts while it travels. Everything else holds still: the pendant, the curtains and the leaves moved once, and it read as flicker. At the desk the camera holds perfectly still.
 
-Photos: [Széchenyi Chain Bridge in Budapest at night](https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge_in_Budapest_at_night.jpg) by Wilfredor (CC0) and [View from Buda Castle](https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg) by Yair-haklai ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); cropped, a parked tram and two boats painted out, graded, depth added — the edited image is shared under the same licence). Skies: [Poly Haven](https://polyhaven.com) (CC0).
+Photos: [Széchenyi Chain Bridge in Budapest at night](https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge_in_Budapest_at_night.jpg) by Wilfredor (CC0) and [View from Buda Castle](https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg) by Yair-haklai ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); cropped, a parked tram, two boats, an aeroplane and a bird painted out, graded, depth added — the edited image is shared under the same licence). Skies: [Poly Haven](https://polyhaven.com) (CC0).
 
 ## Dossiers and the display
 
