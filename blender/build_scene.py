@@ -274,7 +274,10 @@ def build():
     atlas_file = os.path.join(OUT, 'atlas.npz')
     last = dict(np.load(atlas_file)) if os.path.exists(atlas_file) and os.environ.get('REPACK') != '1' else {}
     canon = {g: attention.canon(m) for g, m in baked.items()}
-    fresh = [g for g in baked if str(last.get(f'{g}_is', '')) != canon[g][0]]
+    # (KEEP=walls,props: these were only nudged, by less than the bake can tell. Same corners in the
+    # same order, so the atlas and the bake they have still fit)
+    nudged = [g for g in os.environ.get('KEEP', '').split(',') if g in baked and len(last.get(f'{g}_uv', ())) == len(canon[g][1])]
+    fresh = [g for g in baked if str(last.get(f'{g}_is', '')) != canon[g][0] and g not in nudged]
     close = attention.density([baked[g] for g in fresh], poses, [baked[g] for g in baked if g not in fresh])
     keep = {}
     for g, merged in baked.items():
@@ -290,7 +293,7 @@ def build():
             uv = np.empty((len(layer), 2), np.float32)
             uv[canon[g][1]] = last[f'{g}_uv']
             layer.foreach_set('uv', uv.reshape(-1))
-            print(f'[atlas] {g}: unchanged')
+            print(f'[atlas] {g}:', 'nudged, atlas kept' if g in nudged else 'unchanged')
         keep[f'{g}_uv'], keep[f'{g}_is'] = uv.reshape(-1, 2)[canon[g][1]], np.array(canon[g][0])
         surf = surfaces.finalize(merged)
         print(f'[surfaces] {g}:', '; '.join(f"{k} = {', '.join(sorted(v))}" for k, v in surf.items()))
@@ -363,6 +366,11 @@ def build():
         'atlases': BAKE_GROUPS,
         'states': ['evening', 'day'],
     }
+    # how bright each light map is, for the groups that keep the bake they have (bake.py adds the rest)
+    scales = os.path.join(OUT, 'bake_meta.json')
+    if os.path.exists(scales):
+        with open(scales) as fh:
+            meta['bake'] = {g: v for g, v in json.load(fh).items() if g in baked and g not in fresh}
     with open(os.path.join(PUBLIC, 'models', 'studio.json'), 'w') as fh:
         json.dump(meta, fh, indent=2)
     with open(os.path.join(OUT, 'anchors.json'), 'w') as fh:

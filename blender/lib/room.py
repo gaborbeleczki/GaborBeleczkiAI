@@ -67,8 +67,9 @@ def build_shell(coll_floor, coll_walls) -> dict:
     out['ceiling'] = tag(mesh_object('ceiling', bm, coll_walls, M.plaster('#F1EEE9', 'ceiling')), bake='walls')
 
     trim = M.paint('#F4F1EB', 'trim', 0.5)
-    # Deep painted sill, protruding 6 cm into the room.
-    out['sill'] = tag(box('sill', (WIN_X1 - WIN_X0 + 0.1, REVEAL + 0.06, 0.035), (0, Y1 + REVEAL / 2 - 0.03, WIN_Z0 - 0.0175), coll_walls, trim, bevel=0.006), bake='walls')
+    # Deep painted sill, protruding 6 cm into the room, half a millimetre proud of the wall's top
+    # edge inside it (level with each other, the two fought over pixels: a row of dark dots).
+    out['sill'] = tag(box('sill', (WIN_X1 - WIN_X0 + 0.1, REVEAL + 0.06, 0.035), (0, Y1 + REVEAL / 2 - 0.03, WIN_Z0 - 0.0170), coll_walls, trim, bevel=0.006), bake='walls')
 
     # A casement window near the outer face of the reveal: a slim fixed frame, and in every
     # opening a sash with a flat face, a chamfered glazing bead and a shadow gap around it.

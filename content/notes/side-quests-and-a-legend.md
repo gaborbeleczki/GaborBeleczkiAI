@@ -14,7 +14,7 @@ The throw on the chair is not sculpted. It starts as a flat sheet lying across t
 
 Around it: a knitted pouf, a cream wool rug, a little lamp on a stack of books, a crayon drawing taped to the wall, and two strings of fairy lights. The seventy bulbs are one mesh that glows in the evening; for the light bake, fifteen small lamps stand in for them. A last pass in the browser lets anything that emits light spill softly into what is around it.
 
-![The room in the evening: fairy lights, the throw, rain on the window](/img/studio-evening.jpg)
+![The room in the evening: fairy lights, the throw, the city across the river](/img/studio-evening.jpg)
 
 ## Weather
 
