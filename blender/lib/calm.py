@@ -91,10 +91,12 @@ class Ribbons:
         self.bins = np.stack([(lo[:, 0] + a) * BINS + lo[:, 1] + b for a in (0, 1) for b in (0, 1)], 1).astype(np.int32)
         self.face = np.stack([(g[:, 0] if a else 1 - g[:, 0]) * (g[:, 1] if b else 1 - g[:, 1]) for a in (0, 1) for b in (0, 1)], 1)
 
-    def average(self, maps: list[np.ndarray], seen: np.ndarray) -> list[np.ndarray]:
-        """Each light map's ribbons, calmed. The maps share the geometry, so they go together."""
+    def average(self, maps: list[np.ndarray], seen: np.ndarray, clean: list[np.ndarray]) -> list[np.ndarray]:
+        """Each light map's ribbons, calmed. The maps share the geometry, so they go together.
+        clean: the same maps after the denoiser, to tell a real step in the light from noise."""
         val = [m[self.rows, self.cols].astype(np.float32) for m in maps]
-        est, err, keep = [None] * len(maps), [None] * len(maps), [None] * len(maps)
+        low = [m[self.rows, self.cols].mean(1).astype(np.float32) for m in clean]
+        est, err, keep, was = ([None] * len(maps) for _ in range(4))
         seen = seen.astype(np.float32)
         rng = np.random.default_rng(7)
         for size in CELLS:
@@ -125,12 +127,17 @@ class Ribbons:
                 lum = v.mean(1)
                 var = collect(spread(lum * lum * seen)) / np.maximum(here, 1e-9) - mean.mean(1) ** 2
                 se = np.where(many < FEW, 1e3, np.sqrt(np.maximum(var, 0) / many) + 1e-5)
+                plain = collect(spread(low[m] * seen)) / np.maximum(here, 1e-9)
                 if est[m] is None:
-                    est[m], err[m], keep[m] = mean, se, np.ones(len(lum), np.float32)
+                    est[m], err[m], keep[m], was[m] = mean, se, np.ones(len(lum), np.float32), plain
                     continue
                 # go on to the bigger circle for as long as it says the same
                 off = np.abs(mean.mean(1) - est[m].mean(1)) / (err[m] * 2.2 + .012 * est[m].mean(1) + 1e-6)     # (pitch black: 0 by 0)
-                keep[m] = keep[m] * np.clip(1.6 - off, 0, 1)
+                # ... and not where the light really steps: next to a joint that lets daylight in, the
+                # spread is so wide that anything would pass, here and there, and the edge came out dashed
+                step = np.abs(plain - was[m]) / (was[m] + 1e-6)
+                keep[m] = keep[m] * np.clip(1.6 - off, 0, 1) * np.clip((.3 - step) / .15, 0, 1)
+                was[m] += (plain - was[m]) * keep[m]
                 est[m] += (mean - est[m]) * keep[m][:, None]
                 err[m] = err[m] * (1 - keep[m]) + se * keep[m]
         return est
@@ -144,7 +151,7 @@ class Ribbons:
         seen = np.max([b > SHUT * np.median(b[b > 1e-4]) if (b > 1e-4).any() else b > 1 for b in lum], 0)
         w = (self.ours[self.rows, self.cols] * seen)[:, None].astype(np.float32)
         out = []
-        for d, a in zip(den, self.average(raw, seen)):
+        for d, a in zip(den, self.average(raw, seen, den)):
             d = d.copy()
             d[self.rows, self.cols] = d[self.rows, self.cols] * (1 - w) + a * w
             out.append(d)

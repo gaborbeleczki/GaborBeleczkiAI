@@ -308,7 +308,7 @@ DAY = {
     'fpx': 2795.0,          # ~69° across 3840 px (phone main camera)
     'horizon': 0.42,
     'height': 60.0,         # the palace terrace
-    'foreground': 24.0,     # the big tree in front
+    'foreground': 110.0,    # the big tree in front. It stands nearer, but then it slides so far against the city that what is guessed behind it shows
     'bank': [(0.0, 0.452), (0.02, 0.468), (0.048, 0.48), (0.1, 0.489), (0.174, 0.513), (0.25, 0.522), (0.315, 0.528), (0.45, 0.537), (0.6, 0.548), (0.73, 0.556), (0.85, 0.559), (1.0, 0.562)],
     # road centre on the bridge, Buda end (bottom) to Pest end
     'deck': [(0.598, 0.735), (0.612, 0.708), (0.627, 0.682), (0.643, 0.656), (0.656, 0.632), (0.668, 0.61), (0.68, 0.588), (0.693, 0.565), (0.705, 0.543), (0.716, 0.523), (0.722, 0.515)],
@@ -528,11 +528,61 @@ def push_pull(img, known):
     return out
 
 
-def fill_layer(plate, fore, size):
+def continued(rgb, hole, deep=18, half=4, up=5, along=170):
+    """Carry the street on behind the trees: from the edge of the hole inwards, patch by patch, each
+    time with the piece from nearby, at about the same height, that fits best what is there already
+    (after Criminisi, Perez and Toyama, 2004). Only `deep` texels: no more than that ever shows.
+    Returns the picture and how far it holds (1 at the edge, 0 where it ends)."""
+    h, w = hole.shape
+    s = 2 * half + 1
+    view = np.lib.stride_tricks.sliding_window_view
+    out, known = rgb.copy(), ~hole
+    whole = np.zeros_like(hole)
+    whole[half:h - half, half:w - half] = view(known, (s, s)).all(axis=(2, 3))
+    src = view(rgb, (s, s), axis=(0, 1))                          # [y - half, x - half] is the patch around (y, x)
+    far = np.zeros(hole.shape, np.float32)
+    reached = known.copy()
+    for layer in range(deep):
+        grown = maxf(reached.astype(np.float32), 3) > 0.5
+        ring = grown & ~reached & hole
+        far[ring] = 1 - smoothstep(deep * 0.55, deep, layer)
+        reached = grown
+        ys, xs = np.nonzero(ring & ~known)
+        keep = (ys >= half) & (ys < h - half) & (xs >= half) & (xs < w - half)
+        ys, xs = ys[keep], xs[keep]
+        # edges first: a cornice or a row of windows goes on, and the plain wall follows
+        lum = out.mean(axis=2)
+        around = [np.s_[y - half:y + half + 1, x - half:x + half + 1] for y, x in zip(ys, xs)]
+        edge = [lum[b][known[b]].std() if known[b].sum() > s else -1 for b in around]
+        for k in np.argsort(edge)[::-1]:
+            y, x = ys[k], xs[k]
+            if known[y, x]:
+                continue
+            box = around[k]
+            have = known[box]
+            if have.sum() <= s:                                                    # nothing to go by: left to the soft fill
+                continue
+            y0, y1, x0, x1 = max(half, y - up), min(h - half, y + up + 1), max(half, x - along), min(w - half, x + along + 1)
+            cy, cx = np.nonzero(whole[y0:y1, x0:x1])
+            if not len(cy):
+                continue
+            cand = src[y0 - half:y1 - half, x0 - half:x1 - half][cy, cx]       # (n, 3, s, s)
+            want = out[box].transpose(2, 0, 1)
+            off = ((cand - want) ** 2 * have).sum(axis=(1, 2, 3)) / have.sum()
+            best = np.argmin(off + 2e-4 * np.abs(cy + y0 - y) + 1e-5 * np.abs(cx + x0 - x))
+            piece = cand[best]
+            tone = np.clip(((want - piece) * have).sum(axis=(1, 2)) / have.sum(), -.05, .05)
+            out[box] = np.where(have[..., None], out[box], (piece + tone[:, None, None]).transpose(1, 2, 0))
+            known[box] = True
+    return np.clip(out, 0, 1), far * known
+
+
+def fill_layer(plate, fore, size, street=False):
     """The background behind the foreground layer, guessed from its surroundings. Behind the trees
     there is mostly river and embankment, which run across the picture, so each row is bridged
     from its nearest visible pixels left and right, then softened. Only thin slivers of it ever
-    show (where the foreground slides aside), so a soft fill reads as depth of field."""
+    show (where the foreground slides aside), so a soft fill reads as depth of field. By day, with
+    houses right behind the leaves, it does not: there the street goes on (`street`)."""
     w, h = size
     rgb = np.asarray(plate.resize((w, h), Image.LANCZOS), dtype=np.float32) / 255.0
     hole = maxf(np.clip(fore, 0, 1), 7)
@@ -552,6 +602,9 @@ def fill_layer(plate, fore, size):
     soft = np.stack([blur(out[..., c], 2.5) for c in range(3)], -1)
     m = np.clip(blur((~known).astype(np.float32), 2.0) * 1.5, 0, 1)[..., None]
     out = rgb * (1 - m) + soft * m
+    if street:
+        on, far = continued(rgb, maxf(np.clip(fore, 0, 1), 5) > 0.2)
+        out = np.where((far > 0)[..., None], on * far[..., None] + out * (1 - far[..., None]), out)
     # the shader looks here only behind the foreground (give or take a ripple): past a margin around
     # it, let the picture fade into a smooth tone, which costs next to nothing to download
     near = (blur((hole > 0).astype(np.float32), 12.0) > 0.02).astype(np.float32)
@@ -594,7 +647,7 @@ def process(state, cfg, maps_fn, paths_fn, fix=None):
     else:
         full = grade.day(full, inv)
     plate = Image.fromarray(np.round(full * 255).astype(np.uint8), 'RGB')
-    fill = fill_layer(plate, fore, (DATA_W, dh))
+    fill = fill_layer(plate, fore, (DATA_W, dh), street=state == 'day')
     os.makedirs(TEX, exist_ok=True)
     plate.save(os.path.join(TEX, f'window_{state}.webp'), 'WEBP', quality=84, method=6)
     lo = plate.resize((LO_W, round(LO_W * ph / pw)), Image.LANCZOS)
