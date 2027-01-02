@@ -5,7 +5,7 @@ import { NOTEBOOK_THEME, notebookBlocks, RUNLOG_THEME, runlogBlocks } from '../p
 import type { Block, Theme } from '../print/print.ts';
 import { Book, paperMaterial, type BookGeom } from './book.ts';
 import { carrier, Flight, readPose, type ReadFit } from './held.ts';
-import { configureTexture } from './materials.ts';
+import { configureTexture, RestingLight } from './materials.ts';
 import { loadInto, loadTexture } from './textures.ts';
 import { Spring } from './physics.ts';
 
@@ -412,6 +412,8 @@ export class Desk {
   readonly cv: Held | null = null;
   readonly phone: Held | null = null;
   readonly phoneScreen = new PhoneScreen();
+  /** the CV and the top card while they lie on the desk */
+  private readonly papers = new RestingLight(new THREE.Color().setRGB(0.34, 0.36, 0.38), new THREE.Color().setRGB(0.8, 0.82, 0.85));
   private readonly rings: { node: THREE.Object3D; rest: THREE.Quaternion }[] = [];
   private readonly spin = { angle: 0, rate: 0 };
   private center = new THREE.Vector3();
@@ -448,6 +450,7 @@ export class Desk {
       held.setFaces(canvasTexture(front.canvas), canvasTexture(cardBack()));
       held.regions = front.regions;
       cardNode.material = new THREE.MeshStandardMaterial({ color: '#F7F3EA', roughness: 0.85 });
+      this.papers.add(cardNode.material);
       (this as { card: Held | null }).card = held;
     }
     // ---- the CV: the top sheet of the pile
@@ -466,6 +469,7 @@ export class Desk {
         .catch(() => undefined);
       held.setFaces(tex, null);
       cvNode.material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 });
+      this.papers.add(cvNode.material);
       (this as { cv: Held | null }).cv = held;
     }
     // ---- the phone
@@ -668,6 +672,10 @@ export class Desk {
         al.needsUpdate = true;
       }
     }
+  }
+
+  setLight(t: number, dim: number): void {
+    this.papers.set(t, dim);
   }
 
   setTint(c: THREE.Color): void {

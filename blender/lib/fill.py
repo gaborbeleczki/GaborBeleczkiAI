@@ -37,6 +37,11 @@ class Faces:
         nrm = np.cross(self.p[:, 1] - self.p[:, 0], self.p[:, 2] - self.p[:, 0])
         self.n = nrm / (np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12)
         self.mat = read('material_index', np.int64)
+        # directions as they are shaded: smooth across a rounding
+        cn = np.zeros(len(me.loops) * 3)
+        me.corner_normals.foreach_get('vector', cn)
+        cn = cn.reshape(-1, 3) @ np.linalg.inv(m[:3, :3])
+        self.cn = (cn / (np.linalg.norm(cn, axis=1, keepdims=True) + 1e-12))[read('loops', np.int64, 3)]
 
 
 def _edges(t):

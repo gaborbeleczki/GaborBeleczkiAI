@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { folios as FOLIOS, type FolioId } from '../../../content/profile.ts';
 import { chapterBlocks, DARK_FOLIOS, dossierTheme } from '../print/chapters.ts';
 import { Book, type BookGeom } from './book.ts';
+import { RestingLight } from './materials.ts';
 import { Spring } from './physics.ts';
 
 export interface DossierDims {
@@ -95,6 +96,7 @@ interface ShelfEntry {
 export class Shelf {
   readonly list: ShelfEntry[] = [];
   private readonly out = new THREE.Vector3(1, 0, 0);
+  private readonly light = new RestingLight(new THREE.Color().setRGB(0.02, 0.05, 0.09), new THREE.Color().setRGB(0.29, 0.3, 0.33));
 
   constructor(root: THREE.Object3D, dims: DossierDims, photo: () => HTMLImageElement | null, reduceMotion: boolean) {
     const d = dims;
@@ -154,8 +156,16 @@ export class Shelf {
       );
       label.raycast = () => {};
       book.attachToCover(label, new THREE.Vector3(geom.pageU + geom.pageW / 2, d.board_h * 0.66, geom.boardT / 2 + geom.gap + geom.boardT / 2 + 0.0004), false);
+      node.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) this.light.add((o as THREE.Mesh).material);
+      });
       this.list.push({ id: f.id, book, hover: new Spring(0, 3.2, 0.45) });
     });
+  }
+
+  /** 0 evening … 1 day; `dim`: the room recedes while something is held up to read */
+  setLight(t: number, dim: number): void {
+    this.light.set(t, dim);
   }
 
   get(id: FolioId): Book | undefined {

@@ -15,6 +15,7 @@ import { airUniforms, installAir, type AirUniforms } from './core/air.ts';
 import { installGrade } from './core/grade.ts';
 import { Pendant } from './core/pendant.ts';
 import { reflectUniforms, setReflection, type ReflectUniforms } from './core/reflect.ts';
+import { Flame } from './core/flame.ts';
 import { GLOW_LAYER, Post } from './core/post.ts';
 import { FixedStep } from './core/physics.ts';
 import { CameraRig, LOOKS, type Pose } from './core/rig.ts';
@@ -157,7 +158,7 @@ export class Studio {
   private readonly glassMix = { value: 0 };
   private surfaces?: SurfaceUniforms;
   private readonly air: AirUniforms = airUniforms();
-  private readonly flames: THREE.Sprite[] = [];
+  private readonly flames: Flame[] = [];
   private clock?: WallClock;
   private warmLight = new THREE.PointLight('#ffb36b', 0, 6, 1.6);
   private sunLight = new THREE.DirectionalLight('#fff3e2', 0);
@@ -589,13 +590,9 @@ export class Studio {
     });
 
     // the flames of the candle and the lantern
-    const flameTex = this.flameTexture();
-    const flameMat = new THREE.SpriteMaterial({ map: flameTex, color: '#ffc27a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
     for (const at of meta.flames ?? [meta.flame]) {
-      const f = new THREE.Sprite(flameMat);
-      f.position.copy(v3(at));
-      f.scale.set(0.022, 0.05, 1);
-      f.layers.enable(GLOW_LAYER);
+      // (the light itself sits in the middle of the flame)
+      const f = new Flame(v3(at).add(new THREE.Vector3(0, -0.018, 0)));
       this.flames.push(f);
       this.scene.add(f);
     }
@@ -635,25 +632,6 @@ export class Studio {
         if (map) this.renderer.initTexture(map);
       }
     });
-  }
-
-  private flameTexture(): THREE.Texture {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 128;
-    const g = c.getContext('2d')!;
-    const grd = g.createRadialGradient(32, 84, 2, 32, 76, 46);
-    grd.addColorStop(0, 'rgba(255,248,230,1)');
-    grd.addColorStop(0.25, 'rgba(255,200,120,0.9)');
-    grd.addColorStop(0.6, 'rgba(255,140,60,0.25)');
-    grd.addColorStop(1, 'rgba(255,120,40,0)');
-    g.fillStyle = grd;
-    g.beginPath();
-    g.ellipse(32, 72, 22, 50, 0, 0, Math.PI * 2);
-    g.fill();
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
   }
 
   /**
@@ -1012,13 +990,14 @@ export class Studio {
     // the room recedes a little while something is held up to read
     const reading = this.inHand ? 1 : 0;
     this.motion.dim.value += (reading - this.motion.dim.value) * Math.min(1, dt * 4);
+    this.desk?.setLight(this.dayT, this.motion.dim.value);
+    this.shelf?.setLight(this.dayT, this.motion.dim.value);
     if (this.hotspots) {
       const r = this.renderer.domElement;
       this.hotspots.update(this.rig.camera, this.focus, !this.inHand && this.rig.speed < 0.3, r.clientWidth, r.clientHeight, this.hud.clear);
       this.hotspots.nameAll(this.time < this.namedUntil && !this.inHand);
     }
-    // steady flames: a flicker at 13 Hz, bloomed, pulsed the whole corner
-    if (this.flames[0]) this.flames[0].material.opacity = (1 - this.dayT) * 0.95;
+    for (const f of this.flames) f.set(1 - this.dayT);
     this.clock?.update();
     // one waiting texture goes to WebGL per frame
     const up = this.uploads.shift();

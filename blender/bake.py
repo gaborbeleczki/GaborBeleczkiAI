@@ -5,16 +5,19 @@ For each bake group (floor, walls, furniture, props, quests, shoes, arcade, look
   light   DIFFUSE direct + indirect, per lighting state, denoised with OpenImageDenoise. The path
           tracer's own soft shadows and occlusion; walls and floor get more samples, because on a
           plain surface every blotch shows
-Edges thinner than a texel, which a bake misses, get their light and colour from lib/fill.py.
+What the denoiser cannot clean, the narrow faces, lib/calm.py averages on the surface itself; edges
+thinner than a texel, which a bake misses, get their light and colour from lib/fill.py.
 The browser multiplies them back together (albedo × light), so day and evening share one
 albedo atlas and the lighting can cross-fade. Light maps are stored as sRGB(L / Lmax).
 
   python blender/bake.py                 # everything
   BAKE_GROUPS=floor BAKE_STATES=evening BAKE_SAMPLES=64 python blender/bake.py
+  FINISH_ONLY=1 python blender/bake.py   # clean the last bake's light maps again, trace nothing
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import sys
@@ -26,7 +29,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from lib import fill, lighting as L  # noqa: E402
+from lib import calm, fill, lighting as L  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT = os.path.join(ROOT, 'blender', 'out')
@@ -44,7 +47,8 @@ if os.environ.get('ALBEDO_RES'):
     ALBEDO_RES = {g: int(os.environ['ALBEDO_RES']) for g in ALBEDO_RES}
 if os.environ.get('LIGHT_RES'):
     LIGHT_RES = {g: int(os.environ['LIGHT_RES']) for g in LIGHT_RES}
-SKIP_ALBEDO = os.environ.get('SKIP_ALBEDO') == '1'
+FINISH_ONLY = os.environ.get('FINISH_ONLY') == '1'
+SKIP_ALBEDO = FINISH_ONLY or os.environ.get('SKIP_ALBEDO') == '1'
 
 
 def load():
@@ -209,6 +213,16 @@ def save_webp(arr01: np.ndarray, path: str, quality: int = 90, lossless: bool = 
     im.save(os.path.join(BAKE_DIR, os.path.basename(path).replace('.webp', '.png')))  # for QA, not shipped
 
 
+def merge_json(path: str, change):
+    """Change a file that several bakes running side by side may all write to."""
+    with open(os.path.join(OUT, 'json.lock'), 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = json.load(open(path)) if os.path.exists(path) else {}
+        change(data)
+        with open(path, 'w') as fh:
+            json.dump(data, fh, indent=2)
+
+
 def main():
     os.makedirs(BAKE_DIR, exist_ok=True)
     os.makedirs(TEX_DIR, exist_ok=True)
@@ -227,31 +241,40 @@ def main():
             alb = fill.complete(faces, pixels(img), colour=True)
             # (photographed grain all over makes the floor a big file: at 80 it looks the same, for 40% less)
             save_webp(srgb_encode(alb), os.path.join(TEX_DIR, f'{g}_albedo.webp'), quality=80 if g == 'floor' else 88)
+        raws, dens = [], []
         for state in STATES:
+            kept = os.path.join(BAKE_DIR, f'{g}_light_{state}')
+            if FINISH_ONLY:
+                raws.append(np.load(f'{kept}_raw.npy').astype(np.float32))
+                dens.append(np.load(f'{kept}_den.npy').astype(np.float32))
+                continue
             scene_setup(round(LIGHT_SAMPLES * EXTRA.get(g, 1)))
             (L.evening if state == 'evening' else L.day)(anchors)
             img = target_image(f'{g}_light_{state}', LIGHT_RES[g])
             bake(ob, 'light', img, margin=LIGHT_RES[g] // 128)
-            raw = pixels(img)
-            np.save(os.path.join(BAKE_DIR, f'{g}_light_{state}_raw.npy'), raw.astype(np.float16))
-            den = denoise(img)
-            np.save(os.path.join(BAKE_DIR, f'{g}_light_{state}_den.npy'), den.astype(np.float16))
+            raws.append(pixels(img))
+            np.save(f'{kept}_raw.npy', raws[-1].astype(np.float16))
+            dens.append(denoise(img))
+            np.save(f'{kept}_den.npy', dens[-1].astype(np.float16))
+        t = time.time()
+        ribbons = calm.Ribbons(faces, fill.cover(faces, LIGHT_RES[g]))
+        for state, raw, den in zip(STATES, raws, ribbons.calm(raws, dens)):
             mask = coverage_mask(raw)
             vals = den[mask].max(axis=1) if mask.any() else np.array([1.0])
             den = fill.complete(faces, den, colour=False)
-            # headroom for most of the surface; tiny hot spots right next to bulbs may clip
+            # headroom for most of the surface; hot spots right next to bulbs go over it. They lose
+            # brightness as a whole: cut channel by channel, candlelight turned green
             lmax = float(np.clip(np.percentile(vals, 99.0), 1.0, 6.0))
-            enc = srgb_encode(den / lmax)
+            den = den / lmax
+            enc = srgb_encode(den / np.maximum(den.max(axis=2, keepdims=True), 1.0))
             save_webp(enc, os.path.join(TEX_DIR, f'{g}_light_{state}.webp'), quality=92)
             meta.setdefault(g, {})[state] = {'lmax': round(lmax, 4)}
-            with open(meta_path, 'w') as fh:
-                json.dump(meta, fh, indent=2)
-    # merge the light scales into the runtime metadata
-    studio_json = os.path.join(ROOT, 'public', 'models', 'studio.json')
-    sj = json.load(open(studio_json))
-    sj['bake'] = meta
-    with open(studio_json, 'w') as fh:
-        json.dump(sj, fh, indent=2)
+        print(f'[bake] {ob.name} light cleaned in {time.time() - t:.0f}s', flush=True)
+        merge_json(meta_path, lambda m: m.setdefault(g, {}).update(meta[g]))
+    # the light scales belong in the runtime metadata: every group's, since a scene build starts it afresh
+    scales = json.load(open(meta_path))
+    merge_json(os.path.join(ROOT, 'public', 'models', 'studio.json'),
+               lambda m: m.setdefault('bake', {}).update({g: v for g, v in scales.items() if bpy.data.objects.get(f'bake_{g}')}))
     print(f'[bake] all done in {time.time() - t_all:.0f}s', flush=True)
 
 

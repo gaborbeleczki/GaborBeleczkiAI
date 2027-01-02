@@ -16,7 +16,7 @@ from mathutils import Matrix, Vector
 from . import materials as M
 from .furniture import DESK, SHELF, SHELF_Z, SIDEBOARD, group_parent, parent_all
 from .room import X0, Y1, WIN_Z0
-from .util import RNG, add_bevel, add_box, bent_sheet, box, cylinder, mesh_object, revolve, smooth, smooth_by_angle, sphere, sweep, tag, tube_along
+from .util import RNG, add_bevel, add_box, bent_sheet, box, cylinder, mesh_object, milled_tray, picture_frame, revolve, smooth, smooth_by_angle, sphere, sweep, tag, tube_along
 
 FOLIO_COLORS = ['#E9E4DA', '#A9B8A4', '#8FA9C4', '#1D2D3D', '#C9A27C', '#D9C9AE', '#C8432B', '#416180']
 FOLIO_IDS = ['hello', 'approach', 'role', 'work', 'career', 'toolkit', 'faq', 'contact']
@@ -187,11 +187,7 @@ def build_desk_things(coll, coll_dyn, art_paths: dict) -> dict:
     cd_rot = math.radians(6)
     tray_parent = group_parent('card_tray_grp', (cd_pos[0], cd_pos[1], top), cd_rot, coll)
     tray_parts = [
-        box('card_tray_base', (0.112, 0.074, 0.004), (0, 0, 0.002), coll, oak, bevel=0.0012),
-        box('card_tray_wall_f', (0.112, 0.006, 0.013), (0, -0.034, 0.0065), coll, oak, bevel=0.0015),
-        box('card_tray_wall_b', (0.112, 0.006, 0.013), (0, 0.034, 0.0065), coll, oak, bevel=0.0015),
-        box('card_tray_wall_l', (0.006, 0.062, 0.013), (-0.053, 0, 0.0065), coll, oak, bevel=0.0015),
-        box('card_tray_wall_r', (0.006, 0.062, 0.013), (0.053, 0, 0.0065), coll, oak, bevel=0.0015),
+        milled_tray('card_tray', (0.112, 0.074, 0.013), 0.006, 0.004, 0.009, coll, oak),
         box('card_stack', (0.089, 0.052, 0.009), (0, 0, 0.004 + 0.0045), coll, M.paper('#F4F0E6', 'card_stock'), bevel=0.0005, segments=2),
     ]
     parent_all(tray_parts, tray_parent)
@@ -551,12 +547,18 @@ def sideboard_things(coll, art_paths: dict) -> dict:
         tip = (cx + 0.1 + math.cos(a) * 0.07, 0.5 + math.sin(a) * 0.05, z + 0.4 + i * 0.03)
         parts.append(tube_along(f'sb_stem_{i}', [(cx + 0.1, 0.5, z + 0.18), tip], 0.0014, coll, M.matte('#B59A72', 'dried_grass', 0.9)))
         parts.append(sphere(f'sb_stem_head_{i}', 0.011, tip, coll, M.wool('#D8C6A2', 'grass_fluff', 600.0), segs=10, rings=6, scale=(1, 1, 2.2)))
-    # a pillar candle in a smoked glass, the evening's small light
+    # a candle poured into a glazed cup, the evening's small light: the wax climbs a little at the
+    # wall and has melted round the wick
     cpos = (cx + 0.1, 0.92)
-    glass = revolve('sb_candle_glass', [(0.0, 0.0), (0.042, 0.0), (0.044, 0.004), (0.044, 0.09), (0.04, 0.09), (0.04, 0.008), (0.0, 0.008)], coll, glass_tint(), loc=(cpos[0], cpos[1], z), segs=40)
-    wax = cylinder('sb_candle', 0.036, 0.06, (cpos[0], cpos[1], z + 0.008 + 0.03), coll, M.matte('#F4EEDF', 'wax', 0.6), segs=40)
-    wick = tube_along('sb_wick', [(cpos[0], cpos[1], z + 0.067), (cpos[0], cpos[1], z + 0.077)], 0.0012, coll, M.matte('#1A1A1A', 'wick', 0.9))
-    parts += [glass, wax, wick]
+    at = (cpos[0], cpos[1], z)
+    glass = revolve('sb_candle_glass', [(0.0, 0.0), (0.040, 0.0), (0.0432, 0.0016), (0.044, 0.005), (0.044, 0.0875), (0.0434, 0.0893), (0.042, 0.09), (0.0406, 0.0893), (0.04, 0.0875), (0.04, 0.066)], coll, glass_tint(), loc=at, segs=48)
+    wax = revolve('sb_candle', [(0.0399, 0.0702), (0.0386, 0.0686), (0.036, 0.0679), (0.028, 0.0676), (0.021, 0.0668), (0.016, 0.0656)], coll, M.matte('#F4EEDF', 'wax', 0.6), loc=at, segs=48, cap_bottom=False)
+    pool = revolve('sb_candle_pool', [(0.016, 0.0656), (0.0, 0.0656)], coll, M.matte('#EBDDBE', 'wax_pool', 0.1), loc=at, segs=48, cap_bottom=False)
+    wick = tube_along('sb_wick', [(cpos[0] + a, cpos[1] + b, z + h) for a, b, h in ((0, 0, 0.0645), (0.0002, 0, 0.070), (0.0009, 0.0004, 0.0745), (0.0024, 0.001, 0.0775))], 0.0009, coll, M.matte('#1A1A1A', 'wick', 0.9))
+    for ob in (wax, pool):      # (open surfaces: make sure they look up)
+        if sum(f.normal.z * f.area for f in ob.data.polygons) < 0:
+            ob.data.flip_normals()
+    parts += [glass, wax, pool, wick]
     flame = (cpos[0], cpos[1], z + 0.09)
     # two books lying flat between the ceramics and the candle; the little lamp stands on them
     stack = book_stack('sb_books', (cx - 0.02, 0.66, z), coll, n=2, rot=math.radians(4))
@@ -579,19 +581,17 @@ def leaning_print(coll, image_path, base, size=(0.4, 0.5)) -> list:
     """An oak frame with a passe-partout, standing on the sideboard and leaning on the wall
     behind it (the picture faces +x, into the room)."""
     w, h = size
-    oak = M.oak('oak_frame', 'light', 'Z')
+    oak = M.oak('oak_frame', 'light', 'UV')
     t, d = 0.022, 0.024
     # built facing -y about its bottom edge, then turned to face +x and leaned back
     parent = group_parent('print_frame', base, math.radians(90), coll)
     parent.rotation_euler.x = math.radians(-9)
     parts = [
-        box('frame_top', (w, d, t), (0, 0, h - t / 2), coll, oak, bevel=0.002),
-        box('frame_bot', (w, d, t), (0, 0, t / 2), coll, oak, bevel=0.002),
-        box('frame_l', (t, d, h), (-w / 2 + t / 2, 0, h / 2), coll, oak, bevel=0.002),
-        box('frame_r', (t, d, h), (w / 2 - t / 2, 0, h / 2), coll, oak, bevel=0.002),
+        picture_frame('frame_bars', w, h, t, d / 2, -d / 2, coll, oak),
         box('frame_back', (w - 0.008, 0.004, h - 0.008), (0, 0.009, h / 2), coll, M.paper('#E9E2D4', 'frame_back')),
         box('passepartout', (w - 2 * t, 0.003, h - 2 * t), (0, 0.004, h / 2), coll, M.paper('#F5F2EC', 'passe_partout')),
     ]
+    parts[0].location.z = h / 2
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('ArtUV')
     pw, ph = w - 2 * t - 0.08, h - 2 * t - 0.1

@@ -37,6 +37,7 @@ TABLE = [
     ('washi',   0.92, 0.030, 0, 0.0, 0, 0.05),
     ('terra',   0.78, 0.038, 0, 0.3, 0, 0.00),
     ('foam',    0.58, 0.042, 0, 0.0, 0, 0.00),
+    ('satin',   0.50, 0.300, 0.6, 0.0, 0, 0.00),    # anodised aluminium: half mirror, half matt
 ]
 INDEX = {row[0]: i for i, row in enumerate(TABLE)}
 
@@ -49,11 +50,11 @@ RULES = [
     ('knit', 'wool'), ('throw', 'wool'), ('pouf', 'wool'), ('rug', 'wool'), ('wool', 'wool'), ('boucle', 'wool'), ('pad_wool', 'wool'), ('towel', 'wool'), ('grass_fluff', 'wool'), ('fabric_black', 'wool'), ('ball_felt', 'wool'),
     ('brass', 'brass'), ('chrome', 'steel'), ('aluminium', 'steel'), ('steel_wire', 'steel'), ('alu', 'steel'), ('spindle', 'steel'),
     ('zinc', 'zinc'), ('black_steel', 'black'), ('black_iron', 'black'), ('cast_iron', 'black'), ('cord_black', 'rubber'),
-    ('ceramic', 'ceramic'), ('terracotta', 'terra'), ('smoked_glass', 'glass'), ('coffee', 'glass'), ('tablet_glass', 'glass'),
+    ('ceramic', 'ceramic'), ('terracotta', 'terra'), ('smoked_glass', 'ceramic'), ('coffee', 'glass'), ('tablet_glass', 'glass'),
     ('leaf', 'leaf'), ('petiole', 'leaf'), ('sheath', 'leaf'), ('petal', 'washi'), ('stem_green', 'leaf'),
     ('soil', 'matte'), ('bark', 'cord'), ('twig', 'cord'), ('rope', 'cord'), ('paper_cord', 'cord'), ('cork', 'stone'), ('ledge', 'stone'),
-    ('rubber', 'rubber'), ('fairy_wire', 'rubber'), ('wick', 'matte'), ('wax', 'ceramic'), ('leather', 'leather'),
-    ('plastic', 'plastic'), ('pad_', 'plastic'), ('tv_', 'plastic'), ('console', 'plastic'), ('case_', 'glass'), ('kb_alu', 'zinc'), ('keycaps', 'plastic'), ('pen_black', 'plastic'), ('clip_black', 'black'),
+    ('rubber', 'rubber'), ('fairy_wire', 'rubber'), ('wick', 'matte'), ('wax_pool', 'glass'), ('wax', 'plastic'), ('leather', 'leather'),
+    ('plastic', 'plastic'), ('pad_', 'plastic'), ('tv_', 'plastic'), ('console', 'plastic'), ('case_', 'glass'), ('kb_alu', 'satin'), ('keycaps', 'plastic'), ('pen_black', 'plastic'), ('clip_black', 'black'),
     ('red_accent', 'plastic'), ('orange_accent', 'plastic'), ('clock_face', 'paint'), ('foam_roller', 'rubber'), ('roller_core', 'rubber'), ('tablet_shell', 'plastic'),
     ('pin_', 'plastic'), ('ball_white', 'leather'), ('ball_black', 'leather'), ('ball_seam', 'leather'), ('racket', 'plastic'), ('grip_tape', 'rubber'),
     ('bench_lid', 'print'), ('sleeve', 'print'), ('poster_art', 'print'), ('print_art', 'print'), ('case_insert', 'print'), ('ribbon', 'linen'),

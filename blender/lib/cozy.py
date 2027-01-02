@@ -21,7 +21,7 @@ from mathutils import Matrix, Vector
 from . import materials as M
 from .furniture import SHELF, SHELF_Z, group_parent, parent_all, tapered_leg
 from .room import GLASS_Y, H, HANDLE_X, HANDLE_Z, WIN_X0, WIN_X1, WIN_Z1, X0, X1, Y1
-from .util import add_bevel, box, cylinder, mesh_object, revolve, smooth, smooth_by_angle, sphere, tag, tube_along
+from .util import add_bevel, box, cylinder, mesh_object, picture_frame, revolve, smooth, smooth_by_angle, sphere, tag, tube_along
 
 RND = random.Random(2027)
 
@@ -395,15 +395,11 @@ def taped(name, coll, image, origin, facing, size, roll_deg=2.5, tapes=('#A9B8A4
 
 def framed(name, coll, image, origin, facing, pic=(0.56, 0.315), border=0.045, bar=0.02, group='props') -> list:
     """A framed print hanging flat on a wall: oak frame, passe-partout, the picture."""
-    oak = M.oak('oak_frame', 'light', 'Z')
+    oak = M.oak('oak_frame', 'light', 'UV')
     pw, ph = pic
     w, h = pw + 2 * (border + bar), ph + 2 * (border + bar)
-    d = 0.022
     parts = [
-        box(f'{name}_top', (w, d, bar), (0, -d / 2, h / 2 - bar / 2), coll, oak, bevel=0.002),
-        box(f'{name}_bot', (w, d, bar), (0, -d / 2, -h / 2 + bar / 2), coll, oak, bevel=0.002),
-        box(f'{name}_l', (bar, d, h), (-w / 2 + bar / 2, -d / 2, 0), coll, oak, bevel=0.002),
-        box(f'{name}_r', (bar, d, h), (w / 2 - bar / 2, -d / 2, 0), coll, oak, bevel=0.002),
+        picture_frame(f'{name}_frame', w, h, bar, 0.0, -0.022, coll, oak),
         box(f'{name}_mat', (w - 2 * bar, 0.003, h - 2 * bar), (0, -0.006, 0), coll, M.paper('#F5F2EC', 'passe_partout')),
     ]
     art = picture(f'{name}_art', pw, ph, coll, M.image_diffuse(f'{name}_art', image, 0.85))
@@ -598,6 +594,8 @@ CARDS = [
     ('oven', 1.0, 1.345, (0.095, 0.095), -4.0),
 ]
 PIN_COLORS = ['#C8432B', '#1D2D3D', '#E8B93C', '#416180', '#A9B8A4']
+# where a card's pin goes: how far across it (0 left … 1 right), metres below its top edge
+PIN_AT = {'score': (0.89, 0.012), 'matchday': (0.87, 0.013), 'snow': (0.90, 0.013), 'games': (0.5, 0.0072), 'hub': (0.52, 0.0074), 'oven': (0.5, 0.0074)}
 
 
 def build_quest_wall(coll, coll_dyn, arts) -> dict:
@@ -605,15 +603,10 @@ def build_quest_wall(coll, coll_dyn, arts) -> dict:
     pinned to it under a picture light, a framed poster, a kettlebell and a padel racket."""
     x = X1
     b = BOARD
-    oak = M.oak('oak_board', 'light', 'Y')
     parts = [box('qb_cork', (0.01, b['w'], b['h']), (x - 0.009, b['y'], b['z']), coll, M.cork())]
     fr = 0.028
-    parts += [
-        box('qb_top', (0.02, b['w'] + 2 * fr, fr), (x - 0.01, b['y'], b['z'] + b['h'] / 2 + fr / 2), coll, oak, bevel=0.003),
-        box('qb_bot', (0.02, b['w'] + 2 * fr, fr), (x - 0.01, b['y'], b['z'] - b['h'] / 2 - fr / 2), coll, oak, bevel=0.003),
-        box('qb_l', (0.02, fr, b['h']), (x - 0.01, b['y'] + b['w'] / 2 + fr / 2, b['z']), coll, oak, bevel=0.003),
-        box('qb_r', (0.02, fr, b['h']), (x - 0.01, b['y'] - b['w'] / 2 - fr / 2, b['z']), coll, oak, bevel=0.003),
-    ]
+    bars = picture_frame('qb_frame', b['w'] + 2 * fr, b['h'] + 2 * fr, fr, 0.0, -0.02, coll, M.oak('oak_board', 'light', 'UV'), r=0.003)
+    parts.append(on_wall(bars, (x, b['y'], b['z']), '-x'))
     cards = {}
     for i, (key, u, z, (w, h), tilt) in enumerate(CARDS):
         if key not in arts:
@@ -624,8 +617,11 @@ def build_quest_wall(coll, coll_dyn, arts) -> dict:
         on_wall(card, (x - lift, y, z), '-x', math.radians(tilt))
         parts.append(card)
         if key != 'banner':
-            pin_z = z + h / 2 - 0.012
-            parts.append(sphere(f'q_pin_{key}', 0.0058, (x - lift - 0.007, y, pin_z), coll, M.matte(PIN_COLORS[i % len(PIN_COLORS)], f'pin_{i % len(PIN_COLORS)}', 0.35), segs=14, rings=8))
+            # clear of the lettering: a pin through a title makes another word of it
+            across, down = PIN_AT.get(key, (0.5, 0.012))
+            du, dv, a = (across - 0.5) * w, h / 2 - down, math.radians(tilt)
+            at = (x - lift - 0.007, y - (du * math.cos(a) + dv * math.sin(a)), z + dv * math.cos(a) - du * math.sin(a))
+            parts.append(sphere(f'q_pin_{key}', 0.0058, at, coll, M.matte(PIN_COLORS[i % len(PIN_COLORS)], f'pin_{i % len(PIN_COLORS)}', 0.35), segs=14, rings=8))
         else:
             for sy in (-1, 1):
                 parts.append(sphere(f'q_pin_{key}_{sy}', 0.0058, (x - lift - 0.007, y + sy * (w / 2 - 0.014), z + h / 2 - 0.012), coll, M.matte(PIN_COLORS[0], 'pin_0', 0.35), segs=14, rings=8))

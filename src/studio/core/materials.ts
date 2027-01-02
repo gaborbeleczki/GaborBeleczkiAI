@@ -75,7 +75,7 @@ const vertex = /* glsl */ `
 
 /** lamps that give the relief its direction, per light */
 const LAMPS = 6;
-const SURFACES = 25;
+const SURFACES = 26;
 
 const fragment = /* glsl */ `
   uniform sampler2D albedoMap;
@@ -298,7 +298,9 @@ export function bakedMaterial(set: BakedSet, motion: MotionUniforms, surfaces: S
 }
 
 /** Thin clear glass (the storm lantern): what lies behind it, and the room faintly mirrored on top.
- *  No lamp lights it directly, or the candle a hand's breadth away would flood it white. */
+ *  No lamp lights it directly, or the candle a hand's breadth away would flood it white. You look
+ *  through four panes with two faces each, so each face adds only its share, and a pane seen edge-on
+ *  shows a sheen rather than a mirror. */
 export function glassMaterial(reflect: ReflectUniforms, mixT: { value: number }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'glass',
@@ -322,11 +324,10 @@ export function glassMaterial(reflect: ReflectUniforms, mixT: { value: number })
         vec3 V = normalize(cameraPosition - vPos);
         vec3 n = normalize(vNor);
         if (dot(n, V) < 0.0) n = -n;
-        // both faces of the sheet reflect
-        float f = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
+        float f = 0.03 + 0.13 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 4.0);
         // (the sky outside is far brighter than the photograph shows it: keep the mirror to that)
-        vec3 seen = min(roomLight(vPos, reflect(-V, n), 0.08, mixT), vec3(0.7));
-        gl_FragColor = vec4(seen * (2.0 * f / (1.0 + f)), 1.0);
+        vec3 seen = min(roomLight(vPos, reflect(-V, n), 0.08, mixT), vec3(0.6));
+        gl_FragColor = vec4(seen * f, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -339,6 +340,34 @@ export function glassMaterial(reflect: ReflectUniforms, mixT: { value: number })
 }
 
 /** Lamp bulbs, the pendant diffuser and the linen shade: lit live, glowing in the evening. */
+/**
+ * What the browser lights itself (things that can be picked up) gets the light of the middle of the
+ * room. Where such a thing rests there is more, or warmer, light: this is the difference, measured
+ * against the baked things right beside it.
+ */
+export class RestingLight {
+  private readonly mats = new Set<THREE.MeshStandardMaterial>();
+  private readonly sum = new THREE.Color();
+
+  constructor(private readonly evening: THREE.Color, private readonly day: THREE.Color) {}
+
+  add(m: THREE.Material | THREE.Material[]): void {
+    for (const q of Array.isArray(m) ? m : [m]) if ((q as THREE.MeshStandardMaterial).isMeshStandardMaterial) this.mats.add(q as THREE.MeshStandardMaterial);
+  }
+
+  /** @param t 0 evening … 1 day  @param dim 0..1: the room recedes while something is held up to read */
+  set(t: number, dim: number): void {
+    this.sum.copy(this.evening).lerp(this.day, t).multiplyScalar(1 - 0.42 * dim);
+    for (const m of this.mats) {
+      m.emissive.copy(this.sum).multiply(m.color);
+      if (m.emissiveMap !== m.map) {
+        m.emissiveMap = m.map;
+        m.needsUpdate = true;
+      }
+    }
+  }
+}
+
 export function emitterMaterial(base: THREE.Color, glow: THREE.Color, strength: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     color: base,

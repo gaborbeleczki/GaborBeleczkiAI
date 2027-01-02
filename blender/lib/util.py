@@ -81,6 +81,59 @@ def add_bevel(ob: bpy.types.Object, width: float, segments: int = 3, angle: floa
     mod.use_clamp_overlap = True
 
 
+def picture_frame(name: str, w: float, h: float, bar: float, back: float, face: float, coll, mat, r: float = 0.002) -> bpy.types.Object:
+    """Four bars mitred at the corners, standing in the XZ plane about the origin; `back` and `face`
+    are their depths (y, the face towards -y). The grain runs along every bar: ArtUV is in metres,
+    u along it, so the corners show the joint the way a real frame does."""
+    turn = [(1 - math.cos(a), 1 - math.sin(a)) for a in (math.radians(q) for q in (0, 30, 60, 90))]
+    outer = [(r * a, face + r * b) for a, b in turn]
+    profile = [(bar, back), (0.0, back), *outer, *((bar - a, y) for a, y in reversed(outer))]
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new('ArtUV')
+    rings = [[bm.verts.new((sx * (w / 2 - d), y, sz * (h / 2 - d))) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for d, y in profile]
+    along = [0.0]
+    for (d0, y0), (d1, y1) in zip(profile, profile[1:] + profile[:1]):
+        along.append(along[-1] + math.hypot(d1 - d0, y1 - y0))
+    for k in range(len(profile)):
+        a, b = rings[k], rings[(k + 1) % len(profile)]
+        for i in range(4):
+            j = (i + 1) % 4
+            f = bm.faces.new((a[i], a[j], b[j], b[i]))
+            for lp, v in zip(f.loops, (along[k], along[k], along[k + 1], along[k + 1])):
+                lp[uv].uv = (lp.vert.co[0 if i % 2 == 0 else 2] + 0.37 * i, v + 0.23 * i)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = mesh_object(name, bm, coll, mat)
+    smooth_by_angle(ob, 40)
+    return ob
+
+
+def milled_tray(name: str, size, wall: float, floor: float, r: float, coll, mat) -> bpy.types.Object:
+    """A shallow tray cut from one piece of wood: rounded corners, a pocket, softened edges. It
+    stands on z = 0 about the origin; `size` is its length, width and height."""
+    sx, sy, h = size
+    e = 0.0012
+    profile = [(e, 0.0), (0.0, e), (0.0, h - e), (e * 0.3, h - e * 0.3), (e, h), (wall - e, h), (wall - e * 0.3, h - e * 0.3), (wall, h - e), (wall, floor)]
+    bm = bmesh.new()
+    rings = []
+    for d, z in profile:
+        ring = []
+        for q, (cx, cy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            for k in range(7):
+                a = math.radians(90 * q + 15 * k)
+                ring.append(bm.verts.new((cx * (sx / 2 - r) + (r - d) * math.cos(a), cy * (sy / 2 - r) + (r - d) * math.sin(a), z)))
+        rings.append(ring)
+    n = len(rings[0])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = mesh_object(name, bm, coll, mat)
+    smooth_by_angle(ob, 40)
+    return ob
+
+
 def cylinder(name: str, r: float, h: float, loc, coll, mat=None, segs: int = 64, bevel: float = 0.0, r_top: float | None = None) -> bpy.types.Object:
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segs, radius1=r, radius2=r if r_top is None else r_top, depth=h)
