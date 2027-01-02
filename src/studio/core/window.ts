@@ -61,12 +61,13 @@ const STATES: State[] = ['evening', 'day'];
  * How each photo hangs behind the glass: virtual field of view, turn and tilt (degrees).
  * Wide enough that the window close-up, leaning as far as the pointer goes on a 21:9 screen,
  * stays inside the photo: past its sides `edge()` mirrors, which doubled the far bridge tower.
- * The evening hangs a little lower, so the quay and the dusk over Pest show from the middle of the room;
- * the day is turned so that at the window the Parliament, the bridge and the Basilica are all in the frame.
+ * The evening hangs a little lower, so the quay and the dusk over Pest show from the middle of the room,
+ * and turned so that at the window the bridge's far tower waits behind the frame until you lean. The day
+ * has the Parliament, the bridge and the Basilica all in the frame.
  * (blender/render_stills.py hangs the same photos: keep its HANG in step)
  */
 export const WINDOW_VIEW: Record<State, { hfov: number; yaw: number; pitch: number; gain: number }> = {
-  evening: { hfov: 92, yaw: 9, pitch: 4, gain: 0.92 },
+  evening: { hfov: 92, yaw: 5.2, pitch: 4, gain: 0.92 },
   day: { hfov: 92, yaw: 4.6, pitch: -3, gain: 1.0 },
 };
 

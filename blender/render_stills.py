@@ -71,7 +71,7 @@ def camera(name: str, res: tuple[int, int], fit=None):
 
 # how the browser hangs each photo behind the glass (WINDOW_VIEW in src/studio/core/window.ts):
 # horizontal field of view, turn and tilt in degrees
-HANG = {'evening': (92, 9, 4), 'day': (92, 4.6, -3)}
+HANG = {'evening': (92, 5.2, 4), 'day': (92, 4.6, -3)}
 
 
 def city_backdrop(state: str, eye=(0.95, -0.8, 1.5), away=14.0):
