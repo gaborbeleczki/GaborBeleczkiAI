@@ -135,6 +135,36 @@ def leaf_material(name: str, dark: str, light: str, vein: str, veins: float = 15
     return m
 
 
+def petal_material(name: str, dark: str, light: str) -> bpy.types.Material:
+    """Petals: every floret its own red, deeper at the throat, with fine veins running outwards.
+    Light passes them almost freely, so a head of flowers glows instead of shading itself black."""
+    m, nt, b = M._new(name)
+    uvn = nt.nodes.new('ShaderNodeUVMap')
+    uvn.uv_map = M.ART_UV
+    u, v, _ = M._xyz(nt, uvn.outputs['UV'])
+    k, t = (u * .5).floor(), (u * .5).fract() * 2 - 1
+    du, dv = t - .5, v - .5
+    r = (du * du + dv * dv)._op('SQRT') * 2.2
+    veins = ((dv._op('ARCTAN2', du) * 5.6).fract() * 2 - 1).abs()
+    tone = M._mix(nt, M.hex_rgb(dark), M.hex_rgb(light), (k.rand(1) * .6 + r * .4).v)
+    tone = M._mix(nt, tone, M.hex_rgb('#7E0F12'), ((r * -3.2 + 1).max(0) * .8 + veins * r * .16).min(1).v)
+    M._link(nt, tone, b.inputs['Base Color'])
+    M.set_in(b, 'Roughness', .8)
+    through(nt, b, tone, .45)
+    out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+    lit = out.inputs['Surface'].links[0].from_socket
+    clear, path, mix = nt.nodes.new('ShaderNodeBsdfTransparent'), nt.nodes.new('ShaderNodeLightPath'), nt.nodes.new('ShaderNodeMixShader')
+    shade = nt.nodes.new('ShaderNodeMath')
+    shade.operation = 'MULTIPLY'
+    shade.inputs[1].default_value = .8
+    nt.links.new(path.outputs['Is Shadow Ray'], shade.inputs[0])
+    nt.links.new(shade.outputs[0], mix.inputs[0])
+    nt.links.new(lit, mix.inputs[1])
+    nt.links.new(clear.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs['Surface'])
+    return m
+
+
 def through(nt, bsdf, colour, amount):
     """Let light from behind shine through thin things: leaves, paper, sheer cloth."""
     out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
@@ -253,7 +283,7 @@ def pelargoniums(name, coll, at, size=(.74, .15), leaves=190, heads=17, seed=5) 
         z = rnd.uniform(.02, .115) * (1 - .5 * (2 * y / size[1]) ** 2 * .5)
         out = Vector(at(x, y * 1.3, z)) - Vector(at(x * .96, 0, z))
         fol.disc(at(x, y * 1.25, z), (up * 1.0 + out * rnd.uniform(4, 11) + Vector((rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), 0))).normalized(),
-                 rnd.uniform(.017, .034) * (1.08 - .9 * max(0.0, z - .06)), spokes=10, cup=.20, scallop=.07)
+                 rnd.uniform(.017, .034) * (1.08 - .9 * max(0.0, z - .06)), spokes=14, cup=.20, scallop=.09)
     green = fol.done(f'{name}_leaves', coll, leaf_material('leaf_pelargonium', '#4C6B32', '#7A9A48', '#9DB56A', zone=True, rough=.6))
     stalk = M.leaf('#7F9650', 'petiole')
     bm = bmesh.new()
@@ -265,29 +295,31 @@ def pelargoniums(name, coll, at, size=(.74, .15), leaves=190, heads=17, seed=5) 
         z = rnd.uniform(.135, .215)
         c = Vector(at(x, y * 1.1, z))
         parts.append(tube_along(f'{name}_fs{h}', [at(x * .97, y * .6, .02), tuple(c)], .0016, coll, stalk, segs=5))
+        # an umbel: florets of five round petals, each facing outwards, just overlapping
         R = rnd.uniform(.021, .030)
-        m = 15
+        m = 19
         for k in range(m):
-            q = 1 - 1.55 * (k + .5) / m
+            q = 1 - 1.5 * (k + .5) / m
             r = math.sqrt(max(0.0, 1 - q * q))
             a = k * 2.39996 + h
             d = Vector((r * math.cos(a), r * math.sin(a), q))
-            x1 = d.orthogonal().normalized()
-            x1 = Quaternion(d, rnd.uniform(0, 6.28)) @ x1
+            x1 = Quaternion(d, rnd.uniform(0, 6.28)) @ d.orthogonal().normalized()
+            d = (d + x1 * rnd.uniform(-.22, .22)).normalized()
+            x1 = (x1 - d * x1.dot(d)).normalized()
             y1 = d.cross(x1)
-            o = c + d * R * .78
-            s = R * rnd.uniform(.50, .62)
-            mid = bm.verts.new(o)
+            o = c + d * R * rnd.uniform(.80, .94)
+            s = R * rnd.uniform(.44, .52)
+            mid = bm.verts.new(o - d * s * .10)
             ring = []
             for i in range(10):
                 b = 2 * math.pi * i / 10
-                wide = 1.0 if i % 2 == 0 else .62
-                ring.append(bm.verts.new(o + (x1 * math.cos(b) + y1 * math.sin(b)) * s * wide + d * s * (.30 if i % 2 == 0 else .05)))
+                wide = 1.0 if i % 2 == 0 else .66
+                ring.append(bm.verts.new(o + (x1 * math.cos(b) + y1 * math.sin(b)) * s * wide + d * s * (.10 if i % 2 == 0 else .02)))
             for i in range(10):
                 f = bm.faces.new((mid, ring[i], ring[(i + 1) % 10]))
                 for lp, (uu, vv) in zip(f.loops, ((.5, .5), (.5 + .45 * math.cos(.628 * i), .5 + .45 * math.sin(.628 * i)), (.5 + .45 * math.cos(.628 * (i + 1)), .5 + .45 * math.sin(.628 * (i + 1))))):
                     lp[uv].uv = (uu + n * 2 + 1, vv)
             n += 1
-    petals = mesh_object(f'{name}_flowers', bm, coll, leaf_material('petal_red', '#B3201F', '#DB4636', '#F08A72', 5.0, .2, .6))
+    petals = mesh_object(f'{name}_flowers', bm, coll, petal_material('petal_red', '#B81D1C', '#E0452F'))
     smooth(petals)
     return [green, petals] + parts

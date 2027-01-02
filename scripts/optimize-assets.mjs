@@ -1,6 +1,6 @@
 // Optimise the Blender export for the web and copy rendered images into public/.
 //   node scripts/optimize-assets.mjs
-// - studio_raw.glb -> public/models/studio.glb (weld, quantise, meshopt, no normals on baked meshes)
+// - studio_raw.glb -> public/models/studio.glb and studio-rear.glb (weld, quantise, meshopt)
 // - baked atlases -> small *_lo.webp previews (shown while the full textures stream in)
 // - Cycles stills -> public/img/*.webp|jpg (hero, OG card)
 
@@ -16,6 +16,8 @@ import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = (...p) => path.join(root, ...p);
 const exists = (p) => fs.existsSync(p);
+/** bake groups behind the visitor in the home view */
+const REAR = ['quests', 'arcade'];
 
 async function optimizeGlb() {
   const src = out('blender/out/studio_raw.glb');
@@ -26,23 +28,30 @@ async function optimizeGlb() {
     'meshopt.encoder': MeshoptEncoder,
     'meshopt.decoder': MeshoptDecoder,
   });
-  const doc = await io.read(src);
-  // Baked meshes are unlit (albedo × lightmap): drop their normals.
-  for (const node of doc.getRoot().listNodes()) {
-    const mesh = node.getMesh();
-    if (!mesh || !node.getName().startsWith('bake_')) continue;
-    for (const prim of mesh.listPrimitives()) prim.setAttribute('NORMAL', null);
+  // the side-quest wall stands behind the visitor: a file of its own, fetched after the first frame
+  const isRear = (node) => REAR.some((g) => node.getName() === `bake_${g}`);
+  const was = fs.statSync(src).size;
+  for (const [name, keep] of [['studio', (n) => !isRear(n)], ['studio-rear', isRear]]) {
+    const doc = await io.read(src);
+    if (name === 'studio-rear') {
+      for (const scene of doc.getRoot().listScenes()) for (const node of scene.listChildren()) if (!keep(node)) scene.removeChild(node);
+    }
+    for (const node of doc.getRoot().listNodes()) if (!keep(node) && !node.isDisposed()) node.dispose();
+    await doc.transform(
+      dedup(),
+      weld(),
+      prune({ keepLeaves: false, keepExtras: true, keepAttributes: true }),
+      quantize({ quantizePosition: 14, quantizeTexcoord: 14, quantizeNormal: 10 }),
+      meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
+    );
+    const dst = out(`public/models/${name}.glb`);
+    await io.write(dst, doc);
+    console.log(`[assets] ${name}.glb ${(was / 1e6).toFixed(2)} MB -> ${(fs.statSync(dst).size / 1e6).toFixed(2)} MB`);
   }
-  await doc.transform(
-    dedup(),
-    weld(),
-    prune({ keepLeaves: false, keepExtras: true, keepAttributes: true }),
-    quantize({ quantizePosition: 14, quantizeTexcoord: 14, quantizeNormal: 10 }),
-    meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
-  );
-  const dst = out('public/models/studio.glb');
-  await io.write(dst, doc);
-  console.log(`[assets] studio.glb ${(fs.statSync(src).size / 1e6).toFixed(2)} MB -> ${(fs.statSync(dst).size / 1e6).toFixed(2)} MB`);
+  const json = out('public/models/studio.json');
+  const meta = JSON.parse(fs.readFileSync(json, 'utf8'));
+  meta.rear = REAR;
+  fs.writeFileSync(json, JSON.stringify(meta, null, 2));
 }
 
 async function atlasPreviews() {
@@ -50,7 +59,7 @@ async function atlasPreviews() {
   const dir = out('public/textures');
   // _lo: shown first everywhere; _md: the sharp set for tablets and low-memory devices
   const tiers = { lo: { albedo: 1024, light_evening: 512, light_day: 512 }, md: { albedo: 2048, light_evening: 1024, light_day: 1024 } };
-  for (const g of ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes', 'arcade']) {
+  for (const g of ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes', 'arcade', 'lookout']) {
     for (const [tier, sizes] of Object.entries(tiers)) {
       for (const [kind, px] of Object.entries(sizes)) {
         const src = path.join(dir, `${g}_${kind}.webp`);

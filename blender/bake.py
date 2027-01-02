@@ -1,8 +1,10 @@
 """Bake the studio into texture atlases with Cycles.
 
-For each bake group (floor, walls, furniture, props, quests):
-  albedo  DIFFUSE colour only, 2048², a few samples for anti-aliasing (no noise to remove)
-  light   DIFFUSE direct + indirect, 1024², per lighting state, denoised with OpenImageDenoise
+For each bake group (floor, walls, furniture, props, quests, shoes, arcade, lookout):
+  albedo  DIFFUSE colour only, up to 4096², a few samples for anti-aliasing (no noise to remove)
+  light   DIFFUSE direct + indirect, per lighting state, denoised with OpenImageDenoise. The path
+          tracer's own soft shadows and occlusion; walls and floor get twice the samples, because
+          on a plain surface every blotch shows
 The browser multiplies them back together (albedo × light), so day and evening share one
 albedo atlas and the lighting can cross-fade. Light maps are stored as sRGB(L / Lmax).
 
@@ -30,12 +32,13 @@ OUT = os.path.join(ROOT, 'blender', 'out')
 BAKE_DIR = os.path.join(OUT, 'bake')
 TEX_DIR = os.path.join(ROOT, 'public', 'textures')
 
-GROUPS = os.environ.get('BAKE_GROUPS', 'floor,walls,furniture,props,quests,shoes,arcade').split(',')
+GROUPS = os.environ.get('BAKE_GROUPS', 'floor,walls,furniture,props,quests,shoes,arcade,lookout').split(',')
 STATES = os.environ.get('BAKE_STATES', 'evening,day').split(',')
 LIGHT_SAMPLES = int(os.environ.get('BAKE_SAMPLES', '80'))
+EXTRA = {'floor': 2, 'walls': 2}    # times the samples
 # albedo carries the wood grain, fabric weave and print detail; light is smooth and denoised
-ALBEDO_RES = {'floor': 4096, 'walls': 2048, 'furniture': 4096, 'props': 4096, 'quests': 2048, 'shoes': 2048, 'arcade': 2048}
-LIGHT_RES = {'floor': 2048, 'walls': 2048, 'furniture': 2048, 'props': 2048, 'quests': 1024, 'shoes': 1024, 'arcade': 1024}
+ALBEDO_RES = {'floor': 4096, 'walls': 2048, 'furniture': 4096, 'props': 4096, 'quests': 2048, 'shoes': 2048, 'arcade': 2048, 'lookout': 2048}
+LIGHT_RES = {'floor': 2048, 'walls': 2048, 'furniture': 2048, 'props': 2048, 'quests': 1024, 'shoes': 1024, 'arcade': 1024, 'lookout': 1024}
 if os.environ.get('ALBEDO_RES'):
     ALBEDO_RES = {g: int(os.environ['ALBEDO_RES']) for g in ALBEDO_RES}
 if os.environ.get('LIGHT_RES'):
@@ -50,6 +53,8 @@ def load():
 
 
 MOVABLE = {'phone', 'phone_part', 'notebook', 'notebook_part', 'card', 'cv', 'runlog', 'runlog_part', 'disc'}
+# clear glass: with caustics off it would stop the light like a wall (the browser draws the panes)
+CLEAR = {'glass'}
 
 
 def scene_setup(samples: int):
@@ -74,7 +79,7 @@ def scene_setup(samples: int):
             ob.hide_render = True
         # things the visitor picks up leave no baked shadow behind: the browser draws a soft
         # live shadow under them while they rest
-        if ob.get('dyn') in MOVABLE:
+        if ob.get('dyn') in MOVABLE | CLEAR:
             ob.hide_render = True
 
 
@@ -220,7 +225,7 @@ def main():
             alb = pixels(img)
             save_webp(srgb_encode(alb), os.path.join(TEX_DIR, f'{g}_albedo.webp'), quality=88)
         for state in STATES:
-            scene_setup(LIGHT_SAMPLES)
+            scene_setup(LIGHT_SAMPLES * EXTRA.get(g, 1))
             (L.evening if state == 'evening' else L.day)(anchors)
             img = target_image(f'{g}_light_{state}', LIGHT_RES[g])
             bake(ob, 'light', img, margin=LIGHT_RES[g] // 128)

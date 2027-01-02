@@ -283,6 +283,29 @@ def wool(color: str, name: str = 'wool', scale: float = 240.0) -> bpy.types.Mate
 
 
 @cached
+def throw_wool(length: float, name: str = 'throw_wool', color: str = '#F0E8DA', stripe: str = '#3B4A5C') -> bpy.types.Material:
+    """Undyed wool, woven in herringbone (a scan), with two dark stripes before each hem. Reads
+    ArtUV as metres: u across the cloth, v along it."""
+    m, nt, b = _new(name)
+    uvn = nt.nodes.new('ShaderNodeUVMap')
+    uvn.uv_map = ART_UV
+    u, v, _ = _xyz(nt, uvn.outputs['UV'])
+    weave = _photo(nt, scan('wool'), u * (1 / 0.30), v * (1 / 0.30))
+    bw = nt.nodes.new('ShaderNodeRGBToBW')
+    _link(nt, weave, bw.inputs[0])
+    grain = _ramp(nt, bw.outputs[0], [(0.36, '#8F857A'), (0.45, '#DDD6CB'), (0.53, '#FFFFFF')])
+    hem = (v + (v * -1 + length).min(v) - v)                          # how far it is to the nearer end
+    band = lambda lo, hi: (hem > lo) * ((hem > hi) * -1 + 1)
+    dark = band(0.050, 0.066) + band(0.076, 0.082)
+    base = _mix(nt, hex_rgb(color), hex_rgb(stripe), (dark * 0.92).v)
+    _link(nt, _mix(nt, base, grain, 1.0, 'MULTIPLY'), b.inputs['Base Color'])
+    set_in(b, 'Roughness', 1.0)
+    set_in(b, ('Sheen Weight', 'Sheen'), 0.5)
+    _link(nt, _bump(nt, bw.outputs[0], 0.4, 0.001), b.inputs['Normal'])
+    return m
+
+
+@cached
 def rug() -> bpy.types.Material:
     """Off-white wool rug with a soft ribbed weave and a thin oat border."""
     m, nt, b = _new('rug')
@@ -393,6 +416,17 @@ def finish(color: str, name: str, rough: float = 0.4) -> bpy.types.Material:
     worn = tuple(min(1.0, q * 1.10 + .002) for q in c[:3]) + (1.0,)
     _link(nt, _mix(nt, c, worn, n.outputs['Fac']), b.inputs['Base Color'])
     set_in(b, 'Roughness', rough)
+    return m
+
+
+@cached
+def live(color: str, name: str, rough: float = 0.4, metallic: float = 0.0) -> bpy.types.Material:
+    """For the parts that move, which the browser lights itself: one plain colour, no nodes in
+    front of it, because that is all a glTF file can carry."""
+    m, nt, b = _new(name)
+    set_in(b, 'Base Color', hex_rgb(color))
+    set_in(b, 'Roughness', rough)
+    set_in(b, 'Metallic', metallic)
     return m
 
 

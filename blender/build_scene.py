@@ -26,7 +26,7 @@ WINDOW_PLATE = os.path.join(ROOT, 'public', 'textures', 'window_evening.webp')
 
 BAKE_GROUPS = ['floor', 'walls', 'furniture', 'props', 'quests', 'shoes', 'arcade', 'lookout']
 # materials of draped cloth: their own UVs (ArtUV) are a clean unwrap, kept as the bake islands
-SHEET_MATERIALS = {'knit_throw', 'throw_wool'}
+SHEET_MATERIALS = {'throw_wool'}
 
 
 def build():
@@ -69,8 +69,8 @@ def build():
     F.build_sideboard(c_furn)
     F.build_shelves(c_furn)
     F.build_rug(c_furn, image=arts.get('rug'))
-    # a throw falls over the chair (cloth simulation against the shell and the seat cushion)
-    throw = C.build_throw(c_furn, chair, arts.get('knit'))
+    # a folded wool throw over the back of the chair
+    throw = C.build_throw(c_furn, chair)
     pouf = C.build_pouf(c_furn, arts.get('knit'))
     pendant = F.build_pendant(c_furn, c_dyn)
     desk_lamp = F.build_desk_lamp(c_furn, c_dyn)
@@ -134,6 +134,10 @@ def build():
     P.hit_box('hit_chair', (0.62, 0.62, 0.86), (F.CHAIR['x'], F.CHAIR['y'], 0.43), c_hit, 'desk', 'Sit at the desk')
     tt = turntable['center']
     P.hit_box('hit_record', (0.38, 0.48, 0.16), (tt[0], tt[1], tt[2] + 0.08), c_hit, 'record', 'Record player')
+    P.hit_box('hit_telescope', (0.16, 0.3, 0.3), (0.285, R.Y1 + 0.10, R.WIN_Z0 + 0.15), c_hit, 'telescope', 'Telescope')
+    P.hit_box('hit_lantern', (0.15, 0.15, 0.27), (0.865, R.Y1 + 0.125, R.WIN_Z0 + 0.135), c_hit, 'lights', 'Storm lantern')
+    P.hit_box('hit_paper_lantern', (0.4, 0.4, 0.34), paper['light_pos'], c_hit, 'lights', 'Paper lantern')
+    P.hit_box('hit_basket', (0.34, 0.34, 0.36), (1.27, 1.83, 0.18), c_hit, 'basket', 'Recovery basket')
     P.hit_box('hit_clock', (0.05, 0.24, 0.24), (C.CLOCK[0] - 0.02, C.CLOCK[1], C.CLOCK[2]), c_hit, 'clock', 'Budapest time')
     P.hit_box('hit_print', (0.12, 0.42, 0.52), (F.SIDEBOARD['x0'] + 0.06, 0.38, F.SIDEBOARD['z1'] + 0.26), c_hit, 'print', 'Print · Duna')
     # the desk objects (generous boxes: they are small)
@@ -152,7 +156,7 @@ def build():
     for key, (size, loc, label) in desk_hits.items():
         P.hit_box(f'hit_{key}', size, loc, c_hit, key, label)
     # the warm layer and the side quests
-    P.hit_box('hit_throw', (0.56, 0.14, 0.56), throw['hang'], c_hit, 'throw', 'Throw', rot_z=throw['yaw'])
+    P.hit_box('hit_throw', (0.40, 0.16, 0.42), throw['hang'], c_hit, 'throw', 'Throw', rot_z=F.CHAIR['rot'] - math.radians(16))
     P.hit_box('hit_pouf', (0.46, 0.46, 0.3), (pouf['top'][0], pouf['top'][1], 0.17), c_hit, 'pouf', 'Pouf')
     P.hit_box('hit_fairy', (R.WIN_X1 - R.WIN_X0 - 0.1, 0.08, 0.14), (0, R.Y1 + 0.03, R.WIN_Z1 - 0.07), c_hit, 'lights', 'Fairy lights')
     P.hit_box('hit_drawing', (0.03, 0.31, 0.24), (drawing[0] + 0.02, drawing[1], drawing[2]), c_hit, 'drawing', 'A drawing')
@@ -291,7 +295,7 @@ def build():
             'shoes': gear['shoes'], 'medal': medal['anchor'], 'drawing': drawing,
             'throw': throw['hang'], 'pouf': pouf['top'], 'lamp': lamp['top'],
             'board': quests['board'], 'poster': quests['poster'], 'kettlebell': quests['kettlebell'], 'padel': quests['padel'], 'bench': quests['bench'], 'hub': quests['hub'],
-            'clock': clock['pos'], 'basket': basket['top'], 'lantern': storm['top'], **({'telescope': scope} if scope else {}),
+            'clock': clock['pos'], 'basket': basket['top'], 'lantern': storm['top'], 'garden': (-0.5, O.RAIL_Y, 1.12), **({'telescope': scope} if scope else {}),
             'console': arc['console_top'], 'crt': arc['tv_top'], 'disc': arc['disc_rest'], 'ball': (arc['ball'][0], arc['ball'][1], arc['ball'][2] * 2),
             **({'bib': gear['bib']} if 'bib' in gear else {}),
         }.items()},

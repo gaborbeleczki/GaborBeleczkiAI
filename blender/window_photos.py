@@ -574,6 +574,19 @@ def paint_water(plate, crop, src_size, region, shift):
     return plate
 
 
+def fix_evening(plate, src_size):
+    """A blue neon sign on a roof in Pest and a blue marker light on the river caught the eye like
+    a fault in the picture: they become small warm lamps among the others."""
+    a = np.asarray(plate, np.float32) / 255
+    blue = a[..., 2] - np.maximum(a[..., 0], a[..., 1] * .92)
+    lamp = blur(maxf(smoothstep(.14, .32, blue), 1), 1.2)[..., None]
+    halo = blur(smoothstep(.02, .10, blue) * smoothstep(.01, .10, blur(lamp[..., 0], 22)), 2.5)[..., None]
+    y = lum_of(a)[..., None]
+    a = a * (1 - halo) + y * np.array([1.07, .97, .99], np.float32) * halo          # the halo keeps its light, not its blue
+    a = a * (1 - lamp) + y * np.array([1.25, .93, .58], np.float32) * .8 * lamp
+    return Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8))
+
+
 def fix_day(plate, src_size):
     for region, shift in DAY['boats']:
         plate = paint_water(plate, DAY['crop'], src_size, region, shift)
@@ -656,12 +669,12 @@ def main():
         'credits': {
             'evening': {'title': 'Széchenyi Chain Bridge in Budapest at night', 'author': 'Wilfredor', 'license': 'CC0 1.0',
                         'url': 'https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge_in_Budapest_at_night.jpg',
-                        'changes': 'colour graded to blue hour, a dusk sky from an HDRI panorama (Poly Haven, CC0) behind the skyline'},
+                        'changes': 'two blue neon lights turned warm, colour graded to blue hour, a dusk sky from an HDRI panorama (Poly Haven, CC0) behind the skyline'},
             'day': {'title': 'View from Buda Castle', 'author': 'Yair-haklai', 'license': 'CC BY-SA 4.0',
                     'url': 'https://commons.wikimedia.org/wiki/File:View_from_Buda_Castle.jpg',
                     'changes': 'cropped, a parked tram and two boats painted out, colour graded to a golden autumn afternoon; shared under the same licence'},
         },
-        'evening': run('evening', NIGHT, evening_maps, evening_paths),
+        'evening': run('evening', NIGHT, evening_maps, evening_paths, fix_evening),
         'day': run('day', DAY, day_maps, day_paths, fix_day),
     }
     with open(path_json, 'w') as fh:

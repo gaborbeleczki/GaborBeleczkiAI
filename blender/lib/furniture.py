@@ -108,7 +108,7 @@ def build_sideboard(coll) -> list:
         y_start = s['y0'] + di * dw + 0.006
         for fi in range(flutes):
             y = y_start + fw * (fi + 0.5)
-            fl = box(f'sb_flute_{di}_{fi}', (0.018, fw * 0.92, hb - 0.05), (x1 - 0.009, y, s['z0'] + 0.012 + (hb - 0.05) / 2), coll, upright, bevel=fw * 0.42, segments=3)
+            fl = box(f'sb_flute_{di}_{fi}', (0.018, fw * 0.92, hb - 0.05), (x1 - 0.009, y, s['z0'] + 0.012 + (hb - 0.05) / 2), coll, upright, bevel=fw * 0.42, segments=2)
             parts.append(fl)
     # four short tapered legs
     for yy in (s['y0'] + 0.08, s['y1'] - 0.08):
@@ -135,7 +135,7 @@ def build_rug(coll, center=(-0.05, 1.18), size=(2.1, 1.5), image=None) -> list:
     on a thick pile that lies a little unevenly, with a knotted fringe at both ends."""
     import random
     rnd = random.Random(4)
-    nx, ny, pile = 64, 46, 0.016
+    nx, ny, pile = 40, 28, 0.016
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('ArtUV')
 

@@ -22,7 +22,9 @@ In the evening it rains on the pane. The drops are procedural: they run down the
 
 ![The window up close: rain on the glass, the Chain Bridge behind it](/img/studio-window-rain.jpg)
 
-*A day later:* the rain made the window too busy, so the glass now stays dry unless you ask for it with `?rain`. The view holds still too, and only tram 2 and the boats on the river move through it, slowly. The picture above was taken with the rain on.
+*A day later:* the rain made the window too busy, so the glass now stays dry unless you ask for it with `?rain`. The view holds still too, and only tram 2 and the boats on the river move through it, slowly.
+
+*Later still:* the restyled weather went, and the photographs came back as they were taken, with only their colours graded: a blue hour and a golden afternoon. Real stone beats a painted version of it. There is a balcony now, and if you click its geraniums in the evening you can have the rain back, falling past the rail as well as down the glass. That is how the picture above was taken.
 
 ## Side quests
 
@@ -63,9 +65,10 @@ The script is mine. The voice is a preset text-to-speech voice; the eight pictur
 
 Worth being exact about, on a site about applied AI:
 
-- **Image model** (GPT Image, through Higgsfield): the film's eight stills (one of them, cropped, is the portrait in the Hello dossier, another hangs on the side-quest wall), the crayon drawing, a photo print on the cork board, three fabric and rug textures, and the restyled weather in the two window photos.
+- **Image model** (GPT Image, through Higgsfield): the film's eight stills (one of them, cropped, is the portrait in the Hello dossier, another hangs on the side-quest wall), the crayon drawing, a photo print on the cork board, and a few fabric and rug textures. (The two window photos wore restyled weather for a while; they are the plain photographs again.)
 - **Video model** (Seedance 2.5, through Higgsfield): all eight scenes of the film, as hyper-realistic live action, each from its still.
 - **Text-to-speech** (a preset voice, through Higgsfield): the film's narration.
+- **3D Builds** (Claude's CAD workspace): the chair, the lamps, the clock, the record player, the headphones, the basket, the lantern, the telescope, the balcony, the shells of the television and the console, and the running shoes, each a design of its own.
 - **Code**: everything else. The room, the cloth, the light, the rain, the pages, the score, and the jokes.
 
 ## Adoption

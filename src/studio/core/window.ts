@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ROOM_REFLECTION, type ReflectUniforms } from './reflect.ts';
+import { Rain } from './rain.ts';
 
 // The view out of the window: two real photographs of Budapest (blue hour and an autumn afternoon)
 // rebuilt as a small 3D scene. Each photo comes with a data map (blender/window_photos.py):
@@ -748,6 +749,7 @@ export class WindowView {
   readonly mesh: THREE.Mesh;
   readonly pane: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   readonly material: THREE.ShaderMaterial;
+  readonly drops = new Rain();
   private readonly origin: THREE.Vector3;
   private readonly worlds: Record<State, World>;
 
@@ -823,6 +825,8 @@ export class WindowView {
       vertexShader: vertex,
       fragmentShader: fragment,
       toneMapped: false,
+      // nothing lies behind the city; the rain falls in front of it at any depth
+      depthWrite: false,
     });
     this.worlds = {
       evening: new World(meta.evening, true, sA0, sA1, opts.vehicles.sprites),
@@ -885,20 +889,25 @@ export class WindowView {
     (this.material.uniforms.gain.value as THREE.Vector2).set(WINDOW_VIEW.evening.gain, WINDOW_VIEW.day.gain);
   }
 
-  /** Rain on the pane (0 dry .. 1 pouring), evening only. Off: moving drops made the city
-   *  behind them shimmer. `?rain` turns it on. */
+  /** Rain on the pane and over the balcony (0 dry .. 1 pouring), evenings only. Off until a
+   *  visitor asks for it (or `?rain`): moving drops make the city behind them shimmer. */
   rain = /[?&]rain\b/.test(location.search) ? 0.4 : 0;
+  private wet = this.rain;
 
   setState(t: number): void {
     this.material.uniforms.mixT.value = t;
   }
 
-  update(dt: number, time: number, camera: THREE.Camera, reduceMotion: boolean): void {
+  update(dt: number, time: number, camera: THREE.PerspectiveCamera, reduceMotion: boolean, height = 900): void {
     const u = this.material.uniforms;
     u.time.value = reduceMotion ? 0 : time;
     u.wind.value = reduceMotion ? 0 : 1;
     // by day the pane is dry
-    u.rain.value = this.rain * (1 - THREE.MathUtils.smoothstep(u.mixT.value as number, 0, 0.6));
+    const evening = 1 - THREE.MathUtils.smoothstep(u.mixT.value as number, 0, 0.6);
+    // a shower comes and goes over a couple of seconds
+    this.wet += THREE.MathUtils.clamp(this.rain - this.wet, -dt * 0.25, dt * 0.25);
+    u.rain.value = this.wet * evening;
+    this.drops.update(time, reduceMotion ? 0 : this.wet * evening, camera, height);
     const v = u.viewer.value as THREE.Vector3;
     const p = camera.position;
     // window space: x right, y up, z into the city (three.js -z)

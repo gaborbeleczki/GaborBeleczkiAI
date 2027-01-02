@@ -263,7 +263,7 @@ def curtain(name: str, xa: float, xb: float, coll, seed: int = 1):
     import random
     rnd = random.Random(seed)
     folds = 8
-    nx, nz = folds * 16, 34
+    nx, nz = folds * 12, 22
     top, bottom = WIN_Z1 + 0.142, 0.004
     y0 = Y1 - 0.095
     # fold centres wander, and so do their depths; both fade to an even pleat at the heading

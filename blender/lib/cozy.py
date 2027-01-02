@@ -21,10 +21,9 @@ from mathutils import Matrix, Vector
 from . import materials as M
 from .furniture import CHAIR, SHELF, SHELF_Z, SIDEBOARD, group_parent, parent_all, tapered_leg
 from .room import GLASS_Y, H, HANDLE_X, HANDLE_Z, WIN_X0, WIN_X1, WIN_Z0, WIN_Z1, X0, X1, Y1
-from .util import add_bevel, apply_modifiers, box, cylinder, mesh_object, revolve, smooth, sphere, tag, tube_along
+from .util import add_bevel, box, cylinder, mesh_object, revolve, smooth, smooth_by_angle, sphere, tag, tube_along
 
 RND = random.Random(2027)
-KNIT_TILE = 0.56  # metres one repeat of the knit photograph covers
 
 
 # ---------------------------------------------------------------- helpers
@@ -86,126 +85,161 @@ def _interp(keys, s):
 
 # ---------------------------------------------------------------- the throw on the chair
 
-def chair_back(at):
-    """The top of the chair's back rail (world, metres) and the direction pointing out of the
-    chair there, towards the door."""
-    a = CHAIR['rot']
-    return Vector(at((0, 246, 752))), Vector((-math.sin(a), math.cos(a)))
+THROW = dict(w=0.37, t=0.019, out=0.36, inn=0.30, seat=0.14, at=74.0)    # metres; degrees round the back
 
 
-def _stand_in(chair, coll) -> list:
-    """What the throw falls on: the bent rail as a plain tube, the spindles as a thin curved
-    wall, the seat as a box. Simple shapes keep the cloth solver quick."""
-    at = chair['at']
-    rail = [(-262 * math.cos(t) * (1.02 if abs(math.cos(t)) > .6 else 1.0), -40 + 292 * math.sin(t), 728) for t in [math.radians(a) for a in range(12, 169, 13)]]
-    tube = tube_along('_cloth_rail', [at(p) for p in rail], 0.021, coll, segs=9)
-    bm = bmesh.new()
-    rows = []
-    for z in (455, 590, 715):
-        rows.append([bm.verts.new(at((x, 208 + 44 * (1 - (x / 190) ** 2) * (z / 715), z))) for x in range(-190, 191, 38)])
-    for a, b in zip(rows, rows[1:]):
-        for i in range(len(a) - 1):
-            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
-    wall = mesh_object('_cloth_wall', bm, coll)
-    sol = wall.modifiers.new('S', 'SOLIDIFY')
-    sol.thickness = 0.014
-    seat = box('_cloth_seat', (0.5, 0.44, 0.03), at((0, -20, 424)), coll, rot_z=CHAIR['rot'])
-    return [apply_modifiers(tube), apply_modifiers(wall), seat]
-
-
-DRAPE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'assets', 'throw_drape.npy'))
-
-
-def build_throw(coll, chair, tex) -> dict:
-    """A chunky cable-knit throw over the back of the chair. It starts as a flat sheet lying
-    across the top of the rail and falls: Blender's cloth solver drapes one half down the outside
-    and the other onto the seat. A few stitches stay where the sheet crosses the rail, the way a
-    throw stays where it was put. The fall is kept in assets/throw_drape.npy; delete the file
-    (or move the chair) to let it fall again."""
+def _rail():
+    """The chair's top rail, read off the modelled frame: for an angle round the back (degrees),
+    its inner and outer radius about the middle of the seat and the height of its top (metres)."""
     import numpy as np
-    mat = M.image_tiled('knit_throw', tex, 0.96) if tex else M.wool('#E9E2D2', 'throw_wool', 120.0)
-    W, L = 0.50, 1.06
-    nx, ny = 29, 61
-    ob = sheet('throw', W, L, nx, ny, coll, mat, KNIT_TILE)
-    top, ow = chair_back(chair['at'])
-    twist = math.radians(9)
-    yaw = math.atan2(-ow.x, ow.y) + twist
-    side = Vector((ow.y, -ow.x))                 # along the rim, towards the door side of the room
-    centre = top + Vector((side.x, side.y, 0)) * 0.05 - Vector((ow.x, ow.y, 0)) * 0.03
-    stamp = np.array([*centre, yaw, W, L, nx, ny], dtype=np.float64)
-    n = len(ob.data.vertices)
-    saved = np.load(DRAPE) if os.path.exists(DRAPE) else None
-    if saved is not None and saved.shape == (n + 3, 3) and np.allclose(saved[n:].ravel()[:8], stamp, atol=1e-4):
-        ob.data.vertices.foreach_set('co', saved[:n].ravel())
-        ob.data.update()
-    else:
-        _drape(ob, coll, chair, centre, yaw)
-        co = np.empty(n * 3)
-        ob.data.vertices.foreach_get('co', co)
-        np.save(DRAPE, np.vstack([co.reshape(-1, 3), np.append(stamp, 0.0).reshape(3, 3)]).astype(np.float32))
-    zs = [v.co.z for v in ob.data.vertices]
-    print(f'[cozy] throw draped: z {min(zs):.2f}..{max(zs):.2f} m')
-    sol = ob.modifiers.new('Solid', 'SOLIDIFY')
-    sol.thickness = 0.011
-    sol.offset = 0.0
+    from . import pieces as PC
+    v, _ = PC.read_stl(os.path.join(PC.DIR, 'armchair', 'frame.stl'))
+    v = v[v[:, 2] > 0.69]
+    ang = np.degrees(np.arctan2(v[:, 1] + 0.04, v[:, 0]))
+    rad = np.hypot(v[:, 0], v[:, 1] + 0.04)
+    at, ri, ro, zt = [], [], [], []
+    for a in range(28, 153, 4):
+        m = np.abs(ang - a) < 3.0
+        top = v[m, 2].max()
+        m &= v[:, 2] > top - 0.026
+        at.append(a), ri.append(rad[m].min()), ro.append(rad[m].max()), zt.append(top)
+    k = np.ones(3) / 3
+    soft = lambda q: np.convolve(np.pad(q, 1, mode='edge'), k, 'valid')
+    return lambda a: (np.interp(a, at, soft(ri)), np.interp(a, at, soft(ro)), np.interp(a, at, soft(zt)))
+
+
+def build_throw(coll, chair) -> dict:
+    """A wool throw, folded in three lengthways and laid over the back of the chair: one end hangs
+    down the outside, the other lies on the seat. It follows the modelled rail, settles into a
+    few lazy folds on the way down, and ends in a twisted fringe."""
+    import numpy as np
+    T = THROW
+    at = lambda p: Vector(chair['at'](tuple(q * 1000.0 for q in p)))
+    rail = _rail()
+    R0 = 0.31
+    gap = T['t'] / 2 + 0.0025
+    L_out, L_in, L_seat = T['out'], T['inn'], T['seat']
+    over = 0.075                                       # the way over the rail itself
+    total = L_out + over + L_in + L_seat
+    seat_z = 0.4395 + gap
+
+    def mid(u, s):
+        """The middle of the folded cloth: u across it, s along it from the outer hem."""
+        s = s + 0.075 * u                              # laid a little askew, so the hems run uneven
+        a = T['at'] + math.degrees(u / R0)
+        ri, ro, zt = (float(q) for q in rail(a))
+        c, d = math.cos(math.radians(a)), math.sin(math.radians(a))
+        c0, d0 = math.cos(math.radians(T['at'])), math.sin(math.radians(T['at']))
+        rm, half = (ri + ro) / 2, (ro - ri) / 2 + gap
+        z_side = zt - 0.010
+        fold = lambda amt: amt * (1.0 + 0.62 * math.sin(36.0 * u + 0.9) + 0.38 * math.sin(63.0 * u + 2.3 + 2.2 * s))
+        if s < L_out:                                  # hanging down the outside
+            k = 1 - s / L_out
+            r, z = rm + half + fold(0.0125 * k ** 1.2) + 0.008 * k, z_side - (L_out - s)
+            return Vector((r * c, r * d - 0.04, z))
+        if s < L_out + over:                           # over the rail: half an ellipse
+            q = math.pi * (s - L_out) / over
+            r, z = rm + half * math.cos(q), z_side + (0.010 + gap) * math.sin(q)
+            return Vector((r * c, r * d - 0.04, z))
+        # down the inside it lets go of the rail's curve and hangs flatter, then lies on the seat
+        q = s - L_out - over
+        drop = z_side - seat_z
+        bend = 0.055
+        f = min(1.0, q / drop)
+        f = f * f * (3 - 2 * f)
+        # (the spindles lean in towards the seat: the cloth stays inside them)
+        r = rm - half - fold(0.0055 * f) - 0.046 * min(1.0, q / drop)
+        arc = Vector((r * c, r * d - 0.04))
+        flat = Vector((c0, d0)) * (r - 0.018) + Vector((-d0, c0)) * (u * 0.97) + Vector((0, -0.04))
+        p = arc.lerp(flat, f)
+        run = q - (drop - bend)
+        if run <= 0:
+            return Vector((p.x, p.y, z_side - q))
+        lim = bend * math.pi / 2
+        if run < lim:                                  # the corner onto the seat
+            w = run / bend
+            p -= Vector((c0, d0)) * (bend * (1 - math.cos(w)))
+            return Vector((p.x, p.y, seat_z + bend * (1 - math.sin(w))))
+        p -= Vector((c0, d0)) * (bend + run - lim)
+        return Vector((p.x, p.y, seat_z + 0.0045 * (1 + math.sin(30 * u + 1.0)) * min(1.0, (run - lim) / 0.05)))
+
+    def frame(u, s, e=0.002):
+        du, ds = mid(u + e, s) - mid(u - e, s), mid(u, s + e) - mid(u, s - e)
+        n = du.cross(ds).normalized()
+        return (n if s > 0.2 else n), ds.normalized()
+
+    # which way is out: away from the chair where it hangs outside
+    sign = 1.0 if frame(0.0, 0.1)[0].dot(Vector((math.cos(math.radians(T['at'])), math.sin(math.radians(T['at'])), 0))) > 0 else -1.0
+    # the outline of the folded stack: a broad face, two edges showing its layers, the inner face
+    W, t = T['w'], T['t']
+    layer = t / 3
+    ring = [(-W / 2 + W * i / 20, t / 2) for i in range(21)]
+    for off, n0, r in ((0.0, t / 2 - layer, layer), (-0.005, -t / 2 + layer / 2, layer / 2)):   # a folded edge, a loose one
+        ring += [(W / 2 + off + r * math.sin(q), n0 + r * math.cos(q)) for q in (math.radians(x) for x in (40, 90, 140))]
+    ring += [(W / 2 - W * i / 8, -t / 2) for i in range(9)]
+    for off, n0, r in ((-0.003, -t / 2 + layer, layer), (-0.008, t / 2 - layer / 2, layer / 2)):
+        ring += [(-W / 2 - off - r * math.sin(q), n0 - r * math.cos(q)) for q in (math.radians(x) for x in (40, 90, 140))]
+    rows = [total * i / 52 for i in range(53)]
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new('ArtUV')
+    per = [0.0]
+    for (a0, b0), (a1, b1) in zip(ring, ring[1:] + ring[:1]):
+        per.append(per[-1] + math.hypot(a1 - a0, b1 - b0))
+    grid = []
+    for s in rows:
+        line = []
+        for u, h in ring:
+            n, _ = frame(u, s)
+            line.append(bm.verts.new(at(mid(u, s) + n * (h * sign))))
+        grid.append(line)
+    m = len(ring)
+    for j in range(len(rows) - 1):
+        for i in range(m):
+            f = bm.faces.new((grid[j][i], grid[j][(i + 1) % m], grid[j + 1][(i + 1) % m], grid[j + 1][i]))
+            for lp, (k, q) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))):
+                lp[uv].uv = (per[k], rows[q])
+    for line, s in ((grid[0], 0.0), (grid[-1], total)):
+        f = bm.faces.new(line)
+        for lp, k in zip(f.loops, range(m)):
+            lp[uv].uv = (per[k], s)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = mesh_object('throw', bm, coll, M.throw_wool(total))
     smooth(ob)
-    tag(ob, bake='furniture')
-    return {'object': ob, 'hang': (top.x + ow.x * 0.05, top.y + ow.y * 0.05, 0.54), 'yaw': yaw - twist}
-
-
-def _drape(ob, coll, chair, centre, yaw):
-    """Let the sheet fall; its mesh ends up in room coordinates."""
-    for v in ob.data.vertices:
-        v.co.z += RND.uniform(-0.0015, 0.0015)
-    pin = ob.vertex_groups.new(name='pin')
-    held = [v.index for v in ob.data.vertices if abs(v.co.y - 0.03) < 0.011 and abs(v.co.x) < 0.085]
-    pin.add(held, 1.0, 'REPLACE')
-    ob.location = (centre.x, centre.y, centre.z + 0.012)
-    ob.rotation_euler = (0.0, 0.0, yaw)
-    sc = bpy.context.scene
-    floor = sheet('_cloth_floor', 3, 3, 1, 1, coll, None)
-    floor.location = (0, 1, 0.0)
-    cols = _stand_in(chair, coll) + [floor]
-    for o in cols:
-        o.modifiers.new('Collision', 'COLLISION')
-        o.collision.thickness_outer = 0.008
-        o.collision.cloth_friction = 60.0
-        o.collision.damping = 0.7
-    cl = ob.modifiers.new('Cloth', 'CLOTH')
-    s = cl.settings
-    s.quality = 8
-    s.mass = 0.35
-    s.air_damping = 2.5
-    s.tension_stiffness = s.compression_stiffness = 14.0
-    s.shear_stiffness = 5.0
-    s.bending_stiffness = 1.6          # thick wool: broad folds, no fine wrinkles
-    s.tension_damping = s.compression_damping = s.shear_damping = 9.0
-    s.bending_damping = 1.2
-    s.vertex_group_mass = 'pin'
-    s.pin_stiffness = 1.0
-    c = cl.collision_settings
-    c.use_collision = True
-    c.distance_min = 0.012
-    c.collision_quality = 3
-    c.use_self_collision = True
-    c.self_distance_min = 0.012
-    c.self_friction = 14.0
-    frames = 110
-    sc.frame_start, sc.frame_end = 1, frames
-    cl.point_cache.frame_start, cl.point_cache.frame_end = 1, frames
-    for f in range(1, frames + 1):
-        sc.frame_set(f)
-    deps = bpy.context.evaluated_depsgraph_get()
-    me = bpy.data.meshes.new_from_object(ob.evaluated_get(deps), preserve_all_data_layers=True, depsgraph=deps)
-    old = ob.data
-    ob.modifiers.clear()
-    ob.data = me
-    bpy.data.meshes.remove(old)
-    me.transform(ob.matrix_world)
-    ob.location, ob.rotation_euler = (0, 0, 0), (0, 0, 0)
-    for o in cols:
-        bpy.data.objects.remove(o, do_unlink=True)
-    sc.frame_set(1)
+    smooth_by_angle(ob, 50)
+    # the fringe: bunches of warp, twisted, hanging from the outer hem and lying on the seat
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new('ArtUV')
+    n_f = 31
+    for end in (0, 1):
+        s = 0.001 if end == 0 else total - 0.001
+        for k in range(n_f):
+            for h in ((t * 0.30, -t * 0.28) if end == 0 else (0.0,)):
+                u = -W / 2 + 0.006 + (W - 0.012) * k / (n_f - 1) + RND.uniform(-0.002, 0.002)
+                n, d = frame(u, s)
+                p = mid(u, s) + n * (h * sign)
+                length = 0.052 + RND.uniform(-0.006, 0.006)
+                lean = Vector((RND.uniform(-0.13, 0.13), RND.uniform(-0.13, 0.13), 0))
+                go = (Vector((0, 0, -1)) + lean) if end == 0 else Vector((d.x + lean.x * 2, d.y + lean.y * 2, -0.05))
+                go.normalize()
+                side = go.cross(Vector((0, 0, 1)) if abs(go.z) < 0.8 else Vector((1, 0, 0))).normalized()
+                up = side.cross(go)
+                last = None
+                for i, (q, r) in enumerate(((-0.06, 0.0018), (0.06, 0.0028), (0.50, 0.0021), (1.0, 0.0012))):
+                    c0 = p + go * (length * q) + side * (0.004 * q * q * RND.uniform(-1, 1))
+                    loop = [bm.verts.new(at(c0 + (side * math.cos(x) + up * math.sin(x)) * r)) for x in (i * 0.6 + 2 * math.pi * j / 4 for j in range(4))]
+                    if last:
+                        for j in range(4):
+                            f = bm.faces.new((last[j], last[(j + 1) % 4], loop[(j + 1) % 4], loop[j]))
+                            for lp, c2 in zip(f.loops, ((j, i - 1), (j + 1, i - 1), (j + 1, i), (j, i))):
+                                lp[uv].uv = (u + c2[0] * 0.002, 0.25 + c2[1] * 0.012)
+                    last = loop
+                bm.faces.new(last)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    fringe = mesh_object('throw_fringe', bm, coll, M.throw_wool(total, 'throw_fringe'))
+    smooth(fringe)
+    for o in (ob, fringe):
+        tag(o, bake='furniture')
+    return {'object': ob, 'hang': tuple(at(mid(0.0, 0.16)))}
 
 
 # ---------------------------------------------------------------- pouf, rug
@@ -317,10 +351,10 @@ def build_fairy_lights(coll, coll_dyn) -> dict:
     # on the window string the bulbs hang below the wire; on the shelf they lie beside it
     for p in first:
         mtx = Matrix.Translation(p + Vector((0, -0.004, -0.006))) @ Matrix.Diagonal((1.0, 1.0, 1.45, 1.0))
-        bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.0062, matrix=mtx)
+        bmesh.ops.create_uvsphere(bm, u_segments=6, v_segments=4, radius=0.0064, matrix=mtx)
     for p in second:
         mtx = Matrix.Translation(p + Vector((0.006, 0, 0.003))) @ Matrix.Diagonal((1.45, 1.0, 1.0, 1.0))
-        bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.0062, matrix=mtx)
+        bmesh.ops.create_uvsphere(bm, u_segments=6, v_segments=4, radius=0.0064, matrix=mtx)
     spots = first + second
     bulbs = mesh_object('fairy_bulbs', bm, coll_dyn, glow('bulb_fairy', '#FFC98A', 3.0, '#EFE6D6'))
     smooth(bulbs)

@@ -290,6 +290,47 @@ export function bakedMaterial(set: BakedSet, motion: MotionUniforms, surfaces: S
   });
 }
 
+/** Thin clear glass (the storm lantern): what lies behind it, and the room faintly mirrored on top.
+ *  No lamp lights it directly, or the candle a hand's breadth away would flood it white. */
+export function glassMaterial(reflect: ReflectUniforms, mixT: { value: number }): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: 'glass',
+    uniforms: { mixT, ...reflect },
+    vertexShader: /* glsl */ `
+      varying vec3 vPos;
+      varying vec3 vNor;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vPos = wp.xyz;
+        vNor = mat3(modelMatrix) * normal;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float mixT;
+      varying vec3 vPos;
+      varying vec3 vNor;
+      ${ROOM_REFLECTION}
+      void main() {
+        vec3 V = normalize(cameraPosition - vPos);
+        vec3 n = normalize(vNor);
+        if (dot(n, V) < 0.0) n = -n;
+        // both faces of the sheet reflect
+        float f = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
+        // (the sky outside is far brighter than the photograph shows it: keep the mirror to that)
+        vec3 seen = min(roomLight(vPos, reflect(-V, n), 0.08, mixT), vec3(0.7));
+        gl_FragColor = vec4(seen * (2.0 * f / (1.0 + f)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
 /** Lamp bulbs, the pendant diffuser and the linen shade: lit live, glowing in the evening. */
 export function emitterMaterial(base: THREE.Color, glow: THREE.Color, strength: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({

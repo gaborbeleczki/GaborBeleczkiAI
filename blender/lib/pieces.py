@@ -55,6 +55,15 @@ def material(key: str) -> bpy.types.Material:
     return k[key]()
 
 
+# the same finishes for parts that move (colour, roughness, metal): see materials.live
+LIVE = {
+    'brass': ('#C79A4B', 0.28, 1.0), 'black_steel': ('#232427', 0.42, 0.0), 'aluminium': ('#C4C7CB', 0.34, 1.0),
+    'chrome': ('#D5D8DC', 0.12, 1.0), 'zinc': ('#8F979C', 0.45, 1.0), 'white_enamel': ('#F1EEE7', 0.25, 0.0),
+    'rubber': ('#1F2022', 0.8, 0.0), 'plastic_warm_grey': ('#CFC8BA', 0.45, 0.0), 'plastic_dark': ('#2C2D30', 0.5, 0.0),
+    'vinyl': ('#101113', 0.22, 0.0), 'red_accent': ('#C8442F', 0.4, 0.0), 'orange_accent': ('#D9772B', 0.4, 0.0),
+}
+
+
 def read_stl(path: str) -> tuple[np.ndarray, np.ndarray]:
     """Binary STL as welded vertices (metres) and triangles."""
     raw = open(path, 'rb').read()
@@ -113,9 +122,41 @@ def grain(v: np.ndarray, tri: np.ndarray, ring: float | None = None, seed: int =
     return uv
 
 
-def part(piece: str, file: str, key: str, coll, angle: float = 32.0) -> bpy.types.Object:
+# The designs are made for building, finer than a screen can show: the share of triangles to keep.
+THIN = {
+    ('armchair', 'frame'): .50, ('armchair', 'seat'): .60, ('paper_lantern', 'paper'): .45, ('paper_lantern', 'wire'): .5,
+    ('rope_basket', 'basket'): .36, ('telescope', 'brass'): .50, ('balcony_rail', 'steel'): .55, ('pendant', 'shades'): .55,
+    ('pendant', 'brass'): .6, ('wall_clock', 'rim'): .45, ('wall_clock', 'face'): .5, ('desk_lamp', 'brass'): .55, ('desk_lamp', 'enamel'): .55,
+    ('desk_lamp', 'springs'): .6, ('tv_shell', 'shell'): .55, ('tv_shell', 'trim'): .6, ('tv_shell', 'knobs'): .6, ('console_shell', 'pad_body'): .5,
+    ('console_shell', 'trim'): .6, ('record_player', 'hardware'): .55, ('record_player', 'arm'): .55, ('record_player', 'platter'): .6,
+    ('headphones', 'cups'): .55, ('headphones', 'brass'): .55, ('headphones', 'cushions'): .55, ('storm_lantern', 'body'): .7, ('storm_lantern', 'candle'): .6,
+}
+
+
+def thin_out(v: np.ndarray, tri: np.ndarray, keep: float) -> tuple[np.ndarray, np.ndarray]:
+    """Fewer triangles, same shape: flat and gently curved parts give up theirs first."""
+    me = bpy.data.meshes.new('_thin')
+    me.from_pydata(v.tolist(), [], tri.tolist())
+    ob = bpy.data.objects.new('_thin', me)
+    bpy.context.scene.collection.objects.link(ob)
+    mod = ob.modifiers.new('Thin', 'DECIMATE')
+    mod.ratio = keep
+    mod.use_collapse_triangulate = True
+    done = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    done.calc_loop_triangles()
+    nv, nt = np.zeros(len(done.vertices) * 3), np.zeros(len(done.loop_triangles) * 3, dtype=np.int64)
+    done.vertices.foreach_get('co', nv)
+    done.loop_triangles.foreach_get('vertices', nt)
+    bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.meshes.remove(me)
+    return nv.reshape(-1, 3), nt.reshape(-1, 3)
+
+
+def part(piece: str, file: str, key: str, coll, angle: float = 32.0, live: bool = False) -> bpy.types.Object:
     v, tri = read_stl(os.path.join(DIR, piece, file))
     stem = os.path.splitext(file)[0]
+    if (piece, stem) in THIN:
+        v, tri = thin_out(v, tri, THIN[piece, stem])
     me = bpy.data.meshes.new(f'{piece}_{stem}')
     me.from_pydata(v.tolist(), [], tri.tolist())
     uv = me.uv_layers.new(name='ArtUV')
@@ -130,6 +171,9 @@ def part(piece: str, file: str, key: str, coll, angle: float = 32.0) -> bpy.type
     me.set_sharp_from_angle(angle=math.radians(angle))
     if key == 'paper_cord':
         me.materials.append(M.cord_seat(round(float(hi[0] - lo[0]) / 2, 4), round(float(hi[1] - lo[1]) / 2, 4)))
+    elif live and key in LIVE:
+        color, rough, metallic = LIVE[key]
+        me.materials.append(M.live(color, f'{key}_live', rough, metallic))
     else:
         me.materials.append(material(key))
     ob = bpy.data.objects.new(f'{piece}_{stem}', me)
@@ -150,7 +194,7 @@ def place(piece: str, loc, rot_z: float, coll, moving=None, keys: dict | None = 
             continue
         key = (keys or {}).get(stem, p['material'])
         mv = p.get('moving')
-        ob = part(piece, p['file'], key, moving if (mv and moving) else coll)
+        ob = part(piece, p['file'], key, moving if (mv and moving) else coll, p.get('smooth', 32.0), live=bool(mv and moving))
         if mv and moving:
             # the node sits on the pivot, unrotated, so the browser turns it about plain axes
             pivot = Vector(mv['pivot']) / 1000.0

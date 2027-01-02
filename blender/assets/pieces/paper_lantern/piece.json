@@ -1,13 +1,1 @@
-{
- "piece": "paper_lantern",
- "parts": [
-  {
-   "file": "paper.stl",
-   "material": "washi_paper"
-  },
-  {
-   "file": "wire.stl",
-   "material": "black_steel"
-  }
- ]
-}
+{"piece": "paper_lantern", "parts": [{"file": "paper.stl", "material": "washi_paper", "smooth": 24}, {"file": "wire.stl", "material": "black_steel"}]}

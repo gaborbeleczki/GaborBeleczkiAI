@@ -16,7 +16,7 @@ from mathutils import Matrix, Vector
 from . import materials as M
 from .furniture import DESK, SHELF, SHELF_Z, SIDEBOARD, group_parent, parent_all
 from .room import X0, Y1, WIN_Z0
-from .util import RNG, add_bevel, add_box, box, cylinder, mesh_object, revolve, smooth, sphere, tag, tube_along
+from .util import RNG, add_bevel, add_box, bent_sheet, box, cylinder, mesh_object, revolve, smooth, smooth_by_angle, sphere, sweep, tag, tube_along
 
 FOLIO_COLORS = ['#E9E4DA', '#A9B8A4', '#8FA9C4', '#1D2D3D', '#C9A27C', '#D9C9AE', '#C8432B', '#416180']
 FOLIO_IDS = ['hello', 'approach', 'role', 'work', 'career', 'toolkit', 'faq', 'contact']
@@ -57,12 +57,25 @@ def build_display(coll_dyn, coll_props) -> dict:
     alu = M.metal('#CDCFD3', 'aluminium', 0.3)
     black = M.matte('#0B0C0E', 'bezel_black', 0.12)
     parts = []
-    base = box('display_base', (0.2, 0.17, 0.008), (0, 0.03, 0.004), coll_dyn, alu, bevel=0.003)
-    stand = box('display_stand', (0.13, 0.012, 0.3), (0, 0.075, 0.16), coll_dyn, alu, bevel=0.002)
-    stand.rotation_euler.x = math.radians(-9)
-    body = box('display_body', (0.64, 0.014, 0.404), (0, 0.0, 0.33), coll_dyn, alu, bevel=0.004)
+    # one plate of aluminium bent into foot and neck, a hinge barrel behind the panel
+    r, lean = 0.016, math.radians(8)
+    foot, heel = -0.066, 0.094
+    turn = math.pi / 2 + lean
+    path = [(foot, 0.0035), (heel, 0.0035)] + [(heel + r * math.sin(turn * i / 7), 0.0035 + r * (1 - math.cos(turn * i / 7))) for i in range(1, 8)]
+    y, z = path[-1]
+    path += [(y - math.sin(lean) * d, z + math.cos(lean) * d) for d in (0.14, 0.292)]
+    stand = bent_sheet('display_stand', path, lambda t: 0.072, 0.007, coll_dyn, alu)
+    smooth_by_angle(stand, 40)
+    hy, hz = path[-1][0] - 0.016, path[-1][1] - 0.02
+    barrel = cylinder('display_hinge', 0.012, 0.118, (0, 0, 0), coll_dyn, alu, segs=28, bevel=0.0015)
+    barrel.rotation_euler.y = math.pi / 2
+    barrel.location = (0, hy, hz)
+    arm = box('display_arm', (0.10, max(0.006, hy - 0.004), 0.016), (0, (hy + 0.006) / 2, hz), coll_dyn, alu, bevel=0.002)
+    body = box('display_body', (0.64, 0.014, 0.404), (0, 0.0, 0.33), coll_dyn, alu, bevel=0.0045, segments=4)
     bezel = box('display_bezel', (0.632, 0.002, 0.396), (0, -0.0072, 0.33), coll_dyn, black, bevel=0.001)
-    parts = [base, stand, body, bezel]
+    for p in (barrel, arm, body):
+        smooth_by_angle(p, 50)
+    parts = [stand, barrel, arm, body, bezel]
     for p in parts:
         place(p, origin, DISPLAY_ROT)
         tag(p, dyn='display')
@@ -89,7 +102,7 @@ def build_display(coll_dyn, coll_props) -> dict:
             ky = -0.29 - 0.043 + r * 0.0195
             if c == 13 and r % 2:
                 continue
-            keys.append(box(f'key_{r}_{c}', (0.0155, 0.0155, 0.003), (kx, ky, 0.0085), coll_props, key_mat, bevel=0.0018, segments=2))
+            keys.append(box(f'key_{r}_{c}', (0.0155, 0.0155, 0.003), (kx, ky, 0.0085), coll_props, key_mat, bevel=0.0016, segments=1))
     pad = box('trackpad', (0.13, 0.105, 0.006), (0.215, -0.29, 0.003), coll_props, kb_mat, bevel=0.003)
     statics = [kb, pad] + keys
     for p in statics:
@@ -110,10 +123,19 @@ def build_desk_things(coll, coll_dyn, art_paths: dict) -> dict:
     oak = M.oak('oak_small', 'light', 'X')
     # ---- mug, front right
     mug_pos = (0.47, 1.52, top)
-    mug = revolve('mug', [(0.0, 0.0), (0.038, 0.0), (0.041, 0.006), (0.043, 0.09), (0.04, 0.092), (0.037, 0.012), (0.0, 0.012)], coll, M.ceramic('#E7E0D3', 'ceramic_oat', 0.4), loc=mug_pos, segs=40, cap_bottom=False)
-    handle = tube_along('mug_handle', [(mug_pos[0] + 0.04, mug_pos[1], top + 0.07), (mug_pos[0] + 0.066, mug_pos[1], top + 0.066), (mug_pos[0] + 0.07, mug_pos[1], top + 0.045), (mug_pos[0] + 0.062, mug_pos[1], top + 0.028), (mug_pos[0] + 0.04, mug_pos[1], top + 0.025)], 0.006, coll, M.ceramic('#E7E0D3', 'ceramic_oat', 0.4))
-    coffee = cylinder('coffee', 0.037, 0.002, (mug_pos[0], mug_pos[1], top + 0.078), coll, M.matte('#3B2A20', 'coffee', 0.2), segs=32)
-    parts += [mug, handle, coffee]
+    # thrown stoneware: a bare clay foot, a speckled glaze that stops just above it, a pulled handle
+    oat = M.ceramic('#E7E0D3', 'ceramic_oat', 0.4)
+    foot = revolve('mug_foot', [(0.0, 0.0022), (0.0300, 0.0022), (0.0315, 0.0), (0.0352, 0.0), (0.0372, 0.0016), (0.0405, 0.0075), (0.0415, 0.0135)], coll, M.ceramic('#BE9877', 'terracotta_foot', 0.8), loc=mug_pos, segs=40, cap_bottom=False)
+    mug = revolve('mug', [(0.0413, 0.0126), (0.0419, 0.0140), (0.0424, 0.022), (0.0428, 0.046), (0.0427, 0.072), (0.0430, 0.0885), (0.0427, 0.0908), (0.0417, 0.0919), (0.0406, 0.0912), (0.0400, 0.0890), (0.0395, 0.070), (0.0390, 0.030), (0.0340, 0.0125), (0.0, 0.0115)],
+                  coll, oat, loc=mug_pos, segs=40, cap_bottom=False)
+    loop = []
+    for i in range(17):
+        a = math.radians(112 - 222 * i / 16)
+        loop.append((mug_pos[0] + 0.0455 + 0.0235 * math.cos(a) + 0.002 * math.sin(a), mug_pos[1], top + 0.0475 + 0.0245 * math.sin(a)))
+    loop[0], loop[-1] = (mug_pos[0] + 0.0395, mug_pos[1], top + 0.0712), (mug_pos[0] + 0.0395, mug_pos[1], top + 0.0238)
+    handle = sweep('mug_handle', loop, lambda t: (0.0072 - 0.0022 * t, 0.0044 - 0.0008 * math.sin(math.pi * t)), (0, 1, 0), coll, oat, segs=12, rounding=2.4)
+    coffee = cylinder('coffee', 0.0394, 0.002, (mug_pos[0], mug_pos[1], top + 0.078), coll, M.matte('#3B2A20', 'coffee', 0.2), segs=32)
+    parts += [foot, mug, handle, coffee]
     anchors['coffee'] = (mug_pos[0], mug_pos[1], top + 0.1)
     # ---- linen notebook with an elastic band, mid right: a movable group (the browser lifts it,
     # slips the band off and opens the front cover on its hinge); the pen stays on the desk
@@ -300,15 +322,15 @@ def armillary(coll_dyn, center) -> list:
     its origin at the centre so the browser can spin it about its own axis."""
     brass = M.metal('#C2A066', 'brass_bright', 0.24)
     R, r = 0.072, 0.0028
-    prof = [(R + r * math.cos(a), r * math.sin(a)) for a in [k * 2 * math.pi / 16 for k in range(17)]]
+    prof = [(R + r * math.cos(a), r * math.sin(a)) for a in [k * 2 * math.pi / 8 for k in range(9)]]
     rings = []
     for i, (rx, ry) in enumerate(((0.0, 0.0), (math.radians(90), 0.0), (math.radians(66.6), math.radians(20)))):
-        ring = revolve(f'arm_ring_{i}', prof, coll_dyn, brass, segs=96, cap_bottom=False)
+        ring = revolve(f'arm_ring_{i}', prof, coll_dyn, brass, segs=72, cap_bottom=False)
         ring.location = center
         ring.rotation_euler = (rx, ry, 0.0)
         tag(ring, dyn='armillary', ring=i, hit='globe', label='Armillary sphere')
         rings.append(ring)
-    core = sphere('arm_core', 0.016, center, coll_dyn, brass, segs=32, rings=16)
+    core = sphere('arm_core', 0.016, center, coll_dyn, brass, segs=24, rings=12)
     tag(core, dyn='armillary', ring=3, hit='globe', label='Armillary sphere')
     rings.append(core)
     return rings
@@ -461,8 +483,9 @@ def build_record_player(coll_dyn, coll_props) -> dict:
     cy = RECORD_Y
     z = s['z1']
     parts, spec, at = PC.place('record_player', (cx, cy, z), math.radians(90), coll_props, moving=coll_dyn)
-    for k in ('plinth', 'tray', 'pads', 'hardware', 'rests'):
-        tag(parts[k], bake='props')
+    for k in ('plinth', 'tray', 'pads', 'hardware', 'rests', 'arm_base'):
+        if k in parts:
+            tag(parts[k], bake='props')
 
     def merge(names, name):
         loc = parts[names[0]].location.copy()

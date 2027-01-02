@@ -151,6 +151,58 @@ def tube_along(name: str, points: Sequence[Sequence[float]], radius: float, coll
     return ob
 
 
+def sweep(name: str, points: Sequence[Sequence[float]], size, side: Sequence[float], coll, mat=None, segs: int = 12, rounding: float = 2.0) -> bpy.types.Object:
+    """A closed section pulled along a path: mug handles, straps, bent rods. `size(t)` gives its
+    half width (towards `side`) and half thickness at t = 0..1; `rounding` 2 is an oval, more is
+    squarer. The ends stay open (bury them in what they join)."""
+    pts = [Vector(p) for p in points]
+    across = Vector(side).normalized()
+    bm = bmesh.new()
+    rings = []
+    for i, p in enumerate(pts):
+        along = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        up = along.cross(across).normalized()
+        w, h = size(i / (len(pts) - 1))
+        ring = []
+        for k in range(segs):
+            a = 2 * math.pi * k / segs
+            c, s = math.cos(a), math.sin(a)
+            q = lambda v: math.copysign(abs(v) ** (2 / rounding), v)
+            ring.append(bm.verts.new(p + across * (w * q(c)) + up * (h * q(s))))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for k in range(segs):
+            bm.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = mesh_object(name, bm, coll, mat)
+    for f in ob.data.polygons:
+        f.use_smooth = True
+    return ob
+
+
+def bent_sheet(name: str, path: Sequence[tuple[float, float]], width, thickness: float, coll, mat=None) -> bpy.types.Object:
+    """A metal plate bent along X: `path` is its middle line in (y, z), `width(t)` its half width
+    along the way (t = 0..1). Rounded long edges come from a small bevel."""
+    bm = bmesh.new()
+    rows = []
+    n = len(path)
+    for i, (y, z) in enumerate(path):
+        (y0, z0), (y1, z1) = path[max(i - 1, 0)], path[min(i + 1, n - 1)]
+        d = math.hypot(y1 - y0, z1 - z0)
+        ny, nz = -(z1 - z0) / d, (y1 - y0) / d
+        w, t = width(i / (n - 1)), thickness / 2
+        rows.append([bm.verts.new((x, y + ny * s, z + nz * s)) for x, s in ((-w, t), (w, t), (w, -t), (-w, -t))])
+    for a, b in zip(rows, rows[1:]):
+        for k in range(4):
+            bm.faces.new((a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]))
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = mesh_object(name, bm, coll, mat)
+    add_bevel(ob, min(0.0016, thickness * 0.3), 2, 50.0)
+    return ob
+
+
 def smooth(ob: bpy.types.Object, smooth_faces: bool = True) -> None:
     if ob.type != 'MESH':
         return

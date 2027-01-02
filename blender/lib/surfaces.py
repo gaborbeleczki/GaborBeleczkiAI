@@ -49,14 +49,15 @@ RULES = [
     ('brass', 'brass'), ('chrome', 'steel'), ('aluminium', 'steel'), ('steel_wire', 'steel'), ('alu', 'steel'), ('spindle', 'steel'),
     ('zinc', 'zinc'), ('black_steel', 'black'), ('black_iron', 'black'), ('cast_iron', 'black'), ('cord_black', 'rubber'),
     ('ceramic', 'ceramic'), ('terracotta', 'terra'), ('smoked_glass', 'glass'), ('coffee', 'glass'), ('tablet_glass', 'glass'),
-    ('leaf', 'leaf'), ('petiole', 'leaf'), ('sheath', 'leaf'), ('petal', 'leaf'), ('stem_green', 'leaf'),
+    ('leaf', 'leaf'), ('petiole', 'leaf'), ('sheath', 'leaf'), ('petal', 'washi'), ('stem_green', 'leaf'),
     ('soil', 'matte'), ('bark', 'cord'), ('twig', 'cord'), ('rope', 'cord'), ('paper_cord', 'cord'), ('cork', 'stone'), ('ledge', 'stone'),
     ('rubber', 'rubber'), ('fairy_wire', 'rubber'), ('wick', 'matte'), ('wax', 'ceramic'), ('leather', 'leather'),
     ('plastic', 'plastic'), ('pad_', 'plastic'), ('tv_', 'plastic'), ('console', 'plastic'), ('case_', 'glass'), ('kb_alu', 'zinc'), ('keycaps', 'plastic'), ('pen_black', 'plastic'), ('clip_black', 'black'),
     ('red_accent', 'plastic'), ('orange_accent', 'plastic'), ('clock_face', 'paint'), ('foam_roller', 'rubber'), ('roller_core', 'rubber'), ('tablet_shell', 'plastic'),
     ('pin_', 'plastic'), ('ball_white', 'leather'), ('ball_black', 'leather'), ('ball_seam', 'leather'), ('racket', 'plastic'), ('grip_tape', 'rubber'),
     ('bench_lid', 'print'), ('sleeve', 'print'), ('poster_art', 'print'), ('print_art', 'print'), ('case_insert', 'print'), ('ribbon', 'linen'),
-    ('cover_', 'paper'), ('dossier', 'paper'),
+    ('cover_', 'paper'), ('dossier', 'paper'), ('q_', 'print'), ('game_', 'print'), ('mag_', 'print'), ('kb_band', 'rubber'), ('kb_foot', 'rubber'), ('glass', 'glass'),
+    ('shoe_rubber', 'rubber'), ('shoe_foam', 'plastic'), ('shoe_mesh', 'cord'), ('shoe_lace', 'cord'),
 ]
 
 
@@ -89,7 +90,7 @@ def finalize(ob: bpy.types.Object) -> dict:
     point = [tuple(d.color) for d in old.data]
     corner = old.domain == 'CORNER'
     me.color_attributes.remove(old)
-    new = me.color_attributes.new(name='sway', type='BYTE_COLOR', domain='CORNER') if False else me.color_attributes.new(name='sway', type='FLOAT_COLOR', domain='CORNER')
+    new = me.color_attributes.new(name='sway', type='FLOAT_COLOR', domain='CORNER')
     buf = []
     for poly in me.polygons:
         a = (ids[poly.material_index] * 8 + 4) / 255.0 if ids else 0.0

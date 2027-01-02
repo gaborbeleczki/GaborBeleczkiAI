@@ -95,6 +95,9 @@ export const captions = {
     title: 'The console corner',
     text: 'The disc is in. Five deliverables are hidden in crates between the desk and HQ.',
   },
+  clock: { title: 'Budapest time', text: 'Set by your own device, shown for Budapest. If it says I am asleep, the out-of-office is the plant.' },
+  garden: { title: 'Balcony flowers', text: 'Pelargoniums, the official flower of every balcony in the city. The only backlog in the room that gets better when you water it.' },
+  basket: { title: 'The recovery basket', text: 'A foam roller and a towel. The roller gives direct, immediate feedback, and nobody has ever asked it for more.' },
   kettlebell: { title: 'Kettlebell', text: 'Strength work twice a week, so the marathon does not get all the attention. It also holds the door open during deep work.' },
   padel: {
     title: 'Padel',
