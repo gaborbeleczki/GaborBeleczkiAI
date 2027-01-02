@@ -46,3 +46,5 @@ const lines = [
 ];
 fs.writeFileSync(path.join(OUT, 'report.md'), lines.join('\n'));
 console.log(lines.join('\n'));
+// (a browser helper can outlive its page: do not wait for it)
+process.exit(adv.passed === adv.total && !shots.errors.length ? 0 : 1);

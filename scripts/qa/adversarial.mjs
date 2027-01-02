@@ -683,4 +683,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   writeJson('adversarial.json', res);
   for (const c of res.checks) console.log(`${c.pass && !c.errors.length ? 'PASS' : 'FAIL'}  ${c.name}${c.pass ? '' : ' — ' + c.detail}${c.errors.length ? ' — errors: ' + c.errors.join(' | ') : ''}`);
   console.log(`[qa] adversarial ${res.passed}/${res.total}`);
+  process.exit(res.passed === res.total ? 0 : 1);
 }

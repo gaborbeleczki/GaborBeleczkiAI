@@ -1,7 +1,7 @@
 """The warm layer and the side quests.
 
-Cozy: a cable-knit throw draped over the chair (a real cloth simulation), a knitted pouf, fairy
-lights around the window, a small lamp on the sideboard, a child's drawing taped to the wall.
+Cozy: a wool throw folded over the back of the chair, a knitted pouf, fairy lights around the
+window, a small lamp on the sideboard, a child's drawing taped to the wall.
 
 Side quests: running shoes under the window with a race number above them, a finisher's medal on
 the window handle, the training log on the sill; and, on the wall behind the visitor, a cork

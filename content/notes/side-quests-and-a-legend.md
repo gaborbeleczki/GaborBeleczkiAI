@@ -10,6 +10,8 @@ The first version of the studio was tidy. Tidy is not the same as lived in, so t
 
 The throw on the chair is not sculpted. It starts as a flat sheet lying across the back of the chair, and Blender's cloth solver lets it fall for five simulated seconds: one half slides down the outside, the other into the seat, and eight stitches stay where the sheet crosses the rim, the way a throw stays where it was put. The result is frozen into the mesh and baked like everything else.
 
+*Later still:* the chair was replaced, and its throw with it. The new one is wool, folded in three lengthways and laid over the rail; it follows the curve of the back, settles into a few lazy folds on the way down and ends in a twisted fringe. It looks more like a blanket somebody put there, which it is not: it is a hundred and some lines of geometry.
+
 Around it: a knitted pouf, a cream wool rug, a little lamp on a stack of books, a crayon drawing taped to the wall, and two strings of fairy lights. The seventy bulbs are one mesh that glows in the evening; for the light bake, fifteen small lamps stand in for them. A last pass in the browser lets anything that emits light spill softly into what is around it.
 
 ![The room in the evening: fairy lights, the throw, rain on the window](/img/studio-evening.jpg)
