@@ -435,7 +435,7 @@ export class Desk {
   private steamAge = 99;
   private readonly steamBase = new THREE.Vector3();
 
-  constructor(root: THREE.Object3D, coffee: THREE.Vector3 | null, private readonly reduceMotion: boolean, dims?: { runlog?: LogDims }) {
+  constructor(root: THREE.Object3D, coffee: THREE.Vector3 | null, private readonly reduceMotion: boolean, glass: (picture: THREE.Texture) => THREE.Material, dims?: { runlog?: LogDims }) {
     // ---- notebook: a Book with the build notes
     const nbNode = root.getObjectByName('notebook');
     (this as { notebook: Book | null }).notebook = this.makeBook(root, 'notebook', { w: 0.15, h: 0.21, cover_t: 0.0022, pages_t: 0.0116, page_w: 0.142, page_h: 0.202, page_x: 0.004 }, '#2D4257', () => ({
@@ -493,7 +493,7 @@ export class Desk {
     const screen = phoneNode?.getObjectByName('phone_screen') as THREE.Mesh | undefined;
     if (phoneNode && screen) {
       const held = new Held('phone', phoneNode, [0.0644, 0.1392], new THREE.Vector3(0, 0.0086, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), 0.56, 0.05);
-      screen.material = new THREE.MeshBasicMaterial({ map: this.phoneScreen.texture, toneMapped: false, fog: false });
+      screen.material = glass(this.phoneScreen.texture);
       screen.userData.phoneScreen = true;
       held.faces = [screen];
       held.hideAtRest = false;
@@ -555,7 +555,7 @@ export class Desk {
     const node = root.getObjectByName(name);
     const cover = node?.getObjectByName(`${name}_cover`);
     if (!node) return null;
-    const cloths = new THREE.MeshStandardMaterial({ color: cloth, roughness: 0.92, metalness: 0 });
+    const cloths = new THREE.MeshStandardMaterial({ color: cloth, roughness: 0.68, metalness: 0 });
     const cream = new THREE.MeshStandardMaterial({ color: '#F2ECDF', roughness: 0.95, metalness: 0 });
     node.traverse((o) => {
       const m = o as THREE.Mesh;

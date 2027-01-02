@@ -43,6 +43,8 @@ LIGHT_SAMPLES = int(os.environ.get('BAKE_SAMPLES', '80'))
 EXTRA = {'floor': 1.5, 'walls': 1.5}    # times the samples
 # albedo carries the wood grain, fabric weave and print detail; light is smooth and denoised
 ALBEDO_RES = {'floor': 4096, 'walls': 2048, 'furniture': 4096, 'props': 4096, 'quests': 2048, 'shoes': 2048, 'arcade': 2048, 'lookout': 2048}
+# the map of where the sun falls: its edges are soft (and out on the balcony hardly anything shines)
+SUN_RES, SUN_SAMPLES = {'lookout': 512}, 32
 LIGHT_RES = {'floor': 2048, 'walls': 2048, 'furniture': 2048, 'props': 2048, 'quests': 1024, 'shoes': 1024, 'arcade': 1024, 'lookout': 1024}
 LIGHT_QUALITY = 92
 # how bright a light map may get, and how bright round a candle's flame: wax and cup are lit far
@@ -55,6 +57,7 @@ if os.environ.get('LIGHT_RES'):
 FINISH_ONLY = os.environ.get('FINISH_ONLY') == '1'
 SKIP_ALBEDO = FINISH_ONLY or os.environ.get('SKIP_ALBEDO') == '1'
 SKIP_LIGHT = os.environ.get('SKIP_LIGHT') == '1'
+SKIP_SUN = FINISH_ONLY or os.environ.get('SKIP_SUN') == '1'
 
 
 def load():
@@ -140,10 +143,11 @@ def bake(ob, kind: str, img: bpy.types.Image, margin: int):
         bk.use_pass_color = True
     else:
         bk.use_pass_direct = True
-        bk.use_pass_indirect = True
+        bk.use_pass_indirect = kind == 'light'
         bk.use_pass_color = False
     t = time.time()
-    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'} if kind == 'albedo' else {'DIRECT', 'INDIRECT'}, margin=margin, use_clear=True)
+    passes = {'albedo': {'COLOR'}, 'light': {'DIRECT', 'INDIRECT'}, 'sun': {'DIRECT'}}[kind]
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter=passes, margin=margin, use_clear=True)
     print(f'[bake] {ob.name} {kind} {img.size[0]}px {sc.cycles.samples}spp in {time.time() - t:.0f}s', flush=True)
 
 
@@ -224,6 +228,27 @@ def save_webp(arr01: np.ndarray, path: str, quality: int = 90, lossless: bool = 
     im.save(os.path.join(BAKE_DIR, os.path.basename(path).replace('.webp', '.png')))  # for QA, not shipped
 
 
+def bake_sun(g: str, ob, faces, anchors) -> bool:
+    """Where the day's sun falls on a group, and how squarely: one grey map. The browser adds the
+    sun's shine on varnish, paint and metal there. A light map cannot hold that: it moves with the
+    visitor. Returns whether any sun reaches the group."""
+    t = time.time()
+    scene_setup(SUN_SAMPLES)
+    L.sun_only(anchors)
+    res = SUN_RES.get(g, 1024)
+    img = target_image(f'{g}_sun', res)
+    bake(ob, 'sun', img, margin=res // 128)
+    path = os.path.join(TEX_DIR, f'{g}_sun.webp')
+    if (pixels(img).max(axis=2) > 0.05).mean() < 0.005:
+        if os.path.exists(path):
+            os.remove(path)
+        return False
+    full = fill.complete(faces, denoise(img), colour=False).max(axis=2)
+    Image.fromarray(np.round(np.clip((full - 0.01) / 0.99, 0, 1) * 255).astype(np.uint8), 'L').save(path, 'WEBP', quality=72, method=6)
+    print(f'[bake] {ob.name} sun in {time.time() - t:.0f}s, {os.path.getsize(path) // 1024} KB', flush=True)
+    return True
+
+
 def merge_json(path: str, change):
     """Change a file that several bakes running side by side may all write to."""
     with open(os.path.join(OUT, 'json.lock'), 'w') as lock:
@@ -252,6 +277,9 @@ def main():
             alb = fill.complete(faces, pixels(img), colour=True)
             # (photographed grain all over makes the floor a big file: at 80 it looks the same, for 40% less)
             save_webp(srgb_encode(alb), os.path.join(TEX_DIR, f'{g}_albedo.webp'), quality=80 if g == 'floor' else 88)
+        if not SKIP_SUN:
+            lit_by_sun = bake_sun(g, ob, faces, anchors)
+            merge_json(meta_path, lambda m: m.setdefault(g, {}).update(sun=lit_by_sun))
         if SKIP_LIGHT:
             continue
         raws, dens = [], []

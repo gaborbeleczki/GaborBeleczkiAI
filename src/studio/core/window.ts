@@ -594,10 +594,12 @@ class World {
     const idx = (name: string) => Math.max(0, sprites.findIndex((x) => x.name === name));
     const lane = (raw: Path, dir: 1 | -1, kind: number, max: number, gap: [number, number], speed: [number, number], pool: Lane['pool'], offsetV = 0, stops?: number[]) =>
       this.lanes.push({ track: new Track(raw, fx, offsetV), dir, kind, max, gap, speed, pool, stops, timer: rand(0, gap[1]) });
-    // tram 2 runs along the river on the Pest side, at city speed, and stops on the way
+    // tram 2 runs along the river on the Pest side, at city speed, and stops on the way (in parts of
+    // the track; by day its first two kilometres lie far off to the left, and the big tree hides a
+    // piece of it, so its stops are left and right of that)
     const tram = (night ? p.quay : p.tram) as Path;
-    lane(tram, 1, 3, 1, [40, 80], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, [0.38, 0.74]);
-    lane(tram, -1, 3, 1, [50, 90], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, [0.3, 0.66]);
+    lane(tram, 1, 3, 1, [40, 80], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, night ? [0.38, 0.74] : [0.788, 0.874]);
+    lane(tram, -1, 3, 1, [50, 90], [5.2, 6.2], [{ sprite: idx('tram'), w: 1 }], night ? -0.0005 : 0, night ? [0.3, 0.66] : [0.772, 0.932]);
     // river boats, slow (about walking pace from up here): a sightseeing boat and a cruise ship
     const river = p.river as Path[];
     lane(river[0], -1, 4, 1, [60, 120], [1.8, 2.3], [{ sprite: idx('sightseeing'), w: 1 }]);
@@ -764,8 +766,9 @@ const paneFragment = /* glsl */ `
     gl_FragColor = vec4(roomLight(vWorld, r, 0.10, mixT) * f, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-    // laid over a picture that is already display-encoded: a screen blend, held back a little
-    gl_FragColor = vec4(gl_FragColor.rgb * 0.36, 1.0);
+    // laid over a picture that is already display-encoded: a screen blend, held back a little, and
+    // by day a lot: the photo shows a street many times brighter than the room as if it were as bright
+    gl_FragColor = vec4(gl_FragColor.rgb * mix(0.36, 0.08, mixT), 1.0);
   }
 `;
 

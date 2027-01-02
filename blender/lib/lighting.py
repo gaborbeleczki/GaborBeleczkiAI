@@ -91,6 +91,7 @@ def sun(name, direction, strength, color, angle_deg=0.6):
 
 
 SUN_DIR = (0.42, -0.82, -0.38)      # the way the light travels
+SUN_STRENGTH, SUN_COLOUR = 4.6, kelvin(5000)
 HDRI = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'assets', 'hdri'))
 
 
@@ -181,12 +182,26 @@ def evening(anchors: dict):
     set_emission_strength('city_evening', 1.0)
 
 
+def sun_only(anchors: dict):
+    """The day's sun and nothing else, for a map of where it falls. At this strength the light a
+    matt white surface gives back is how squarely the sun meets it: 0 in the shade, 1 face on."""
+    day(anchors)
+    for ob in list(_coll().objects):
+        if ob.data.type == 'SUN':
+            ob.data.energy, ob.data.color = math.pi, (1.0, 1.0, 1.0)
+        else:
+            bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.context.scene.world = None
+    for name in ('screen_glow', 'city_evening'):
+        set_emission_strength(name, 0.0)
+
+
 def day(anchors: dict):
     clear_lights()
     world_hdri('venice_sunset_1k.hdr', 3.3, -30, 'sky_day', clamp=30.0)
     # low sun through the window, travelling towards +x, -y and down. Two degrees across, like a
     # sun behind thin haze: shadows start sharp at the sash and soften on their way to the floor
-    sun('sun', SUN_DIR, 4.6, kelvin(5000), 2.0)
+    sun('sun', SUN_DIR, SUN_STRENGTH, SUN_COLOUR, 2.0)
     area('fill_window', (0, 2.0, 1.7), (2.3, 1.4), 30, (0.92, 0.96, 1.0), (math.radians(-90), 0, 0))
     portal()
     cozy(anchors, False)

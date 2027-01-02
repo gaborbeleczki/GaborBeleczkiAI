@@ -23,6 +23,8 @@ const bitmaps = typeof createImageBitmap !== 'undefined' && !(safari && safariVe
 export interface TextureOptions {
   srgb: boolean;
   flipY: boolean;
+  /** one channel is all there is: a quarter of the video memory */
+  grey?: boolean;
   aniso?: number;
 }
 

@@ -82,6 +82,8 @@ const fragment = /* glsl */ `
   uniform sampler2D albedoMap;
   uniform sampler2D lightA;
   uniform sampler2D lightB;
+  uniform sampler2D sunMap;          // where the day's sun falls, and how squarely
+  uniform vec3 sunLight;             // what a matt white surface facing it gives back
   uniform vec3 scaleA;     // what the light maps' white stands for, colour by colour
   uniform vec3 scaleB;
   uniform float mixT;
@@ -208,7 +210,27 @@ const fragment = /* glsl */ `
     vec3 f0 = mix(vec3(sa.y), albedo, metal);
     float occ = clamp(dot(light, LUM) / mix(litLevel.x, litLevel.y, mixT), 0.0, 1.0);
     occ *= 2.0 - occ;
-    col += roomLight(vPos, reflect(-V, n), rough, mixT) * (f0 * ab.x + ab.y) * mix(occ, max(occ, 0.25), metal);
+    // (out on the balcony there is no room to mirror: what comes back there is the light it stands in)
+    vec3 mirrored = vPos.z < airPlane.x ? light : roomLight(vPos, reflect(-V, n), rough, mixT);
+    col += mirrored * (f0 * ab.x + ab.y) * mix(occ, max(occ, 0.25), metal);
+
+    // The sun itself, glancing off varnish, paint and metal. No light map can hold that, because it
+    // moves with the visitor; where the sun falls does not, and comes from a map of its own.
+    if (mixT > 0.0) {
+      float sun = texture2D(sunMap, vUv).r;
+      // a curve or a grain finer than a pixel spreads the highlight; it must not flash on and off
+      vec3 nx = dFdx(n), ny = dFdy(n);
+      float spread = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18);
+      if (sun > 0.004) {
+        vec3 h = normalize(V - airSun);
+        float nh = clamp(dot(n, h), 0.0, 1.0), nl = clamp(-dot(n, airSun), 0.02, 1.0);
+        float a = rough * rough + 0.01, a2 = min(a * a + spread, 1.0);
+        float d = nh * nh * (a2 - 1.0) + 1.0;
+        float far = 1.0 - clamp(dot(V, h), 0.0, 1.0), far2 = far * far;
+        vec3 f = f0 + (1.0 - f0) * far2 * far2 * far;
+        col += sunLight * (mixT * sun * a2 / (d * d) * 0.5 / mix(2.0 * nl * nv, nl + nv, a)) * f;
+      }
+    }
 
     col *= boost * (1.0 - 0.42 * dim);
     col += sunInAir(cameraPosition, vPos);
@@ -222,6 +244,8 @@ export interface BakedSet {
   albedo: THREE.Texture;
   evening: THREE.Texture;
   day: THREE.Texture;
+  /** where the day's sun falls (NO_SUN where it never does) */
+  sun: THREE.Texture;
   scaleEvening: THREE.Vector3;
   scaleDay: THREE.Vector3;
 }
@@ -260,9 +284,14 @@ export interface SurfaceUniforms {
   lampsB: { value: THREE.Vector4[] };
   ambient: { value: THREE.Vector2 };
   litLevel: { value: THREE.Vector2 };
+  sunLight: { value: THREE.Vector3 };
 }
 
-export function surfaceUniforms(rows: SurfaceRow[], floor: number, evening: Lamp[], day: Lamp[]): SurfaceUniforms {
+/** One dark texel: no sun here. */
+export const NO_SUN = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat);
+NO_SUN.needsUpdate = true;
+
+export function surfaceUniforms(rows: SurfaceRow[], floor: number, evening: Lamp[], day: Lamp[], sun: THREE.Vector3): SurfaceUniforms {
   const flat = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
   flat.needsUpdate = true;
   const lamps = (l: Lamp[], n: number) => Array.from({ length: n }, (_, i) => (l[i] ? new THREE.Vector4(l[i].pos.x, l[i].pos.y, l[i].pos.z, l[i].weight) : new THREE.Vector4(0, 9, 0, 0)));
@@ -277,6 +306,7 @@ export function surfaceUniforms(rows: SurfaceRow[], floor: number, evening: Lamp
     lampsB: { value: lamps(day, WINDOWS) },
     ambient: { value: new THREE.Vector2(0.10, 0.22) },
     litLevel: { value: new THREE.Vector2(0.22, 0.45) },
+    sunLight: { value: sun },
   };
 }
 
@@ -288,6 +318,7 @@ export function bakedMaterial(set: BakedSet, motion: MotionUniforms, surfaces: S
       albedoMap: { value: set.albedo },
       lightA: { value: set.evening },
       lightB: { value: set.day },
+      sunMap: { value: set.sun },
       scaleA: { value: set.scaleEvening },
       scaleB: { value: set.scaleDay },
       mixT: { value: 0 },
@@ -349,7 +380,45 @@ export function glassMaterial(reflect: ReflectUniforms, mixT: { value: number })
   });
 }
 
-/** Lamp bulbs, the pendant diffuser and the linen shade: lit live, glowing in the evening. */
+/** A display under glass: black, mirroring what stands around it, with the picture as light of its own. */
+export function displayGlass(picture: THREE.Texture, reflect: ReflectUniforms, mixT: { value: number }): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: 'display_glass',
+    uniforms: { mixT, picture: { value: picture }, ...reflect },
+    vertexShader: /* glsl */ `
+      varying vec3 vPos;
+      varying vec3 vNor;
+      varying vec2 vUv;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vPos = wp.xyz;
+        vNor = mat3(modelMatrix) * normal;
+        vUv = uv;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float mixT;
+      uniform sampler2D picture;
+      varying vec3 vPos;
+      varying vec3 vNor;
+      varying vec2 vUv;
+      ${ROOM_REFLECTION}
+      void main() {
+        vec3 V = normalize(cameraPosition - vPos);
+        vec3 n = normalize(vNor);
+        float f = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0);
+        // (never brighter than a lit wall: a phone that mirrors the display would look switched on)
+        gl_FragColor = vec4(min(roomLight(vPos, reflect(-V, n), 0.08, mixT), vec3(0.45)) * f, 1.0);
+        #include <tonemapping_fragment>
+        // (the picture's colours are final: they go past the tone curve)
+        gl_FragColor.rgb += texture2D(picture, vUv).rgb;
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
 /**
  * What the browser lights itself (things that can be picked up) gets the light of the middle of the
  * room. Where such a thing rests there is more, or warmer, light: this is the difference, measured
@@ -378,6 +447,7 @@ export class RestingLight {
   }
 }
 
+/** Lamp bulbs, the pendant diffuser and the linen shade: lit live, glowing in the evening. */
 export function emitterMaterial(base: THREE.Color, glow: THREE.Color, strength: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     color: base,
@@ -393,8 +463,9 @@ export function emitterMaterial(base: THREE.Color, glow: THREE.Color, strength: 
   return m;
 }
 
-export function configureTexture(tex: THREE.Texture, opts: { srgb: boolean; flipY: boolean; aniso?: number }): THREE.Texture {
+export function configureTexture(tex: THREE.Texture, opts: { srgb: boolean; flipY: boolean; grey?: boolean; aniso?: number }): THREE.Texture {
   tex.colorSpace = opts.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  if (opts.grey) tex.format = THREE.RedFormat;
   tex.flipY = opts.flipY;
   tex.anisotropy = opts.aniso ?? 4;
   tex.generateMipmaps = true;

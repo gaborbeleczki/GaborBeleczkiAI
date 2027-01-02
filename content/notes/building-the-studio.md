@@ -46,7 +46,7 @@ A list went round on Instagram with twelve steps that make a 3D scene look real,
 | 3. Planar reflection | The river mirrors the far bank, pixel by pixel, from the same photograph, and the lamps of the embankment stretch towards you |
 | 4. Textures | Photographed oak, linen, wool and plaster in place of drawn ones |
 | 5. Normal maps | The relief of the plaster is a scan; the grain of the oak and the weave of the cloth are read from their own colour, so they cost no extra download |
-| 6. Soft shadows | A sun two degrees wide and a sky, so a shadow is crisp at a chair leg and gone a metre further on |
+| 6. Soft shadows | A sun two degrees wide and a sky, so a shadow is crisp at a chair leg and gone a metre further on. Where the sun falls is kept in a small map of its own, so the varnish can shine there and the shine can move as you do |
 | 7. Ambient occlusion | Not faked: every bounce is path-traced in the bake, and the reflections are held back wherever the bake is dark |
 | 8. Particles | Rain over the balcony, if you ask the geraniums for it. Dust in the light was tried and taken out: on a screen it reads as flicker |
 | 9. Environment map | Every surface reflects the room: a panorama of it, bent to the room's own box, sharper on glaze and brass, a mere sheen on oil-finished oak |

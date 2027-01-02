@@ -80,9 +80,10 @@ const CODE = /* glsl */ `
     }
     vec3 v = p - eye;
     float len = length(v);
-    // dust scatters forward: a beam is brightest when you look towards the window
+    // dust scatters forward: a beam is brightest when you look towards the window (by less than in
+    // real air, or it would lie over the view like a veil)
     float c = dot(v / max(len, 1e-4), -normalize(airSun));
-    float phase = 0.55 + 0.45 * c * c + 0.35 * max(c, 0.0);
+    float phase = 0.6 + 0.25 * c * c;
     return airLight * (1.0 - exp(-max(sum, 0.0) * len * 0.55)) * phase;
   }
 `;

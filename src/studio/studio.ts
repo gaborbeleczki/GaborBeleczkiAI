@@ -10,7 +10,7 @@ import { Lounge } from './audio/lounge.ts';
 import type { Book } from './core/book.ts';
 import { Desk, CARD_PX, PHONE_PX, type Held } from './core/desk.ts';
 import { Shelf, type DossierDims } from './core/shelf.ts';
-import { bakedMaterial, configureTexture, emitterMaterial, glassMaterial, motionUniforms, surfaceUniforms, type Lamp, type MotionUniforms, type SurfaceRow, type SurfaceUniforms } from './core/materials.ts';
+import { NO_SUN, bakedMaterial, configureTexture, displayGlass, emitterMaterial, glassMaterial, motionUniforms, surfaceUniforms, type Lamp, type MotionUniforms, type SurfaceRow, type SurfaceUniforms } from './core/materials.ts';
 import { airUniforms, installAir, type AirUniforms } from './core/air.ts';
 import { installGrade } from './core/grade.ts';
 import { Pace } from './core/pace.ts';
@@ -61,7 +61,7 @@ interface StudioMeta {
   surfaces?: SurfaceRow[];
   floorSurface?: number;
   /** the sunbeams: direction, the window's plane, its clear panes, the desk top that shades */
-  sun?: { dir: number[]; plane: number; panes: number[][]; desk: { y: number; rect: number[] } };
+  sun?: { dir: number[]; light?: number[]; plane: number; panes: number[][]; desk: { y: number; rect: number[] } };
   room?: { min: number[]; max: number[] };
   /** where the reflections were rendered from */
   probe?: number[];
@@ -72,7 +72,7 @@ interface StudioMeta {
   rear?: string[];
   /** the atlases (`floor_albedo`, …) that come in a medium size too, for tablets and small machines */
   medium?: string[];
-  bake: Record<string, Record<string, { scale: number[] }>>;
+  bake: Record<string, { evening?: { scale: number[] }; day?: { scale: number[] }; sun?: boolean }>;
 }
 
 export interface StudioOptions {
@@ -380,9 +380,14 @@ export class Studio {
 
     // what the first view does without (the side-quest wall behind the visitor, the shoes) follows just after the first frame
     const rear = meta.rear ?? [];
-    const atlasSet = async (g: string): Promise<{ albedo: THREE.Texture; evening: THREE.Texture; day: THREE.Texture }> => {
-      const [albedo, light] = await Promise.all([tex(`/textures/${g}_albedo_lo.webp`, true, false), tex(`/textures/${g}_light_${cur}_lo.webp`, true, false)]);
-      return { albedo, evening: light, day: light };
+    type AtlasSet = { albedo: THREE.Texture; evening: THREE.Texture; day: THREE.Texture; sun: THREE.Texture };
+    const sunMap = async (g: string): Promise<THREE.Texture> => {
+      const url = `/textures/${g}_sun.webp`;
+      return meta.bake?.[g]?.sun ? tracked(url, loadTexture(asset(url), { srgb: false, flipY: false, grey: true, aniso })) : NO_SUN;
+    };
+    const atlasSet = async (g: string): Promise<AtlasSet> => {
+      const [albedo, light, sun] = await Promise.all([tex(`/textures/${g}_albedo_lo.webp`, true, false), tex(`/textures/${g}_light_${cur}_lo.webp`, true, false), cur === 'day' ? sunMap(g) : NO_SUN]);
+      return { albedo, evening: light, day: light, sun };
     };
     const atlasJobs = meta.atlases.filter((g) => !rear.includes(g)).map(async (g) => [g, await atlasSet(g)] as const);
     const [gltf, atlases, photos, veh, env] = await Promise.all([modelJob, Promise.all(atlasJobs), winJob, vehJob, envJob, handJob]);
@@ -394,19 +399,22 @@ export class Studio {
     if (this.envs[cur]) setReflection(this.reflect, cur, this.envs[cur], true);
 
     this.loadOther = async () => {
-      const [lights, otherWin, otherVeh, otherEnv] = await Promise.all([
+      const [lights, suns, otherWin, otherVeh, otherEnv] = await Promise.all([
         Promise.all(meta.atlases.map((g) => tex(`/textures/${g}_light_${other}_lo.webp`, true, false).then((t) => [g, t] as const))),
+        Promise.all(meta.atlases.map(async (g) => [g, other === 'day' ? await sunMap(g) : NO_SUN] as const)),
         windowSet(other),
         sprites(other),
         loadHdr(`/textures/room_${other}.hdr`).catch(() => null),
       ]);
       // one upload per frame, so the room never stutters while they arrive
-      await Promise.all([...lights.map(([, t]) => t), otherWin.plate, otherWin.data, otherWin.fill, otherVeh].map((t) => this.upload(t)));
+      const sunny = suns.filter(([, t]) => t !== NO_SUN);
+      await Promise.all([...lights.map(([, t]) => t), ...sunny.map(([, t]) => t), otherWin.plate, otherWin.data, otherWin.fill, otherVeh].map((t) => this.upload(t)));
       if (this.disposed) return;
-      const byAtlas = new Map(lights);
+      const byAtlas = new Map(lights), sunOf = new Map(sunny);
       for (const m of this.baked) {
-        const t = byAtlas.get(m.userData.atlas as string);
+        const g = m.userData.atlas as string, t = byAtlas.get(g), s = sunOf.get(g);
         if (t) this.swapTexture(m, other === 'evening' ? 'lightA' : 'lightB', t);
+        if (s) m.uniforms.sunMap.value = s;
       }
       this.windowView?.setTextures(other, otherWin);
       this.windowView?.setVehicles(other, otherVeh);
@@ -430,6 +438,7 @@ export class Studio {
       meta.floorSurface ?? -1,
       [...lamp(L.pendant, 0.5), ...lamp(L.desk_lamp, 0.2), ...lamp(L.paper_lantern, 0.28), ...lamp(L.sconce, 0.16), ...lamp(L.mushroom, 0.1), { pos: win, weight: 0.12 }],
       [{ pos: win.clone().add(new THREE.Vector3(-0.6, 0.25, 0)), weight: 1.1 }, { pos: win.clone().add(new THREE.Vector3(0.6, 0.1, 0)), weight: 0.7 }],
+      v3(meta.sun?.light ?? [0, 0, 0]),
     );
     this.surfaces = surfaces;
     // the sun in the air: the clear panes, as the sun sees them
@@ -444,7 +453,7 @@ export class Studio {
       u.airAll.value.set(edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max));
     }
     this.scene.fog = installAir(this.air);
-    const dress = (mesh: THREE.Mesh, set: { albedo: THREE.Texture; evening: THREE.Texture; day: THREE.Texture } | undefined) => {
+    const dress = (mesh: THREE.Mesh, set: AtlasSet | undefined) => {
       const g = mesh.name.slice(5);
       const scales = meta.bake?.[g] ?? {};
       // Blender's 'sway' colour (movement, and in its alpha the surface) arrives as glTF COLOR_0
@@ -467,7 +476,7 @@ export class Studio {
     };
     this.loadRear = async () => {
       const [back, ...rearSets] = await Promise.all([model('studio-rear.glb'), ...rear.map(atlasSet)]);
-      for (const t of rearSets) for (const x of new Set([t.albedo, t.evening])) await this.upload(x);
+      for (const t of rearSets) for (const x of new Set([t.albedo, t.evening, t.sun])) await this.upload(x);
       if (this.disposed) return;
       const meshes: THREE.Mesh[] = [];
       back.scene.traverse((o) => o.name.startsWith('bake_') && (o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh));
@@ -550,7 +559,7 @@ export class Studio {
       () => (photo.onload = () => (this.photo = photo)),
     );
     this.shelf = new Shelf(root, meta.dossier, () => this.photo, this.reduceMotion);
-    this.desk = new Desk(root, meta.objects?.coffee ? v3(meta.objects.coffee) : null, this.reduceMotion, { runlog: meta.runlog });
+    this.desk = new Desk(root, meta.objects?.coffee ? v3(meta.objects.coffee) : null, this.reduceMotion, (picture) => displayGlass(picture, this.reflect, this.glassMix), { runlog: meta.runlog });
     // every book is read lying open on the desk (not held up and tilted): how far each reaches
     // below its page surface keeps it resting on the desk rather than in it
     if (meta.reading?.spot) this.readingSpot = v3(meta.reading.spot);
@@ -1123,7 +1132,7 @@ export class Studio {
     this.scene.environmentIntensity = 1;
     this.warmLight.intensity = 1.2 * (1 - t);
     this.sunLight.intensity = 1.4 * t;
-    this.air.airLight.value.setRGB(1.0, 0.84, 0.62).multiplyScalar(0.03 * t);
+    this.air.airLight.value.setRGB(1.0, 0.84, 0.62).multiplyScalar(0.012 * t);
     this.screen?.setNight(t < 0.5);
     // paper under a reading lamp in the evening, in daylight by day
     this.paperTint.setRGB(0.95 + 0.05 * t, 0.91 + 0.09 * t, 0.83 + 0.15 * t);

@@ -51,7 +51,7 @@ RULES = [
     ('brass', 'brass'), ('chrome', 'steel'), ('aluminium', 'steel'), ('steel_wire', 'steel'), ('alu', 'steel'), ('spindle', 'steel'),
     ('zinc', 'zinc'), ('black_steel', 'black'), ('black_iron', 'black'), ('cast_iron', 'black'), ('cord_black', 'rubber'),
     ('ceramic', 'ceramic'), ('terracotta', 'terra'), ('smoked_glass', 'ceramic'), ('coffee', 'glass'), ('tablet_glass', 'glass'),
-    ('leaf', 'leaf'), ('petiole', 'leaf'), ('sheath', 'leaf'), ('petal', 'washi'), ('stem_green', 'leaf'),
+    ('leaf_pelargonium', 'washi'), ('leaf', 'leaf'), ('petiole', 'leaf'), ('sheath', 'leaf'), ('petal', 'washi'), ('stem_green', 'leaf'),
     ('soil', 'matte'), ('bark', 'cord'), ('twig', 'cord'), ('rope', 'cord'), ('paper_cord', 'cord'), ('cork', 'stone'), ('ledge', 'stone'),
     ('rubber', 'rubber'), ('fairy_wire', 'rubber'), ('wick', 'matte'), ('wax_pool', 'glass'), ('wax', 'plastic'), ('leather', 'leather'),
     ('plastic', 'plastic'), ('pad_', 'plastic'), ('tv_', 'plastic'), ('console', 'plastic'), ('case_', 'glass'), ('kb_alu', 'satin'), ('keycaps', 'plastic'), ('pen_black', 'plastic'), ('clip_black', 'black'),

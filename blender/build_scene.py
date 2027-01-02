@@ -352,9 +352,11 @@ def build():
         'clock': blender_to_three(C.CLOCK),
         'surfaces': [list(r[1:]) for r in surfaces.TABLE],
         'floorSurface': surfaces.INDEX['floor'],
-        # sunbeams in the air: the sun's direction, the window's plane, its clear panes, the desk top
+        # the sun: its direction and its light (as a matt white surface facing it would give it back);
+        # for its beams in the air the window's plane, its clear panes and the desk top
         'sun': {
             'dir': blender_to_three(L.SUN_DIR),
+            'light': [round(L.SUN_STRENGTH / math.pi * c, 4) for c in L.SUN_COLOUR],
             'plane': -R.GLASS_Y,
             'panes': [[round(v, 4) for v in p] for p in R.clear_panes()],
             'desk': {'y': F.DESK['top'], 'rect': [F.DESK['x'] - F.DESK['w'] / 2, -(F.DESK['y'] + F.DESK['d'] / 2), F.DESK['x'] + F.DESK['w'] / 2, -(F.DESK['y'] - F.DESK['d'] / 2)]},
