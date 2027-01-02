@@ -136,7 +136,7 @@ export class Match {
       else { const f = !a.spec ? 0.85 : a.k === 'pass' ? 0.975 : 0.93; ux = p.vx * f; uz = p.vz * f; if (a.spec && !a.run) { /* the swing carries him over his standing foot */ const on = 1.35 * smooth(0.45, 0.12, a.t - a.hit) - (ux * a.dx + uz * a.dz); if (on > 0) { ux += a.dx * on; uz += a.dz * on; } } }
     } else {
       const [tx, tz] = Math.abs(p.x) > this.L2 ? this.round(p) : [p.tx, p.tz]; calm = this.calm(p, tx, tz, cap, dt); const dx = tx - p.x, dz = tz - p.z, d = Math.sqrt(dx * dx + dz * dz); let v = p.tv * cap; if (!p.manual) v = Math.min(v, Math.sqrt(2 * 5.5 * Math.max(0, d - 0.12)) + d * 0.4); /* someone at rest away from the ball does not shuffle after every small correction */ { const bd = dist2(p.x, p.z, this.ball.p.x, this.ball.p.z); if (d < (sp < 0.35 && !p.manual && !p.gk && bd > 6 ? clamp(0.4 + bd * 0.045, 0.6, 2) : 0.18)) v = 0; } ux = d > 0.01 ? (dx / d) * v : 0; uz = d > 0.01 ? (dz / d) * v : 0; if (calm > 0) { ux += (this.cv[0] - ux) * calm; uz += (this.cv[1] - uz) * calm; }
-      if (has && !a && this.phase === 'play') [ux, uz] = withBall(this, p, ux, uz);
+      if (has && !a && this.phase === 'play') [ux, uz] = withBall(this, p, ux, uz); else if (!has && !a && !p.manual && tune.wv) { [ux, uz] = this.weave(p, ux, uz); calm *= 1 - this.dodge; }
     }
     p.ux = ux; p.uz = uz; p.rem = a || p.manual ? 99 : dist2(p.tx, p.tz, p.x, p.z) + calm * hyp(p.cu, p.cw);
     // limited forward drive, stronger brakes, limited sideways grip
@@ -156,7 +156,19 @@ export class Match {
     follow(p, dt);
     if (this.cfg.solids) this.cfg.solids.push(p, 0.34); if (this.cfg.free) return; const m = this.cfg.pitch.walls ? -0.35 : 3.6; p.x = clamp(p.x, -this.L2 - m, this.L2 + m); p.z = clamp(p.z, -this.W2 - m, this.W2 + m);
   }
-  private cv = [0, 0];
+  private cv = [0, 0]; private dodge = 0;
+  /** he is on the ball or on his way to it */
+  private after(p: P) { return this.owner === p || this.held === p || this.recv === p || this.presser[p.team] === p || (!this.owner && !this.held && (this.best[p.team] === p || this.second[p.team] === p)); }
+  /** Nobody runs blindly into somebody else: he sees the meeting coming a second ahead and bends his run round the other one. Only the fight for the ball itself is not avoided, and defenders do not step out of the way of the man on the ball. */
+  private weave(p: P, ux: number, uz: number): [number, number] {
+    this.dodge = 0; const u = hyp(ux, uz), sp = p.speed, B = this.ball.p; if (u < 0.7 && sp < 0.7) return [ux, uz]; const mine = this.after(p), vx = (p.vx + ux) * 0.5, vz = (p.vz + uz) * 0.5; let sx = 0, sz = 0;
+    for (const q of this.ps) {
+      if (q === p || q.off) continue; const dx = q.x - p.x, dz = q.z - p.z; if (Math.abs(dx) > 10 || Math.abs(dz) > 10) continue; const foe = q.team !== p.team; if (foe && (this.owner === q || (mine && this.after(q) && dist2(B.x, B.z, p.x + dx / 2, p.z + dz / 2) < 3.5))) continue;
+      const rx = q.vx - vx, rz = q.vz - vz, r2 = rx * rx + rz * rz; if (r2 < 1) continue; const t = -(dx * rx + dz * rz) / r2; if (t <= 0 || t > 1.25) continue; const mx = dx + rx * t, mz = dz + rz * t, m = hyp(mx, mz), room = 1.1; if (m >= room) continue;
+      const r = Math.sqrt(r2), nx = -mx + (rz / r) * 0.12, nz = -mz - (rx / r) * 0.12 /* straight ahead: everybody to the same hand */, n = hyp(nx, nz) || 1, yields = q.manual || this.owner === q || q.speed < 0.7 || !!q.act ? 1 : foe && (this.owner?.team ?? this.last?.team) === q.team ? 0.45 : 0.75, k = Math.min(4, ((room - m) / Math.max(0.18, t)) * yields) * smooth(1.25, 0.85, t); sx += (nx / n) * k; sz += (nz / n) * k;
+    }
+    if (!sx && !sz) return [ux, uz]; const l = hyp(sx, sz); this.dodge = Math.min(1, l / 1.2); const f = l > 3.5 ? 3.5 / l : 1, wx = ux + sx * f, wz = uz + sz * f, w = hyp(wx, wz), top = Math.max(u, 1.2); return w > top ? [(wx * top) / w, (wz * top) / w] : [wx, wz];
+  }
   /** Whoever only keeps his place in the team walks or jogs there with the play, in one smooth movement, and does not chase every new thought at full power. Gives how calm he is (1: no hurry at all) and, in `cv`, the velocity he wants. */
   private calm(p: P, tx: number, tz: number, cap: number, dt: number) {
     const t = p.team, bd = dist2(p.x, p.z, this.ball.p.x, this.ball.p.z), loose = !this.owner && !this.held; let h = 1;
@@ -209,8 +221,8 @@ export class Match {
   private separate() { // bodies are solid; stronger and heavier players hold their ground
     const ps = this.ps, n = ps.length; for (let i = 0; i < n; i++) { const a = ps[i]; if (a.off) continue; for (let j = i + 1; j < n; j++) {
       const b = ps[j]; if (b.off) continue; const dx = b.x - a.x, dz = b.z - a.z; if (Math.abs(dx) > 0.8 || Math.abs(dz) > 0.8) continue; const d = Math.sqrt(dx * dx + dz * dz), r = a.team === b.team ? 0.7 : 0.62; if (d >= r || d < 1e-4) continue;
-      if ((a.act?.k === 'fall' || a.act?.k === 'slide' || b.act?.k === 'fall' || b.act?.k === 'slide')) continue; const nx = dx / d, nz = dz / d, o = r - d, sa = a.a('str') + 0.5, sb = b.a('str') + 0.5, k = sb / (sa + sb); a.x -= nx * o * k; a.z -= nz * o * k; b.x += nx * o * (1 - k); b.z += nz * o * (1 - k);
-      const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv < 0) { a.jx += nx * rv * k; a.jz += nz * rv * k; b.jx -= nx * rv * (1 - k); b.jz -= nz * rv * (1 - k); a.vx += nx * rv * k * 0.8; a.vz += nz * rv * k * 0.8; b.vx -= nx * rv * (1 - k) * 0.8; b.vz -= nz * rv * (1 - k) * 0.8; }
+      if ((a.act?.k === 'fall' || a.act?.k === 'slide' || b.act?.k === 'fall' || b.act?.k === 'slide')) continue; const nx = dx / d, nz = dz / d, sa = a.a('str') + 0.5, sb = b.a('str') + 0.5, k = sb / (sa + sb), core = Math.max(0, r - 0.13 - d), o = core + (r - d - core) * 0.15, e = core > 0 ? 0.55 : 0.2 /* arms and shoulders give way, the trunk does not */; a.x -= nx * o * k; a.z -= nz * o * k; b.x += nx * o * (1 - k); b.z += nz * o * (1 - k);
+      const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv < 0) { const g = rv * e, h = g * 1.2; a.jx += nx * h * k; a.jz += nz * h * k; b.jx -= nx * h * (1 - k); b.jz -= nz * h * (1 - k); a.vx += nx * g * k; a.vz += nz * g * k; b.vx -= nx * g * (1 - k); b.vz -= nz * g * (1 - k); }
     } }
   }
 

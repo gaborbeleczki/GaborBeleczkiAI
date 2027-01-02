@@ -79,7 +79,7 @@ def steady(name, c, n=None):
 def best(src, t0, t1, lo, hi, vmin=0.): L, r = clip(src, 120); c = closed(R, [(src, *level(R, L[int(t0 * 120):int(t1 * 120)], r[int(t0 * 120):int(t1 * 120)]))], lo, hi, vmin); v = c['speed']; return tracks(R, c, (.09, .14) if v < 2 else (.06, .10), (5., 11.) if v < 2 else (4., 8.))
 # people walk and jog in their own way: several of each, every player has his favourites
 steady('walk', best('104_25', 16.2, 17.75, .42, .68)); steady('walk2', best('09_12', 0, 1.4, .42, .66)); steady('walk3', best('142_08', 3.3, 5.4, .42, .68)); steady('walk4', best('137_26', 2.7, 5.4, .42, .68))
-slow_ = best('16_36', 0, 1.6, .28, .48); steady('trot', slower(R, slow_, 1.95)); steady('trot2', slower(R, slow_, 2.4)); steady('jog', slow_); steady('jog2', best('104_10', 0, 1.3, .28, .45)); steady('jog3', best('104_04', 0, 1.7, .28, .45)); steady('jog4', best('09_01', 0, 1.25, .28, .42)); steady('jog5', best('09_11', 0, 1.3, .28, .42)); steady('run', best('104_37', 0, 1.2, .28, .42))
+slow_ = best('16_36', 0, 1.6, .28, .48); steady('trot', slower(R, slow_, 1.95)); steady('trot2', slower(R, slow_, 2.4)); steady('jog', slow_); steady('jog2', best('35_19', 0, 1.3, .27, .46)); steady('jog3', best('09_07', 0, 1.1, .27, .46)); steady('jog4', best('09_04', 0, 1.1, .27, .46)); steady('jog5', best('09_11', 0, 1.3, .28, .42)); steady('jog6', best('09_06', 0, 1.2, .27, .46)); steady('run', best('16_45', 0, 1.1, .27, .46))  # the boot of the swinging leg clears the grass in all of them, which it does not in the takes of performer 104
 def paces():
     """steady running from a brisk 5.3 m/s to a full sprint, grown from the best recorded stride"""
     L, r = R.retarget(load(D / '102' / '102_10.bvh'), 120, PERF['102']); st = Stride(R, tracks(R, closed(R, [('102_10', L[:114], r[:114])], .25, .42, 4.6), (.05, .09), (3., 7.))); k = 0
@@ -92,7 +92,7 @@ loop('back', '141_31', minT=.5, maxT=1.1, seg=(25, 95), tip=(.045, 9)); loop('si
 # every direction at a trot, upright and in the defending stance: grown from the recorded forward, sideways and backward steps
 T_, B_, S_, H_, W_ = slower(R, slow_, 2.4), GAIT['back'], GAIT['sideL'], GAIT['shuffL'], best('09_12', 0, 1.4, .42, .66)
 for d in (28, 55): steady(f'trot{d}', turned(R, T_, d)); steady(f'step{d}', turned(R, W_, d))
-steady('jog24', turned(R, best('104_10', 0, 1.3, .28, .45), 24))
+steady('jog24', turned(R, best('09_07', 0, 1.1, .27, .46), 24))
 bd, sd, hd = (float(np.degrees(q['dirn'])) for q in (B_, S_, H_))
 steady('back16', turned(R, B_, 180 - bd, bd, pace=.62)); steady('back26', turned(R, B_, 180 - bd, bd))
 for d in (150, 122): steady(f'back{d}', turned(R, B_, (d if bd > 0 else -d) - bd, bd, pace=.85))

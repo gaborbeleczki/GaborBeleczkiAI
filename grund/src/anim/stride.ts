@@ -11,7 +11,7 @@ export function gaitsOf(m: Moves): Gaits {
   const get = (name: string): Gait[] => { const o = m.loops[name]; if (o === undefined) return []; let n = 1, v = 0; while (m.next[o + n - 1] === o + n) n++; for (let i = o; i < o + n; i++) v += m.v[i * 3 + 1] / n;
     const on = (q: number, s: number) => (m.c[o + (((q >> 2) % n) + n) % n] >> (s * 4 + (((q % 4) + 4) % 4))) & 1, land: number[][] = [[], []], sum = [0, 0]; for (let s = 0; s < 2; s++) for (let q = 0; q < 4 * n; q++) { sum[s] += on(q, s); if (on(q, s) && !on(q - 1, s)) land[s].push(q / 4); }
     const laps = land[0].length, lap = n / laps, l = land[0][0], r = land[1].map((x) => (x < l ? x + n : x)).sort((a, b) => a - b)[0]; if (!laps || land[1].length !== laps) return []; return [{ v, o, lap, l, r, dl: sum[0] / 4 / n, dr: sum[1] / 4 / n, len: (v * lap) / FPS, tag: m.tag[o] }]; };
-  return { walks: ['walk', 'walk2', 'walk3', 'walk4'].flatMap(get), slow: ['trot', 'trot2', 'jog'].flatMap(get), jogs: ['jog2', 'jog3', 'jog4', 'jog5'].flatMap(get), fast: ['run', 'pace1', 'pace2', 'pace3', 'pace4', 'pace5', 'pace6', 'pace7'].flatMap(get) };
+  return { walks: ['walk', 'walk2', 'walk3', 'walk4'].flatMap(get), slow: ['trot', 'trot2', 'jog'].flatMap(get), jogs: ['jog2', 'jog3', 'jog4', 'jog5', 'jog6'].flatMap(get), fast: ['pace1', 'pace2', 'pace3', 'pace4', 'pace5', 'pace6', 'pace7'].flatMap(get) };
 }
 /** the frame of a cycle at this point of the stride (0 the left boot lands, .5 the right one) */
 export function frameOf(g: Gait, ph: number) { const x = ph < 0.5 ? g.l + (g.r - g.l) * ph * 2 : g.r + (g.l + g.lap - g.r) * (ph * 2 - 1); return g.o + ((x % g.lap) + g.lap) % g.lap; }
