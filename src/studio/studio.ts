@@ -17,7 +17,7 @@ import { Pendant } from './core/pendant.ts';
 import { reflectUniforms, setReflection, type ReflectUniforms } from './core/reflect.ts';
 import { Flame } from './core/flame.ts';
 import { GLOW_LAYER, Post } from './core/post.ts';
-import { FixedStep } from './core/physics.ts';
+import { FixedStep, Glide } from './core/physics.ts';
 import { CameraRig, LOOKS, type Pose } from './core/rig.ts';
 import { Turntable, type Glint } from './core/turntable.ts';
 import { WallClock } from './core/clock.ts';
@@ -80,6 +80,13 @@ export interface StudioOptions {
 }
 
 type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'scope' | 'record' | 'objects' | 'quests' | 'board' | 'run' | 'shoes' | 'console' | 'crt';
+
+/**
+ * How far the camera's iris opens for a view, in stops: in the evening, by day. The room is shown
+ * as bright as it is; only down by the shoes, in the shade of the window sill, does it open up, as
+ * a photographer would.
+ */
+const IRIS: Partial<Record<Focus, [number, number]>> = { shoes: [0.75, 1.2] };
 
 /** One step back from each place: the board and the console corner are on the side-quest wall. */
 const PARENT: Partial<Record<Focus, Focus>> = { board: 'quests', console: 'quests', crt: 'console', scope: 'window', shoes: 'run' };
@@ -164,6 +171,10 @@ export class Studio {
   private sunLight = new THREE.DirectionalLight('#fff3e2', 0);
   private night = true;
   private dayT = 0;
+  /** calibrated against the Cycles reference renders (scripts/qa/pixeldiff.mjs): three.js AgX
+   *  reads ~18% brighter than Blender's AgX at the same exposure */
+  private exposure = 0.82;
+  private readonly iris = [new Glide(0), new Glide(0)];
   private dayGoal = 0;
   private raf = 0;
   private running = false;
@@ -212,9 +223,6 @@ export class Studio {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     const graded = installGrade();
     this.renderer.toneMapping = graded; // AgX with the studio's grade (core/grade.ts)
-    // calibrated against the Cycles reference renders (scripts/qa/pixeldiff.mjs): three.js AgX
-    // reads ~18% brighter than Blender's AgX at the same exposure
-    this.renderer.toneMappingExposure = 0.82;
     if (!/[?&]nopost\b/.test(location.search)) {
       const ext = this.renderer.extensions;
       this.post = new Post(ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float'));
@@ -794,7 +802,7 @@ export class Studio {
       window: (state: 'evening' | 'day', v: { hfov?: number; yaw?: number; pitch?: number; gain?: number }) => this.windowView?.frame(state, v),
       rain: (v: number) => this.windowView && (this.windowView.rain = this.windowView['wet'] = v),
       post: (on: boolean) => this.post && (this.post.enabled = on),
-      exposure: (v: number) => (this.renderer.toneMappingExposure = v),
+      exposure: (v: number) => (this.exposure = v),
       // (pictures and tests only) the shared uniforms, for tuning the look on screen
       tune: this.capture ? { air: this.air, surfaces: this.surfaces, reflect: this.reflect, motion: this.motion, baked: this.baked, scene: this.scene, camera: this.rig.camera, view: this.windowView, state: (t: number) => this.applyState(t) } : undefined,
       open: (id: FolioId, page = 0) => this.openDossier(id, page),
@@ -1006,6 +1014,7 @@ export class Studio {
       up[1]();
     }
     if (!draw) return;
+    this.renderer.toneMappingExposure = this.exposure * 2 ** THREE.MathUtils.lerp(this.iris[0].value, this.iris[1].value, this.dayT);
     this.renderer.render(this.scene, this.rig.camera);
     this.post?.render(this.renderer, this.scene, this.rig.camera, this.reduceMotion ? 0 : this.time, 1 - this.dayT);
     if (!this.capture) this.adapt(dt);
@@ -1013,6 +1022,7 @@ export class Studio {
 
   private physics(h: number): void {
     this.rig.step(h);
+    for (const g of this.iris) g.step(h);
     this.windowView?.step(h);
     this.shelf?.step(h);
     this.desk?.step(h);
@@ -1132,6 +1142,10 @@ export class Studio {
     // (a mouse keeps its place; a finger has left the screen)
     if (this.finger) this.rig.setPointer(0, 0);
     this.hangWindow(time);
+    this.iris.forEach((g, i) => {
+      g.freq = 1 / time;
+      g.to(IRIS[f]?.[i] ?? 0);
+    });
     this.screen.attention(f === 'desk');
     this.hud.setFocused(f !== 'home');
     this.hud.atWall(atWall(f));
