@@ -677,8 +677,8 @@ export class Studio {
       }
     };
     const load = (url: string, flipY: boolean) => gate(() => loadTexture(asset(url), { srgb: true, flipY, aniso })).then((t) => this.upload(t));
-    // the full 4K bake needs ~400 MB of video memory: desktops get it, tablets and
-    // low-memory devices get the 2K set
+    // the full 4K bake needs about 570 MB of video memory: desktops get it, tablets and
+    // low-memory devices get the 2K set (270 MB)
     const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
     const full = mem >= 8 && !this.touch && this.renderer.capabilities.maxTextureSize >= 4096;
     // (an atlas that is small already has no smaller copy: the optimiser lists those that do)

@@ -225,7 +225,7 @@ def main():
             img = target_image(f'{g}_albedo', ALBEDO_RES[g])
             bake(ob, 'albedo', img, margin=ALBEDO_RES[g] // 128)
             alb = fill.complete(faces, pixels(img), colour=True)
-            # (the floor is four times the picture it was: its grain looks the same at 80, for a third less)
+            # (photographed grain all over makes the floor a big file: at 80 it looks the same, for 40% less)
             save_webp(srgb_encode(alb), os.path.join(TEX_DIR, f'{g}_albedo.webp'), quality=80 if g == 'floor' else 88)
         for state in STATES:
             scene_setup(round(LIGHT_SAMPLES * EXTRA.get(g, 1)))
