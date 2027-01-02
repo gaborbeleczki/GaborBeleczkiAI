@@ -1057,9 +1057,13 @@ export class Studio {
     this.post?.setSize(w * this.dpr, h * this.dpr);
   }
 
-  /** Turn the photographs outside for the view at hand, so that none of it looks past their edges. */
+  /**
+   * Hang the photographs outside for the view at hand: none of it looks past their edges, and at
+   * the window and the telescope they are seen from exactly where they were taken.
+   */
   private hangWindow(duration = 0): void {
-    this.windowView?.aim(this.rig.extremes(this.poses[this.focus] ?? this.poses.home, LOOKS[this.focus] ?? LOOKS.home), duration);
+    const sees = (f: Focus) => this.rig.extremes(this.poses[f] ?? this.poses.home, LOOKS[f] ?? LOOKS.home);
+    this.windowView?.aim(sees(this.focus), sees(this.focus === 'scope' ? 'scope' : 'window')[0].position, duration);
   }
 
   // ------------------------------------------------------------------ state

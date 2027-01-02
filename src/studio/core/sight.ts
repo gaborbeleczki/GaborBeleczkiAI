@@ -34,6 +34,8 @@ export class Sights {
   /** per line: where it passes the pane (x, y), and where it heads (x, y, z) */
   readonly lines: number[][] = [];
   count = 0;
+  /** where the photos were taken from: from there nothing in them slides against anything else */
+  readonly stand = new THREE.Vector3();
   private a: number[][] = Array.from({ length: MAX }, () => [0, 0, 0, 0, 0]);
   private b: number[][] = Array.from({ length: MAX }, () => [0, 0, 0, 0, 0]);
   private readonly vp = new THREE.Matrix4();
@@ -110,31 +112,28 @@ export class Sights {
     for (let i = 0; i < this.count; i++) {
       const [px, py, dx, dy, dz] = this.lines[i];
       const n = (a * dx + b * dz) / Math.max(-dy * f + (a * dz - b * dx) * e, 1e-3);
-      const shift = (a * px - n * (-py * f - b * px * e)) * h.near;
+      const x = px - this.stand.x;
+      const y = py - this.stand.y;
+      const z = -this.stand.z;
+      const shift = (a * x + b * z - n * (-y * f + (a * z - b * x) * e)) * h.near;
       out[0] = Math.min(out[0], 0.5 + Math.min(n, n + shift) / wide);
       out[1] = Math.max(out[1], 0.5 + Math.max(n, n + shift) / wide);
     }
     return out;
   }
 
-  /** Turn the photos, starting from `from`, just as far as it takes to keep their edges out of sight. */
-  aim(hangs: Hang[], from: Aim, out: Aim): Aim {
+  /** Turn a photo, starting from `from`, just as far as it takes to keep its edges out of sight. */
+  aim(hang: Hang, from: Aim, out: Aim): Aim {
     out.turn = from.turn;
     out.wide = from.wide;
     if (!this.count) return out;
     const r: [number, number] = [0, 0];
     for (let i = 0; i < 8; i++) {
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (const h of hangs) {
-        this.reach(h, out, r);
-        lo = Math.min(lo, r[0]);
-        hi = Math.max(hi, r[1]);
-      }
+      const [lo, hi] = this.reach(hang, out, r);
       const left = MARGIN - lo;
       const right = hi - (1 - MARGIN);
       if (left < 1e-5 && right < 1e-5) break;
-      const s = 2 * hangs[0].half * out.wide;
+      const s = 2 * hang.half * out.wide;
       const angle = (u: number) => Math.atan((u - 0.5) * s);
       const from0 = angle(lo);
       const to0 = angle(hi);

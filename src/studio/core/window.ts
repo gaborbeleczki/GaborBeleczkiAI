@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ROOM_REFLECTION, type ReflectUniforms } from './reflect.ts';
 import { Rain } from './rain.ts';
-import { Glide } from './physics.ts';
+import { Glide, Glide3 } from './physics.ts';
 import { Sights, type Aim, type Hang } from './sight.ts';
 
 // The view out of the window: two real photographs of Budapest (blue hour and a mild autumn afternoon)
@@ -55,16 +55,19 @@ export interface WindowTextures {
 }
 
 type State = 'evening' | 'day';
+const STATES: State[] = ['evening', 'day'];
 
 /**
  * How each photo hangs behind the glass: virtual field of view, turn and tilt (degrees).
  * Wide enough that the window close-up, leaning as far as the pointer goes on a 21:9 screen,
  * stays inside the photo: past its sides `edge()` mirrors, which doubled the far bridge tower.
- * The evening hangs a little lower, so the quay and the dusk over Pest show from the middle of the room.
+ * The evening hangs a little lower, so the quay and the dusk over Pest show from the middle of the room;
+ * the day is turned so that at the window the Parliament, the bridge and the Basilica are all in the frame.
+ * (blender/render_stills.py hangs the same photos: keep its HANG in step)
  */
 export const WINDOW_VIEW: Record<State, { hfov: number; yaw: number; pitch: number; gain: number }> = {
   evening: { hfov: 92, yaw: 9, pitch: 4, gain: 0.92 },
-  day: { hfov: 92, yaw: 9, pitch: -3, gain: 1.0 },
+  day: { hfov: 92, yaw: 4.6, pitch: -3, gain: 1.0 },
 };
 
 const hang = (v: (typeof WINDOW_VIEW)[State], near: number): Hang => ({
@@ -114,6 +117,7 @@ const fragment = /* glsl */ `
   uniform float wind;
   uniform vec2 gain;
   uniform vec3 origin;      // the middle of the window, in the room
+  uniform vec3 stand;       // where the photos were taken from, in window space
   uniform vec3 viewer;      // eye in window space (x right, y up, z into the city)
   uniform float bankA[NB];  // the far bank's waterline (v, from the bottom) across the photo
   uniform float bankB[NB];
@@ -353,7 +357,7 @@ const fragment = /* glsl */ `
   #define PHOTO(NAME, PLATE, DATA, FILL, CAM, FG, BANK, S0, S1, COUNT, NIGHT)                                 \\
   vec3 NAME(vec3 Pw, vec3 dw) {                                                                       \\
     vec4 cam = CAM;                                                                                   \\
-    vec3 P = turn(Pw, cam);                                                                           \\
+    vec3 P = turn(Pw - stand, cam);                                                                   \\
     vec3 d = turn(dw, cam);                                                                           \\
     vec2 n = d.xy / max(d.z, 1e-3);                                                                   \\
     vec2 k = vec2(1.0, cam.y) / (2.0 * cam.x);                                                        \\
@@ -778,10 +782,16 @@ export class WindowView {
   private readonly worlds: Record<State, World>;
   /** how the photos hang, and how far they are turned aside for the view at hand (core/sight.ts) */
   private readonly hangs: Record<State, Hang>;
-  private readonly turn = new Glide(0);
-  private readonly wide = new Glide(1);
+  private readonly turn: Record<State, Glide> = { evening: new Glide(0), day: new Glide(0) };
+  private readonly wide: Record<State, Glide> = { evening: new Glide(1), day: new Glide(1) };
   private readonly sights = new Sights();
   private readonly held: Aim = { turn: 0, wide: 1 };
+  /**
+   * Where the photos were taken from (window space): where the visitor stands at the window, or at
+   * the telescope. There the picture is the photograph itself; anywhere else the near trees slide
+   * in front of the city, and a strip of the background guessed behind them shows.
+   */
+  private readonly stand = new Glide3(new THREE.Vector3());
 
   /** Background: inverse virtual depth = sqrt(10 m / depth) * KB. A gentle squeeze of real
    *  distances, so the bridge and the far bank still slide against each other a little. */
@@ -840,6 +850,7 @@ export class WindowView {
         wind: { value: 1 },
         gain: { value: new THREE.Vector2(WINDOW_VIEW.evening.gain, WINDOW_VIEW.day.gain) },
         origin: { value: this.origin },
+        stand: { value: new THREE.Vector3() },
         viewer: { value: new THREE.Vector3(0, 0, -3) },
         bankA: { value: bank(meta.evening) },
         bankB: { value: bank(meta.day) },
@@ -920,27 +931,36 @@ export class WindowView {
 
   /**
    * Hang the photos for a view: everything its cameras can show through the pane (the pointer moves
-   * them) falls inside both photos. Most views need no change; a few look so far to one side that
-   * the photos turn by a handful of degrees, while the camera is on its way.
+   * them) falls inside each photo. Most views need no change; a few look so far to one side that
+   * a photo turns by a handful of degrees, while the camera is on its way.
+   * `lookout`: where the visitor stands to look out (at the window or the telescope).
    */
-  aim(cameras: THREE.PerspectiveCamera[], duration = 0): void {
-    this.sights.clear();
+  aim(cameras: THREE.PerspectiveCamera[], lookout: THREE.Vector3, duration = 0): void {
+    const { stand } = this.sights.clear();
+    stand.subVectors(lookout, this.origin);
+    stand.z *= -1;
     for (const c of cameras) this.sights.add(c, this.origin, this.size[0], this.size[1]);
-    const to = this.sights.aim(Object.values(this.hangs), { turn: 0, wide: 1 }, { turn: 0, wide: 1 });
-    if (duration <= 0) {
-      this.turn.snap(to.turn);
-      this.wide.snap(to.wide);
-      return;
+    const go = <V>(glide: { freq: number; to(v: V): void; snap(v: V): void }, to: V): void => {
+      if (duration > 0) {
+        glide.freq = 1 / duration;
+        glide.to(to);
+      } else glide.snap(to);
+    };
+    go(this.stand, stand);
+    for (const s of STATES) {
+      const to = this.sights.aim(this.hangs[s], { turn: 0, wide: 1 }, { turn: 0, wide: 1 });
+      go(this.turn[s], to.turn);
+      go(this.wide[s], to.wide);
     }
-    this.turn.freq = this.wide.freq = 1 / duration;
-    this.turn.to(to.turn);
-    this.wide.to(to.wide);
   }
 
   /** Physics step (fixed rate), in time with the camera. */
   step(h: number): void {
-    this.turn.step(h);
-    this.wide.step(h);
+    for (const s of STATES) {
+      this.turn[s].step(h);
+      this.wide[s].step(h);
+    }
+    this.stand.step(h);
   }
 
   /** Rain on the pane and over the balcony (0 dry .. 1 pouring), evenings only. Off until a
@@ -969,10 +989,13 @@ export class WindowView {
     // window space: x right, y up, z into the city (three.js -z)
     v.set(p.x - this.origin.x, p.y - this.origin.y, -(p.z - this.origin.z));
     // on the way from one view to the next the edges stay out of sight too
-    this.sights.clear().add(camera, this.origin, this.size[0], this.size[1]);
-    this.sights.aim(Object.values(this.hangs), { turn: this.turn.value, wide: this.wide.value }, this.held);
-    for (const [k, h] of [['camA', this.hangs.evening], ['camB', this.hangs.day]] as const) {
+    (u.stand.value as THREE.Vector3).copy(this.stand.value);
+    this.sights.clear().stand.copy(this.stand.value);
+    this.sights.add(camera, this.origin, this.size[0], this.size[1]);
+    for (const [k, s] of [['camA', 'evening'], ['camB', 'day']] as const) {
       const c = u[k].value as THREE.Vector4;
+      const h = this.hangs[s];
+      this.sights.aim(h, { turn: this.turn[s].value, wide: this.wide[s].value }, this.held);
       c.x = h.half * this.held.wide;
       c.z = h.yaw + this.held.turn;
       c.w = h.pitch;
