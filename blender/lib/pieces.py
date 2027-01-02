@@ -17,7 +17,6 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from . import materials as M
-from .util import tag
 
 DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'assets', 'pieces'))
 
@@ -206,8 +205,3 @@ def place(piece: str, loc, rot_z: float, coll, moving=None, keys: dict | None = 
         out[stem] = ob
     at = lambda q: tuple(turn @ (Vector(q) / 1000.0))
     return out, spec, at
-
-
-def bake_into(objs, group: str):
-    for o in objs:
-        tag(o, bake=group)

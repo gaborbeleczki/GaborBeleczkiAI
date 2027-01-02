@@ -172,7 +172,7 @@ def boarding(path: str) -> str:
     d = ImageDraw.Draw(img)
     d.rectangle((0, 0, w, 70), fill=FJORD)
     d.text((26, 14), 'FAMILY AIR', font=font(40, 'ExtraBold'), fill=PAPER)
-    d.text((616, 22), 'BOARDING PASS', font=font(24, 'SemiBold'), fill=PAPER, anchor='ra')      # short of the perforation
+    d.text((624, 24), 'BOARDING PASS', font=font(21, 'SemiBold'), fill=PAPER, anchor='ra')      # between the pin and the perforation
     d.text((28, 92), 'BUD', font=font(92, 'ExtraBold'), fill=NAVY)
     d.line((250, 146, 330, 146), fill=NAVY, width=6)
     d.polygon([(330, 130), (360, 146), (330, 162)], fill=NAVY)
