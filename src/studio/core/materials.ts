@@ -73,8 +73,9 @@ const vertex = /* glsl */ `
   }
 `;
 
-/** lamps that give the relief its direction, per light */
+/** what gives the relief its direction: the lamps in the evening, the window's two halves by day */
 const LAMPS = 6;
+const WINDOWS = 2;
 const SURFACES = 26;
 
 const fragment = /* glsl */ `
@@ -92,7 +93,7 @@ const fragment = /* glsl */ `
   uniform sampler2D reliefMap;       // normals of a real plastered wall, tiled
   uniform float fine;                // 0 on machines that struggle: no relief
   uniform vec4 lampsA[${LAMPS}];     // where the light comes from: position, weight
-  uniform vec4 lampsB[${LAMPS}];
+  uniform vec4 lampsB[${WINDOWS}];
   uniform vec2 ambient;              // light from everywhere, evening and day
   uniform vec2 litLevel;             // what the light maps hold in a well-lit spot
   centroid varying vec2 vUv;
@@ -134,11 +135,24 @@ const fragment = /* glsl */ `
     return vec2(t.x - t.y, t.x + t.y) * 0.70710678;
   }
 
+  // what one lamp sends this way: its direction, as long as it stands in front of the surface
+  vec3 lampFrom(vec4 lamp, vec3 n0) {
+    vec3 l = lamp.xyz - vPos;
+    float near = inversesqrt(dot(l, l) + 0.04);
+    return l * (step(0.0, dot(l, n0)) * lamp.w * near * near * near);
+  }
+
   void main() {
-    vec2 ux = dFdx(vUv), uy = dFdy(vUv);
     vec3 px = dFdx(vPos), py = dFdy(vPos);
     vec3 albedo = texture2D(albedoMap, vUv).rgb;
-    vec3 light = mix(texture2D(lightA, vUv).rgb * scaleA, texture2D(lightB, vUv).rgb * scaleB, mixT);
+    // how the brightness changes to the next pixel over and the next one up: free, from what the
+    // graphics card has just read (looking the colour up twice more cost as much as the rest together)
+    float l0 = log(dot(albedo, LUM) + 0.02);
+    vec2 dL = vec2(dFdx(l0), dFdy(l0));
+    // evening, day, or both while one turns into the other
+    vec3 light = vec3(0.0);
+    if (mixT < 1.0) light += texture2D(lightA, vUv).rgb * scaleA * (1.0 - mixT);
+    if (mixT > 0.0) light += texture2D(lightB, vUv).rgb * scaleB * mixT;
 
     int id = clamp(int(vSurf * 255.0 / 8.0), 0, ${SURFACES - 1});
     vec4 sa = surfA[id], sb = surfB[id];
@@ -148,14 +162,10 @@ const fragment = /* glsl */ `
     if (dot(n0, V) < 0.0) n0 = -n0;
     vec3 n = n0;
 
-    if (fine > 0.5) {
+    if (fine > 0.5 && (sa.w > 0.0 || sb.x > 0.5 || sb.z > 0.5)) {
       if (sa.w > 0.0) {
         // brighter grain stands proud, pores lie deep: a quarter of a millimetre at most
-        float l0 = log(dot(albedo, LUM) + 0.02);
-        vec2 dH = vec2(
-          log(dot(textureGrad(albedoMap, vUv + ux, ux, uy).rgb, LUM) + 0.02) - l0,
-          log(dot(textureGrad(albedoMap, vUv + uy, ux, uy).rgb, LUM) + 0.02) - l0);
-        dH = clamp(dH, -0.5, 0.5) * 0.00022 * sa.w;
+        vec2 dH = clamp(dL, -0.5, 0.5) * 0.00022 * sa.w;
         vec3 r1 = cross(py, n0), r2 = cross(n0, px);
         float det = dot(px, r1);
         n = normalize(abs(det) * n0 - sign(det) * (dH.x * r1 + dH.y * r2));
@@ -179,12 +189,8 @@ const fragment = /* glsl */ `
       // The light maps were made for the plain surface. Where the light comes from tells how much
       // more, or less, the tilted one catches.
       vec3 from = vec3(0.0);
-      for (int i = 0; i < ${LAMPS}; i++) {
-        vec3 la = lampsA[i].xyz - vPos, lb = lampsB[i].xyz - vPos;
-        float da = dot(la, la) + 0.04, db = dot(lb, lb) + 0.04;
-        from += la * (step(0.0, dot(la, n0)) * lampsA[i].w * (1.0 - mixT) / (da * sqrt(da)));
-        from += lb * (step(0.0, dot(lb, n0)) * lampsB[i].w * mixT / (db * sqrt(db)));
-      }
+      if (mixT < 1.0) for (int i = 0; i < ${LAMPS}; i++) from += lampFrom(lampsA[i], n0) * (1.0 - mixT);
+      if (mixT > 0.0) for (int i = 0; i < ${WINDOWS}; i++) from += lampFrom(lampsB[i], n0) * mixT;
       float amb = mix(ambient.x, ambient.y, mixT);
       light *= clamp((amb + dot(from, n)) / (amb + dot(from, n0)), 0.55, 1.6);
     }
@@ -193,7 +199,8 @@ const fragment = /* glsl */ `
     float rough = sa.x, metal = sa.z;
     vec3 col = albedo * light * (1.0 - metal);
     // wool and linen: fine fibres catch the light along the edges
-    col += mix(albedo, vec3(dot(albedo, LUM)), 0.4) * light * sb.y * pow(1.0 - nv, 3.0);
+    float edge = 1.0 - nv;
+    col += mix(albedo, vec3(dot(albedo, LUM)), 0.4) * light * (sb.y * edge * edge * edge);
     // the polish (Karis' fit of the split-sum BRDF)
     vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
     float a4 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
@@ -258,7 +265,7 @@ export interface SurfaceUniforms {
 export function surfaceUniforms(rows: SurfaceRow[], floor: number, evening: Lamp[], day: Lamp[]): SurfaceUniforms {
   const flat = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
   flat.needsUpdate = true;
-  const lamps = (l: Lamp[]) => Array.from({ length: LAMPS }, (_, i) => (l[i] ? new THREE.Vector4(l[i].pos.x, l[i].pos.y, l[i].pos.z, l[i].weight) : new THREE.Vector4(0, 9, 0, 0)));
+  const lamps = (l: Lamp[], n: number) => Array.from({ length: n }, (_, i) => (l[i] ? new THREE.Vector4(l[i].pos.x, l[i].pos.y, l[i].pos.z, l[i].weight) : new THREE.Vector4(0, 9, 0, 0)));
   const at = (i: number) => rows[i] ?? [0.85, 0.035, 0, 0, 0, 0];
   return {
     surfA: { value: Array.from({ length: SURFACES }, (_, i) => new THREE.Vector4(at(i)[0], at(i)[1], at(i)[2], at(i)[3])) },
@@ -266,8 +273,8 @@ export function surfaceUniforms(rows: SurfaceRow[], floor: number, evening: Lamp
     reliefMap: { value: flat },
     fine: { value: 1 },
     wallId: { value: rows.findIndex((r) => r[4] === 1) },
-    lampsA: { value: lamps(evening) },
-    lampsB: { value: lamps(day) },
+    lampsA: { value: lamps(evening, LAMPS) },
+    lampsB: { value: lamps(day, WINDOWS) },
     ambient: { value: new THREE.Vector2(0.10, 0.22) },
     litLevel: { value: new THREE.Vector2(0.22, 0.45) },
   };
@@ -293,8 +300,9 @@ export function bakedMaterial(set: BakedSet, motion: MotionUniforms, surfaces: S
     },
     vertexShader: vertex,
     fragmentShader: fragment,
-    // curtains and leaves are single sheets: both sides show
-    side: THREE.DoubleSide,
+    // (single sheets, such as curtains and leaves, carry a copy of their triangles that faces the other
+    // way, see scripts/optimize-assets.mjs: drawing the inside of everything closed cost a quarter more)
+    side: THREE.FrontSide,
     toneMapped: true,
   });
 }

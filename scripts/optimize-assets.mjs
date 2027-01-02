@@ -19,6 +19,88 @@ const exists = (p) => fs.existsSync(p);
 /** bake groups behind the visitor in the home view, and the shoes, of which it shows but a tip */
 const REAR = ['quests', 'arcade', 'shoes'];
 
+/**
+ * Cut a mesh into its pieces (a book, a leaf, a table leg): what hangs together by its edges.
+ * Returns one number per triangle, its piece, and which pieces are sheets: those with an open edge,
+ * where no neighbour carries on.
+ */
+function pieces(P, I) {
+  // corners that lie in the same place are one, whatever their normals and texture coordinates
+  const places = new Map();
+  const id = new Int32Array(P.length / 3);
+  for (let i = 0; i < id.length; i++) {
+    const k = `${P[3 * i]},${P[3 * i + 1]},${P[3 * i + 2]}`;
+    if (!places.has(k)) places.set(k, places.size);
+    id[i] = places.get(k);
+  }
+  const n = I.length / 3;
+  const parent = Int32Array.from({ length: n }, (_, t) => t);
+  const piece = (t) => {
+    while (parent[t] !== t) t = parent[t] = parent[parent[t]];
+    return t;
+  };
+  // an edge inside a surface is walked once in each direction
+  const edges = new Map();
+  for (let t = 0; t < n; t++) {
+    for (let e = 0; e < 3; e++) {
+      const u = id[I[3 * t + e]];
+      const v = id[I[3 * t + ((e + 1) % 3)]];
+      if (u === v) continue;
+      const k = Math.min(u, v) * 2 ** 26 + Math.max(u, v);
+      const edge = edges.get(k);
+      if (edge) {
+        edge.walked += u < v ? 1 : -1;
+        parent[piece(t)] = piece(edge.t);
+      } else edges.set(k, { walked: u < v ? 1 : -1, t });
+    }
+  }
+  const sheets = new Set();
+  for (const { walked, t } of edges.values()) if (walked) sheets.add(piece(t));
+  return { of: Int32Array.from({ length: n }, (_, t) => piece(t)), sheets };
+}
+
+/** where the visitor stands: at the door, and for what hangs and stands on the side-quest wall */
+const EYES = { home: [0.95, 1.5, 0.8], quests: [-0.42, 1.22, -0.28] };
+
+/**
+ * Two things that make the room quicker to draw and change nothing in the picture.
+ * - It is drawn from the outside only. A box or a book never shows its inside, but a leaf, a curtain
+ *   or a sheet of paper has two sides: sheets get every triangle a second time, facing the other way.
+ * - Pieces nearer to the visitor come first, so that what stands behind them is never coloured in.
+ */
+function forDrawing(doc) {
+  let twice = 0;
+  let all = 0;
+  for (const node of doc.getRoot().listNodes()) {
+    if (!node.getName().startsWith('bake_') || !node.getMesh()) continue;
+    const eye = /quests|arcade/.test(node.getName()) ? EYES.quests : EYES.home;
+    for (const prim of node.getMesh().listPrimitives()) {
+      const P = prim.getAttribute('POSITION').getArray();
+      const indices = prim.getIndices();
+      const I = indices.getArray();
+      const { of, sheets } = pieces(P, I);
+      const parts = new Map();
+      for (let t = 0; t < of.length; t++) {
+        const part = parts.get(of[t]) ?? { tris: [], near: Infinity };
+        if (!part.tris.length) parts.set(of[t], part);
+        part.tris.push(t);
+        const c = [0, 1, 2].map((k) => (P[3 * I[3 * t] + k] + P[3 * I[3 * t + 1] + k] + P[3 * I[3 * t + 2] + k]) / 3 - eye[k]);
+        part.near = Math.min(part.near, Math.hypot(...c));
+      }
+      const order = [];
+      for (const [id, { tris }] of [...parts].sort((a, b) => a[1].near - b[1].near)) {
+        for (const t of tris) order.push(I[3 * t], I[3 * t + 1], I[3 * t + 2]);
+        if (!sheets.has(id)) continue;
+        for (const t of tris) order.push(I[3 * t], I[3 * t + 2], I[3 * t + 1]);
+        twice += tris.length;
+      }
+      indices.setArray(Uint32Array.from(order));
+      all += of.length;
+    }
+  }
+  console.log(`[assets] ${twice} of ${all} triangles belong to sheets and are seen from both sides`);
+}
+
 async function optimizeGlb() {
   const src = out('blender/out/studio_raw.glb');
   if (!exists(src)) return console.log('[assets] no studio_raw.glb yet, skipping');
@@ -41,6 +123,7 @@ async function optimizeGlb() {
       dedup(),
       weld(),
       prune({ keepLeaves: false, keepExtras: true, keepAttributes: true }),
+      forDrawing,
       // 'high' packs normals as octahedra in two bytes: a quarter less to download than plain ones
       meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeTexcoord: 14 }),
     );

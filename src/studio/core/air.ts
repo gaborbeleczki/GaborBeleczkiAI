@@ -15,6 +15,8 @@ export const MAX_PANES = 8;
 export interface AirUniforms {
   /** x0, y0, x1, y1 of each pane in the plane of the window */
   airPanes: { value: THREE.Vector4[] };
+  /** the rectangle round all of them: a line of sight that misses it crosses no beam */
+  airAll: { value: THREE.Vector4 };
   /** the window's plane (z), the height of the desk top */
   airPlane: { value: THREE.Vector2 };
   /** the desk top: x0, z0, x1, z1. It keeps the sun off what is under it. */
@@ -27,6 +29,7 @@ export interface AirUniforms {
 export function airUniforms(): AirUniforms {
   return {
     airPanes: { value: Array.from({ length: MAX_PANES }, () => new THREE.Vector4(9, 9, 9, 9)) },
+    airAll: { value: new THREE.Vector4(9, 9, 9, 9) },
     airPlane: { value: new THREE.Vector2(-2.39, 0.75) },
     airDesk: { value: new THREE.Vector4(9, 9, 9, 9) },
     airSun: { value: new THREE.Vector3(0.42, -0.38, 0.82) },
@@ -36,6 +39,7 @@ export function airUniforms(): AirUniforms {
 
 const CODE = /* glsl */ `
   uniform vec4 airPanes[${MAX_PANES}];
+  uniform vec4 airAll;
   uniform vec2 airPlane;
   uniform vec4 airDesk;
   uniform vec3 airSun;
@@ -60,6 +64,8 @@ const CODE = /* glsl */ `
     // both ends slid along the sun onto the window
     vec2 k = airSun.xy / airSun.z;
     vec2 a = eye.xy - k * (eye.z - airPlane.x), b = p.xy - k * (p.z - airPlane.x);
+    vec2 any = airSpan(a, b, airAll);
+    if (any.y <= any.x) return vec3(0.0);
     // and up to the height of the desk top: what lies in its shadow does not glow
     vec2 h = airSun.xz / airSun.y;
     vec2 da = eye.xz - h * (eye.y - airPlane.y), db = p.xz - h * (p.y - airPlane.y);

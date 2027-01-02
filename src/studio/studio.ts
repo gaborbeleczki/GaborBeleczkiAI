@@ -13,6 +13,7 @@ import { Shelf, type DossierDims } from './core/shelf.ts';
 import { bakedMaterial, configureTexture, emitterMaterial, glassMaterial, motionUniforms, surfaceUniforms, type Lamp, type MotionUniforms, type SurfaceRow, type SurfaceUniforms } from './core/materials.ts';
 import { airUniforms, installAir, type AirUniforms } from './core/air.ts';
 import { installGrade } from './core/grade.ts';
+import { Pace } from './core/pace.ts';
 import { Pendant } from './core/pendant.ts';
 import { reflectUniforms, setReflection, type ReflectUniforms } from './core/reflect.ts';
 import { Flame } from './core/flame.ts';
@@ -87,6 +88,14 @@ type Focus = 'home' | 'desk' | 'shelf' | 'window' | 'scope' | 'record' | 'object
  * a photographer would.
  */
 const IRIS: Partial<Record<Focus, [number, number]>> = { shoes: [0.75, 1.2] };
+
+/**
+ * The order things are drawn in, nearest first, so that nothing is coloured in only to be covered:
+ * what moves or glows (0), what stands on the furniture, the furniture, the room itself, and last
+ * what is outside (the city is at 1). Within a group the nearer pieces come first, too
+ * (scripts/optimize-assets.mjs).
+ */
+const FRONT_TO_BACK: Record<string, number> = { props: 0.1, furniture: 0.2, quests: 0.2, arcade: 0.2, shoes: 0.2, walls: 0.5, floor: 0.6, lookout: 0.7 };
 
 /** One step back from each place: the board and the console corner are on the side-quest wall. */
 const PARENT: Partial<Record<Focus, Focus>> = { board: 'quests', console: 'quests', crt: 'console', scope: 'window', shoes: 'run' };
@@ -189,9 +198,13 @@ export class Studio {
   private finger = this.touch;
   private hovered: THREE.Object3D | null = null;
   private time = 0;
-  private frameTimes: number[] = [];
   private stale = false;
   private dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // on a standard-density screen a fast GPU may draw at up to 1.5x and let the browser scale it
+  // down: thin edges (the display's bezel, the sideboard's ribs) no longer crawl as the view moves
+  private readonly pace = new Pace(this.dpr, Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2));
+  /** every texture is in, at full size */
+  private settled = false;
   private contextLostTimer = 0;
   private readonly cleanups: (() => void)[] = [];
   private readonly stepper = new FixedStep();
@@ -427,6 +440,8 @@ export class Studio {
       u.airPlane.value.set(sun.plane, sun.desk.y);
       u.airDesk.value.fromArray(sun.desk.rect);
       sun.panes.forEach((p, i) => u.airPanes.value[i]?.fromArray(p));
+      const edge = (i: number, of: (...v: number[]) => number) => of(...sun.panes.map((p) => p[i]));
+      u.airAll.value.set(edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max));
     }
     this.scene.fog = installAir(this.air);
     const dress = (mesh: THREE.Mesh, set: { albedo: THREE.Texture; evening: THREE.Texture; day: THREE.Texture } | undefined) => {
@@ -444,6 +459,7 @@ export class Studio {
         const m = bakedMaterial({ ...set, scaleEvening: white('evening'), scaleDay: white('day') }, this.motion, surfaces, this.reflect, this.air, !!sway);
         mesh.material = m;
         m.userData.atlas = g;
+        mesh.renderOrder = FRONT_TO_BACK[g] ?? 0.2;
         this.baked.push(m);
       }
       mesh.matrixAutoUpdate = false;
@@ -776,6 +792,7 @@ export class Studio {
       .then(() => quietly(this.loadOther))
       .then(() => void (this.otherSettled = true));
     this.sharpening = this.sharpen();
+    void this.sharpening.then(() => (this.settled = true));
     if (!this.capture) this.resume();
     canvas.focus({ preventScroll: true });
   }
@@ -1057,23 +1074,14 @@ export class Studio {
     this.turntable?.step(h);
   }
 
-  /** Lower the pixel ratio when frames run long; raise it back carefully. */
+  /** As sharp and as rich as this machine can draw without dropping frames (core/pace.ts). */
   private adapt(dt: number): void {
-    this.frameTimes.push(dt);
-    if (this.frameTimes.length < 90) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    this.frameTimes.length = 0;
-    // on a standard-density screen a fast GPU may draw at up to 1.5x and let the browser scale it
-    // down: thin edges (the display's bezel, the sideboard's ribs) no longer crawl as the view moves
-    const max = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2);
-    if (avg > 1 / 34 && this.dpr <= 1) {
-      // the glow goes first, then the fine relief of the surfaces; resolution last
-      if (this.post?.enabled) this.post.enabled = false;
-      else if (this.surfaces) this.surfaces.fine.value = 0;
-    }
-    if (avg > 1 / 40 && this.dpr > 0.75) this.dpr = Math.max(0.75, this.dpr - 0.25);
-    else if (avg < 1 / 58 && this.dpr < max) this.dpr = Math.min(max, this.dpr + 0.25);
-    else return;
+    const to = this.pace.frame(dt, this.time, this.settled);
+    if (!to) return;
+    if (this.post) this.post.enabled = to.glow;
+    if (this.surfaces) this.surfaces.fine.value = to.relief ? 1 : 0;
+    if (to.dpr === this.dpr) return;
+    this.dpr = to.dpr;
     this.renderer.setPixelRatio(this.dpr);
     this.resize();
   }
