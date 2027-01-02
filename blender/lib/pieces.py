@@ -123,13 +123,14 @@ def grain(v: np.ndarray, tri: np.ndarray, ring: float | None = None, seed: int =
 
 
 # The designs are made for building, finer than a screen can show: the share of triangles to keep.
+# (The cups of the headphones stay whole: thinning left small dents in their curves.)
 THIN = {
     ('armchair', 'frame'): .50, ('armchair', 'seat'): .60, ('paper_lantern', 'paper'): .45, ('paper_lantern', 'wire'): .5,
     ('rope_basket', 'basket'): .36, ('telescope', 'brass'): .50, ('balcony_rail', 'steel'): .55, ('pendant', 'shades'): .55,
     ('pendant', 'brass'): .6, ('wall_clock', 'rim'): .45, ('wall_clock', 'face'): .5, ('desk_lamp', 'brass'): .55, ('desk_lamp', 'enamel'): .55,
     ('desk_lamp', 'springs'): .6, ('tv_shell', 'shell'): .55, ('tv_shell', 'trim'): .6, ('tv_shell', 'knobs'): .6, ('console_shell', 'pad_body'): .5,
     ('console_shell', 'trim'): .6, ('record_player', 'hardware'): .55, ('record_player', 'arm'): .55, ('record_player', 'platter'): .6,
-    ('headphones', 'cups'): .55, ('headphones', 'brass'): .55, ('headphones', 'cushions'): .55, ('storm_lantern', 'body'): .7, ('storm_lantern', 'candle'): .6,
+    ('headphones', 'brass'): .55, ('storm_lantern', 'body'): .7, ('storm_lantern', 'candle'): .6,
 }
 
 

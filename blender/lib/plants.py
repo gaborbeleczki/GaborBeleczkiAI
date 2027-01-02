@@ -77,8 +77,9 @@ class Foliage:
                     lp[self.uv].uv = uvs[r][c]
         self.n += 1
 
-    def disc(self, centre, nrm, r, spokes=9, cup=0.25, scallop=0.0):
-        """A round leaf held at its middle (coin plant, pelargonium)."""
+    def disc(self, centre, nrm, r, spokes=9, cup=0.25, scallop=0.0, lobes=5, pleat=0.0):
+        """A round leaf held at its middle (coin plant, pelargonium). `scallop`: how deep the edge is
+        cut into lobes; `pleat`: how much it folds between them."""
         n = Vector(nrm).normalized()
         x = n.orthogonal().normalized()
         y = n.cross(x)
@@ -89,8 +90,9 @@ class Foliage:
         rim = []
         for i in range(spokes):
             a = a0 + 2 * math.pi * i / spokes
-            rr = r * (1 + scallop * math.cos(a * 5)) * RND.uniform(.95, 1.04)
-            rim.append((self.bm.verts.new(c + (x * math.cos(a) + y * math.sin(a)) * rr + n * (cup * r * (1 + .5 * math.sin(a * 2 + a0)))),
+            lobe = math.cos(a * lobes)
+            rr = r * (1 + scallop * lobe) * RND.uniform(.95, 1.04)
+            rim.append((self.bm.verts.new(c + (x * math.cos(a) + y * math.sin(a)) * rr + n * (r * (cup * (1 + .5 * math.sin(a * 2 + a0)) + pleat * lobe))),
                         (k + .5 + .46 * math.cos(a), .5 + .46 * math.sin(a))))
         for i in range(spokes):
             (va, ua), (vb, ub) = rim[i], rim[(i + 1) % spokes]
@@ -272,8 +274,11 @@ def eucalyptus(name, base, coll, height=.34, stems=4) -> list:
     return [ob] + parts
 
 
-def pelargoniums(name, coll, at, size=(.74, .15), leaves=190, heads=17, seed=5) -> list:
-    """A balcony box in flower. `at(x, y, z)` takes metres in the box (z from the soil) to the room."""
+def pelargoniums(name, coll, at, size=(.74, .15), leaves=150, heads=11, seed=5) -> list:
+    """A balcony box in flower. `at(x, y, z)` takes metres in the box (z from the soil) to the room.
+    Proportions and colours are read off a photograph of red pelargoniums in a half barrel: a head
+    is a dense dome a little more than two leaves wide (here 7 to 10 cm), its florets broad,
+    rounded and pure red."""
     rnd = random.Random(seed)
     fol, parts = Foliage(), []
     up = (Vector(at(0, 0, 1)) - Vector(at(0, 0, 0))).normalized()
@@ -283,43 +288,50 @@ def pelargoniums(name, coll, at, size=(.74, .15), leaves=190, heads=17, seed=5) 
         z = rnd.uniform(.02, .115) * (1 - .5 * (2 * y / size[1]) ** 2 * .5)
         out = Vector(at(x, y * 1.3, z)) - Vector(at(x * .96, 0, z))
         fol.disc(at(x, y * 1.25, z), (up * 1.0 + out * rnd.uniform(4, 11) + Vector((rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), 0))).normalized(),
-                 rnd.uniform(.017, .034) * (1.08 - .9 * max(0.0, z - .06)), spokes=14, cup=.20, scallop=.09)
-    green = fol.done(f'{name}_leaves', coll, leaf_material('leaf_pelargonium', '#4C6B32', '#7A9A48', '#9DB56A', zone=True, rough=.6))
+                 rnd.uniform(.019, .036) * (1.08 - .9 * max(0.0, z - .06)), spokes=21, cup=.20, scallop=.05, lobes=7, pleat=.03)
+    green = fol.done(f'{name}_leaves', coll, leaf_material('leaf_pelargonium', '#42602A', '#65843C', '#7B9650', zone=True, rough=.6))
     stalk = M.leaf('#7F9650', 'petiole')
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new('ArtUV')
     n = 0
     for h in range(heads):
         x = ((h + .5) / heads - .5) * size[0] * .96 + rnd.uniform(-.02, .02)
-        y = rnd.uniform(-.5, .5) * size[1]
-        z = rnd.uniform(.135, .215)
+        y = (.16 + rnd.uniform(0, .34)) * (1 if h % 2 else -1) * size[1]      # to and fro, so they stand clear of each other
+        z = rnd.uniform(.130, .205)
         c = Vector(at(x, y * 1.1, z))
         parts.append(tube_along(f'{name}_fs{h}', [at(x * .97, y * .6, .02), tuple(c)], .0016, coll, stalk, segs=5))
-        # an umbel: florets of five round petals, each facing outwards, just overlapping
-        R = rnd.uniform(.021, .030)
-        m = 19
+        # an umbel: a dome of florets, each of five round petals facing outwards, just overlapping.
+        # No two heads are alike: they lean, they are flatter or rounder, and florets stand out
+        R = rnd.uniform(.030, .041)
+        flat = rnd.uniform(.70, .88)
+        lean = (up + Vector((rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), 0))).normalized()
+        to = Vector((0, 0, 1)).rotation_difference(lean)
+        m = 20
         for k in range(m):
-            q = 1 - 1.5 * (k + .5) / m
+            q = 1 - 1.42 * (k + .5) / m
             r = math.sqrt(max(0.0, 1 - q * q))
             a = k * 2.39996 + h
-            d = Vector((r * math.cos(a), r * math.sin(a), q))
+            d = to @ Vector((r * math.cos(a), r * math.sin(a), q))
+            o = c + to @ Vector((r * math.cos(a), r * math.sin(a), q * flat)) * R * rnd.uniform(.80, 1.04)
             x1 = Quaternion(d, rnd.uniform(0, 6.28)) @ d.orthogonal().normalized()
-            d = (d + x1 * rnd.uniform(-.22, .22)).normalized()
+            d = (d + x1 * rnd.uniform(-.34, .34)).normalized()
             x1 = (x1 - d * x1.dot(d)).normalized()
             y1 = d.cross(x1)
-            o = c + d * R * rnd.uniform(.80, .94)
-            s = R * rnd.uniform(.44, .52)
-            mid = bm.verts.new(o - d * s * .10)
+            s = R * rnd.uniform(.52, .63)
+            # petals one by one: a notch, a shoulder, the rounded tip, a shoulder; each turned up at the tip
+            mid = bm.verts.new(o - d * s * .16)
             ring = []
-            for i in range(10):
-                b = 2 * math.pi * i / 10
-                wide = 1.0 if i % 2 == 0 else .66
-                ring.append(bm.verts.new(o + (x1 * math.cos(b) + y1 * math.sin(b)) * s * wide + d * s * (.10 if i % 2 == 0 else .02)))
-            for i in range(10):
-                f = bm.faces.new((mid, ring[i], ring[(i + 1) % 10]))
-                for lp, (uu, vv) in zip(f.loops, ((.5, .5), (.5 + .45 * math.cos(.628 * i), .5 + .45 * math.sin(.628 * i)), (.5 + .45 * math.cos(.628 * (i + 1)), .5 + .45 * math.sin(.628 * (i + 1))))):
+            for i in range(20):
+                b = 2 * math.pi * i / 20
+                wide, rise = ((.60, -.08), (.97, .03), (1.0, .14), (.97, .06))[i % 4]
+                curl = 1 + .5 * math.sin(i // 4 * 2.4 + h + k)
+                ring.append((bm.verts.new(o + (x1 * math.cos(b) + y1 * math.sin(b)) * s * wide + d * s * rise * curl), .5 + .45 * wide * math.cos(b), .5 + .45 * wide * math.sin(b)))
+            for i in range(20):
+                (va, ua, wa), (vb, ub, wb) = ring[i], ring[(i + 1) % 20]
+                f = bm.faces.new((mid, va, vb))
+                for lp, (uu, vv) in zip(f.loops, ((.5, .5), (ua, wa), (ub, wb))):
                     lp[uv].uv = (uu + n * 2 + 1, vv)
             n += 1
-    petals = mesh_object(f'{name}_flowers', bm, coll, petal_material('petal_red', '#B81D1C', '#E0452F'))
+    petals = mesh_object(f'{name}_flowers', bm, coll, petal_material('petal_red', '#9A0818', '#CB1028'))
     smooth(petals)
     return [green, petals] + parts
